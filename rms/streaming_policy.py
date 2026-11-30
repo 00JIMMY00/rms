@@ -5,6 +5,13 @@ import hashlib
 import frappe
 from frappe import _
 
+
+def is_store_operated_locally(store):
+	from arab_streaming.streaming.ownership import can_operate_branch
+
+	return can_operate_branch(frappe.db.get_value("Store", store, "streaming_branch"))
+
+
 MASTER_DATA = (
 	"Branch",
 	"Fiscal Year",
@@ -20,6 +27,7 @@ MASTER_DATA = (
 	"Account",
 	"Cost Center",
 	"Warehouse",
+	"Stock Entry Type",
 	"Mode of Payment",
 	"Tax Category",
 	"Item Tax Template",
@@ -63,6 +71,8 @@ RMS_OPERATIONS = (
 	"POS Return",
 	"Shift Expense",
 	"Waste Entry",
+	"Table Reservation",
+	"Reservation Payment",
 )
 LOCAL_TYPES = (
 	"Approval Challenge",
@@ -169,7 +179,7 @@ def defaults():
 				doctype_name=dt,
 				direction="Slave to Master",
 				scope="Branch",
-				branch_field="store.streaming_branch",
+				branch_field="app:rms_operation_store",
 				priority=120 + index,
 				lock_documents=1,
 				lock_documents_after_submit=1,
@@ -294,6 +304,7 @@ def resolve_branch(document, config, peer=None, incoming=False):
 			)
 		)
 	# Foreign keys on the RMS wrapper are a reliable reverse association.
+	related_stores = set()
 	for root, field in [
 		("POS Order", "pos_invoice"),
 		("POS Order", "recipe_stock_entry"),
@@ -307,20 +318,23 @@ def resolve_branch(document, config, peer=None, incoming=False):
 	]:
 		link = frappe.get_meta(root).get_field(field)
 		if name and link and link.options == dt:
-			stores.update(frappe.get_all(root, filters={field: name}, pluck="store"))
-	branches = _store_branches(stores)
+			related_stores.update(frappe.get_all(root, filters={field: name}, pluck="store"))
+	branches = _store_branches(related_stores or stores)
 	paired = None
 	role = frappe.conf.get("arab_streaming_site_role")
 	if role == "Slave":
 		peers = frappe.get_all(
-			"Master Instance", filters={"enabled": 1}, pluck="restaurant_branch"
+			"Master Instance", filters={"connection_status": "Connected"}, pluck="restaurant_branch"
 		)
 		if len(set(peers)) == 1:
 			paired = peers[0]
 	elif incoming and role == "Master" and peer and not frappe.db.exists(dt, name):
 		paired = peer.restaurant_branch
 	if paired:
-		if branches and branches != {paired}:
+		# A centrally managed POS Profile may be shared by several Stores.
+		# A durable wrapper is authoritative; otherwise the Slave pairing selects
+		# its own member of that profile's Stores, never an unrelated Branch.
+		if branches and (paired not in branches or (related_stores and branches != {paired})):
 			frappe.throw(
 				_("This transaction belongs to a different streaming Branch."),
 				frappe.PermissionError,
@@ -373,3 +387,11 @@ def remember_branch(peer, source, target, config):
 			branches=[{"branch": branch}],
 		)
 	).insert(ignore_permissions=True)
+
+
+def resolve_operation_branch(document, config, peer=None, incoming=False):
+	"""Resolve an RMS API-authorized operation without requiring Desk Store access."""
+	if document.get("doctype") not in RMS_OPERATIONS:
+		frappe.throw(_("This resolver is reserved for RMS operational documents."))
+	store = document.get("store")
+	return _store_branches({store}) if store else set()

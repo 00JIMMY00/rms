@@ -1,4 +1,26 @@
+Slave setup and connection forms use **Store** as the only business selection.
+RMS creates its internal routing identity automatically, preserves existing
+pairings, and shows the peer connection from the Store. No manual Branch setup
+or selection is needed. This requires Arab Streaming 0.2.17 on both sites.
+See the [Store-only connection verification](docs/verification/store-only-connection-2026-11-16/README.md).
+
+POS startup now lists only Stores this site can operate. The Master keeps local
+branches selectable while paired Slave branches are excluded; a Slave offers its
+paired branch only. Stale saved selections fall back without restoring another
+branch's order. Replicated Slave sessions and Opening Entries are excluded from
+the Master's local till checks, while a second local session stays blocked.
+See the [branch selector verification](docs/verification/pos-branch-selector-2026-11-16/README.md).
+
 # RMS Frappe app
+
+First-run setup now starts with Master/Slave selection. Master keeps the native
+company wizard; Slave uses a master URL, Instance Key and Store, then copies its
+setup through Arab Streaming. This release requires Arab Streaming **0.2.17+** and matching
+RMS code on the master. See [first-run setup](docs/SETUP_WIZARD.md).
+
+The [2026-11-16 Master/Slave audit](docs/verification/streaming-audit-2026-11-16/README.md)
+records live POS, password, accounting, stock and recovery checks, the field matrix,
+and the scenarios that were not exercised live.
 
 Custom Restaurant and Retail operations app for ERPNext. All custom DocTypes,
 controllers, Desk pages, translations and migrations belong here; ERPNext core
@@ -34,7 +56,7 @@ peer connections and synchronization rules are separate site configuration;
 installation alone does not activate remote synchronization. RMS's local sync
 journal remains a separate facility.
 
-RMS also seeds an editable general streaming profile: 41 master-to-branch rules,
+RMS also seeds an editable general streaming profile: 42 master-to-branch rules,
 12 branch-to-master rules and 5 bidirectional customer/reference rules. It adds
 only the approved optional Store-to-Branch field and app-owned branch routing;
 it does not select a site role, enable transport, provision credentials or pair

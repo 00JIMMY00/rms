@@ -89,6 +89,26 @@ def validate(doc):
 			same(journal.company, store.company)
 			same(journal.docstatus, 1)
 			money(journal.total_debit, doc.amount)
+	elif doc.doctype == "Reservation Payment":
+		from rms.reservation_payments import DEPOSIT_METHOD
+		number(doc.amount, positive=True)
+		booking = linked("Table Reservation", doc.reservation)
+		same(booking.store, doc.store)
+		require(doc.kind in ("Receive", "Refund", "Apply"), "Invalid reservation payment transaction.")
+		if doc.kind == "Apply":
+			invoice = linked("POS Invoice", doc.pos_invoice)
+			order = linked("POS Order", doc.pos_order)
+			same(invoice.company, store.company)
+			same(invoice.docstatus, 1)
+			same(order.store, doc.store)
+			same(doc.mode_of_payment, DEPOSIT_METHOD)
+			require(sum(flt(p.amount) for p in invoice.payments if p.mode_of_payment == DEPOSIT_METHOD) >= flt(doc.amount),
+				"The invoice does not include this reservation deposit.")
+		else:
+			journal = linked("Journal Entry", doc.journal_entry)
+			same(journal.company, store.company)
+			same(journal.docstatus, 1)
+			money(journal.total_debit, doc.amount)
 	elif doc.doctype == "POS Return":
 		validate_return(doc, store)
 	elif doc.doctype == "Waste Entry":
@@ -225,7 +245,24 @@ def validate_return(doc, store):
 		same(actual, requested)
 
 
-def validate_waste(doc, store):
+def cancel_waste(doc):
+	"""Cancel the existing movement while the native parent is already cancelled.
+
+	The child's earlier Cancel event can be blocked by this still-active parent.
+	Native parent cancellation stores docstatus=2 before on_cancel, so cancelling
+	the validated child here follows the same atomic order as the source.
+	"""
+	require(upstream(doc) and doc.docstatus == 2, "Only an upstream waste cancellation is allowed.")
+	stock = linked("Stock Entry", doc.stock_entry)
+	if stock.docstatus == 1:
+		validate_waste(doc, linked("Store", doc.store), stock_status=1)
+		from arab_streaming.streaming.companions import cancel
+
+		cancel(stock)  # Native reversal plus its original addressed cancellation checkpoint.
+	validate(doc)
+
+
+def validate_waste(doc, store, stock_status=None):
 	number(doc.quantity, positive=True)
 	require(bool(doc.items), "The original waste component snapshot is required.")
 	for row in doc.items:
@@ -236,7 +273,7 @@ def validate_waste(doc, store):
 	if desired in (1, 2):
 		stock = linked("Stock Entry", doc.stock_entry)
 		same(stock.company, store.company)
-		same(stock.docstatus, desired)
+		same(stock.docstatus, desired if stock_status is None else stock_status)
 		same(stock.purpose, "Material Issue")
 		expected, actual = Counter(), Counter()
 		for row in doc.items:

@@ -60,3 +60,37 @@
 لم يتم اختبار نقل فعلي بين موقعين أو قبول دورة مالية موزعة، لعدم وجود سليف مرتبط. إعداد القواعد الحالي لا يعني اكتمال هذا الاختبار.
 
 الأدلة: [نتيجة التحقق](verification/2026-11-15-rms-streaming-policy.json)، [مصفوفة المرجع](verification/2026-11-15-rms-streaming-reference-matrix.json).
+
+### Interactive branch writer gate — 2026-11-16
+
+POS Store authorization now calls Arab Streaming 0.2.7's branch writer guard.
+A paired branch is unavailable for interactive POS on the Master, including for
+Administrator. A Slave can select only its own paired branch. This remains true
+when transport is paused; explicit unlinking is required to transfer ownership.
+Catalog administration and authenticated incoming replicas retain their normal
+separate permissions. Deploy the engine before the RMS consumer.
+
+Shared POS Profiles do not assign a newly created Slave transaction to every
+Store using that profile. The paired branch selects its own profile association;
+a persisted RMS wrapper's Store remains authoritative, and unrelated branches
+and mismatched Companies remain rejected. Verified by the shared-profile and
+foreign-wrapper regression checks.
+
+RMS's SQL-only line note and kitchen cancellation-acknowledgment paths notify the
+engine of their persisted parent changes before commit (Arab Streaming 0.2.9+).
+Operational branch resolution uses the installed rms_operation_store resolver,
+which reads structural Store ownership after the RMS API has authorized the
+operation. POS/Kitchen operators do not need broad Desk access to Store setup.
+Existing standard operational rules using store.streaming_branch are upgraded
+explicitly; unrelated operator conditions and other rule fields are preserved.
+
+
+Stock Entry Type is part of the downstream setup profile and fresh-Slave initial
+copy. ERPNext's skipped interactive setup does not create all standard stock
+purposes automatically. Existing linked Slaves receive a normal Preserve Existing
+copy of these definitions; generated Stock Ledger/GL records remain local results
+of their native Stock Entry controllers.
+
+The shared Stock Entry Type Arabic-name field is explicitly declared on installation
+and migration. Existing field definitions are preserved. This is an explicit RMS
+compatibility field, not unrestricted schema replication from a peer.
