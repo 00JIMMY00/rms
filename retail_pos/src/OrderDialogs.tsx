@@ -2,6 +2,7 @@ import "./order-dialogs.css";
 import type { ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { rpc } from "./api";
+import { TenderEditor, type TenderAmount, type PaymentMethod } from "./TenderEditor";
 import { Icon } from "./Icon";
 import {
   roundPayable,
@@ -120,17 +121,21 @@ export function ProductDialog({
   lang,
   onClose,
   onAdd,
+  editing,
 }: DialogProps & {
   config: ProductConfig;
   context: OrderContext;
   currency: string;
   onAdd: (line: CartLine) => void;
+  editing?: CartLine;
 }) {
   const t = translator(lang);
   const [path, setPath] = useState([config]);
-  const [modifiers, setModifiers] = useState<Modifier[]>([]);
-  const [qty, setQty] = useState("1");
-  const [notes, setNotes] = useState("");
+  const [modifiers, setModifiers] = useState<Modifier[]>(
+    config.name === editing?.product ? editing.modifiers : []
+  );
+  const [qty, setQty] = useState(String(editing?.qty || 1));
+  const [notes, setNotes] = useState(editing?.notes || "");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const leaf = path[path.length - 1];
@@ -170,7 +175,7 @@ export function ProductDialog({
             onAdd(
               makeLine(
                 leaf,
-                path.length > 1 ? config.name : undefined,
+                path.length > 1 ? config.name : editing?.option_parent,
                 modifiers,
                 Number(qty),
                 notes.trim()
@@ -272,11 +277,20 @@ export function ProductDialog({
         </label>
         <label>
           {t("Item note", "ملاحظة الصنف")}
-          <input class="input" value={notes} onInput={(e) => setNotes(e.currentTarget.value)} />
+          <input
+            class="input"
+            maxLength={1000}
+            value={notes}
+            onInput={(e) => setNotes(e.currentTarget.value)}
+          />
         </label>
         <ErrorText error={error} />
         <button class="button primary" disabled={!valid}>
-          {loading ? t("Loading…", "جارٍ التحميل…") : t("Add to order", "أضف إلى الطلب")}
+          {loading
+            ? t("Loading…", "جارٍ التحميل…")
+            : editing
+            ? t("Update item", "تحديث الصنف")
+            : t("Add to order", "أضف إلى الطلب")}
         </button>
       </form>
     </OrderModal>
@@ -490,11 +504,6 @@ export interface PaymentResult {
   change_amount?: number;
   grand_total?: number;
   paid_total?: number;
-}
-interface PaymentMethod {
-  mode_of_payment: string;
-  default?: boolean | number;
-  type?: string;
 }
 interface Preview {
   grand_total: number;
@@ -748,10 +757,6 @@ function Tender({
 }) {
   const t = translator(lang);
   const methods = sourceMethods.filter((m) => m.mode_of_payment !== "RMS Reservation Deposit");
-  const defaultMethod = (methods.find((m) => m.default) || methods[0])?.mode_of_payment || "";
-  const [method, setMethod] = useState(defaultMethod);
-  const [multi, setMulti] = useState(false);
-  const [amounts, setAmounts] = useState<Record<string, string>>({});
   const [discount, setDiscount] = useState<Discount | undefined>(
     guest ? undefined : order.pendingDiscount
   );
@@ -770,17 +775,6 @@ function Tender({
   );
   const deposit = Math.min(total, Number(order.reservation_deposit_balance || 0));
   const due = Number((total - deposit).toFixed(2));
-  const singleAmount = amounts[method] ?? String(due);
-  const tenders = (
-    multi
-      ? methods.map((row) => ({
-          mode_of_payment: row.mode_of_payment,
-          amount: Number(amounts[row.mode_of_payment] || 0),
-        }))
-      : [{ mode_of_payment: method, amount: Number(singleAmount) }]
-  ).filter((row) => row.amount > 0);
-  const tendered = Number(tenders.reduce((sum, row) => sum + row.amount, 0).toFixed(2));
-  const sufficient = tendered >= due && !!methods.length;
   const needsApproval = !!preview?.requires_manager_approval && !preview.approved_by;
   const discountArgs = discount
     ? { discount_type: discount.type, discount_value: discount.value, discount_reason: discount.reason }
@@ -824,11 +818,7 @@ function Tender({
       setBusy(false);
     }
   }
-  function resetAmounts() {
-    setAmounts({});
-    setMulti(false);
-  }
-  async function pay() {
+  async function pay(tenders: TenderAmount[]) {
     let result: PaymentResult;
     try {
       const response = await rpc<PaymentResult | { conflict: true }>("rms.api.retail_register.settle", {
@@ -878,21 +868,15 @@ function Tender({
     if (fresh.status === "Paid") onPaid(result);
     else onUpdated?.(fresh);
   }
-  const valid =
-    sufficient &&
-    !busy &&
-    (!discount || !!preview) &&
-    !needsApproval &&
-    (multi ? Object.values(amounts) : [singleAmount]).every(
-      (raw) => Number.isFinite(Number(raw)) && Number(raw) >= 0
-    );
   return (
     <OrderModal
       title={editing ? t("Order discount", "خصم الطلب") : t("Complete the sale", "إتمام البيع")}
-      subtitle={editing ? order.name : t("One last step. You’re all set.", "خطوة أخيرة، وكل شيء جاهز.")}
+      subtitle={
+        editing ? order.name : t("Choose how the customer is paying.", "اختر طريقة سداد العميل.")
+      }
       onClose={editing ? () => setEditing(false) : onClose}
       busy={busy}
-      className="checkout-modal"
+      className={editing ? "" : "checkout-modal split-checkout"}
     >
       {editing ? (
         <div class="modal-body">
@@ -904,12 +888,44 @@ function Tender({
               setDiscount(next);
               setError("");
               setEditing(false);
-              resetAmounts();
             }}
           />
         </div>
       ) : (
-        <>
+        <TenderEditor
+          key={due}
+          methods={methods}
+          due={due}
+          currency={currency}
+          customer={guest?.guest_name || order.customer}
+          subtitle={
+            guest
+              ? order.customer
+              : `${Number(order.lines.reduce((sum, row) => sum + row.qty, 0).toFixed(6))} ${t(
+                  "items",
+                  "قطع"
+                )}`
+          }
+          extra={
+            <>
+              {deposit > 0 && (
+                <small>
+                  {t("Reservation deposit", "عربون الحجز")} {number(deposit)} {currency}
+                </small>
+              )}
+              {!!preview?.discount_amount && (
+                <small>
+                  {t("Discount", "الخصم")} {number(preview.discount_amount)} {currency}
+                </small>
+              )}
+            </>
+          }
+          disabled={(!!discount && !preview) || needsApproval}
+          busy={busy}
+          error={error}
+          t={t}
+          onPay={(rows) => void run(() => pay(rows))}
+        >
           {notice && (
             <p role="status" class="order-guest-label">
               {notice}
@@ -932,129 +948,14 @@ function Tender({
               </select>
             </label>
           )}
-          <div class="payment-total">
-            <span>{t("Total to pay", "المبلغ المطلوب")}</span>
-            <strong dir="ltr">
-              {number(due)} <small>{currency}</small>
-            </strong>
-            <div>
-              {guest
-                ? guest.guest_name
-                : `${Number(order.lines.reduce((sum, row) => sum + row.qty, 0).toFixed(6))} ${t(
-                    "items",
-                    "قطع"
-                  )}`}
-              <span>·</span>
-              {order.customer}
-            </div>
-            {deposit > 0 && (
-              <small>
-                {t("Reservation deposit", "عربون الحجز")} {number(deposit)} {currency}
-              </small>
-            )}
-            {!!preview?.discount_amount && (
-              <small>
-                {t("Discount", "الخصم")} {number(preview.discount_amount)} {currency}
-              </small>
-            )}
-          </div>
-          <div class="payment-methods order-payment-methods">
-            {methods.map((row) => (
-              <button
-                key={row.mode_of_payment}
-                class={!multi && row.mode_of_payment === method ? "selected" : ""}
-                disabled={busy}
-                onClick={() => {
-                  setMethod(row.mode_of_payment);
-                  resetAmounts();
-                }}
-              >
-                <Icon
-                  name={row.type === "Cash" ? "banknote" : row.type === "Bank" ? "creditcard" : "wallet"}
-                />
-                {row.mode_of_payment}
-                {!multi && method === row.mode_of_payment && <Icon name="check" size={15} />}
-              </button>
-            ))}
-          </div>
-          {multi ? (
-            <div class="order-fields order-guest-label">
-              {methods.map((row) => (
-                <label key={row.mode_of_payment}>
-                  {row.mode_of_payment}
-                  <input
-                    type="number"
-                    class="input"
-                    min="0"
-                    step="0.01"
-                    inputMode="decimal"
-                    value={amounts[row.mode_of_payment] ?? ""}
-                    placeholder="0"
-                    onInput={(e) =>
-                      setAmounts({ ...amounts, [row.mode_of_payment]: e.currentTarget.value })
-                    }
-                  />
-                </label>
-              ))}
-            </div>
-          ) : (
-            <>
-              <label class="field-label" for="retail-received">
-                {t("Amount received", "المبلغ المستلم")}
-              </label>
-              <div class="money-input">
-                <input
-                  id="retail-received"
-                  data-autofocus
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  inputMode="decimal"
-                  value={singleAmount}
-                  onInput={(e) => setAmounts({ [method]: e.currentTarget.value })}
-                />
-                <span>{currency}</span>
-              </div>
-              <div class="quick-amounts">
-                {[...new Set([due, ...[100, 500, 1000].map((n) => Math.ceil(due / n) * n)])].map(
-                  (n, i) => (
-                    <button key={n} onClick={() => setAmounts({ [method]: String(n) })}>
-                      {i ? number(n) : t("Exact amount", "المبلغ بالضبط")}
-                    </button>
-                  )
-                )}
-              </div>
-            </>
-          )}
-          <div class={`change-due ${sufficient ? "" : "insufficient"}`}>
-            <span>
-              {sufficient
-                ? t("Change to return", "الباقي للعميل")
-                : t("Remaining amount", "المبلغ المتبقي")}
-            </span>
-            <strong dir="ltr">
-              {number(Math.abs(tendered - due))} {currency}
-            </strong>
-          </div>
           <div class="order-checkout-tools">
-            {methods.length > 1 && (
-              <button
-                disabled={busy}
-                onClick={() => {
-                  setMulti(!multi);
-                  setAmounts({});
-                }}
-              >
-                {multi ? t("Single tender", "طريقة دفع واحدة") : t("Split tender", "تقسيم الدفع")}
-              </button>
-            )}
             {canDiscount && (
-              <button disabled={busy} onClick={() => setEditing(true)}>
+              <button type="button" disabled={busy} onClick={() => setEditing(true)}>
                 {t("Discount", "خصم")}
               </button>
             )}
             {!guest && order.lines.length > 1 && !discount?.value && (
-              <button disabled={busy} onClick={onSplit}>
+              <button type="button" disabled={busy} onClick={onSplit}>
                 {t("Guest checks", "حسابات الضيوف")}
               </button>
             )}
@@ -1080,6 +981,7 @@ function Tender({
                 </select>
               </label>
               <button
+                type="button"
                 class="button secondary"
                 disabled={busy || !approver}
                 onClick={() =>
@@ -1109,6 +1011,7 @@ function Tender({
                 />
               </label>
               <button
+                type="button"
                 class="button secondary"
                 disabled={busy || !approver || !code.trim()}
                 onClick={() =>
@@ -1127,9 +1030,9 @@ function Tender({
               </button>
             </div>
           )}
-          <ErrorText error={error} />
           {discount && !preview && error && (
             <button
+              type="button"
               class="button secondary order-guest-label"
               onClick={() => {
                 setError("");
@@ -1139,14 +1042,7 @@ function Tender({
               {t("Retry discount preview", "إعادة معاينة الخصم")}
             </button>
           )}
-          <button class="button primary complete-sale" disabled={!valid} onClick={() => void run(pay)}>
-            <Icon name="check" />
-            {busy ? t("Processing…", "جارٍ التنفيذ…") : t("Confirm payment", "تأكيد الدفع")}
-            <span dir="ltr">
-              {number(due)} {currency}
-            </span>
-          </button>
-        </>
+        </TenderEditor>
       )}
     </OrderModal>
   );

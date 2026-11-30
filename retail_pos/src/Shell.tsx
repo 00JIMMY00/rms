@@ -1,4 +1,4 @@
-import { Fragment, type ComponentChildren } from "preact";
+import { type ComponentChildren } from "preact";
 import {
   useEffect,
   useLayoutEffect,
@@ -7,7 +7,12 @@ import {
   useState,
 } from "preact/hooks";
 import { Icon } from "./Icon";
+import { DynamicCart } from "./DynamicCart";
+import { LayoutStudio } from "./LayoutStudio";
+import { heightFor, layoutFor, withLayout, type CartLayout, type SavedView } from "./cartLayout";
 import "./reference.css";
+import "./future.css";
+import {Commands, type Command} from "./Commands";
 
 export type Page = "pos" | "invoices" | "payments" | "settings";
 export type ShellAction =
@@ -31,6 +36,8 @@ export interface Choice {
 }
 export interface ShellProduct extends Choice {
   product_category: string;
+  category_title?: string;
+  item_code?: string;
   price: number | null;
   uom?: string | null;
   image?: string | null;
@@ -40,6 +47,7 @@ export interface ShellProduct extends Choice {
   barcodes?: string[];
 }
 export interface ShellLine {
+  itemCode?: string;
   id: string;
   product?: string;
   title: string;
@@ -52,8 +60,13 @@ export interface ShellLine {
   locked?: boolean;
   whole?: boolean;
   discountPercent?: number;
+  customFields?: Record<string,string|number>;
 }
 export interface Preferences {
+  cartLayout?:CartLayout;
+  rowHeight?:number;
+  savedViews?:SavedView[];
+  theme?: "day" | "night";
   density: "compact" | "comfortable";
   columns: { barcode: boolean; discount: boolean };
   showCatalog: boolean;
@@ -83,6 +96,7 @@ export interface ShellProps {
     payable: number;
   };
   note?: string;
+  workspaceSaved?: boolean;
   sessionLabel: string;
   busy?: boolean;
   dialogOpen?: boolean;
@@ -92,6 +106,13 @@ export interface ShellProps {
   onAction(action: ShellAction): void;
   onAdd(product: ShellProduct): void;
   onQuantity(id: string, qty: number): void;
+  onInspect?(id:string):void;
+  inspectedId?:string | null;
+  selectedIds?:string[];
+  onSelection?(ids:string[]):void;
+  rowInspector?:ComponentChildren;
+  batchActions?:ComponentChildren;
+  onCustomField?(id:string,field:string,value:string|number):void;
   children?: ComponentChildren;
 }
 
@@ -202,91 +223,9 @@ function Sidebar({ p, t }: { p: ShellProps; t: Translate }) {
   );
 }
 
-function ColumnOptions({
-  p,
-  t,
-  onClose,
-}: {
-  p: ShellProps;
-  t: Translate;
-  onClose(): void;
+function Cart({p,t,format,openStudio}: {
+  p: ShellProps; t: Translate; format(n:number):string; openStudio():void;
 }) {
-  const element = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    element.current?.showModal();
-  }, []);
-  return (
-    <dialog
-      ref={element}
-      class="modal shell-column-dialog"
-      aria-label={t("Table columns", "أعمدة الجدول")}
-      onClose={onClose}
-      onClick={(event) => {
-        if (event.target !== element.current) return;
-        const bounds = event.currentTarget.getBoundingClientRect();
-        if (
-          event.clientX < bounds.left ||
-          event.clientX > bounds.right ||
-          event.clientY < bounds.top ||
-          event.clientY > bounds.bottom
-        )
-          onClose();
-      }}
-    >
-      <div class="modal-heading">
-        <h2>{t("Make the table yours", "خصص جدول البيع")}</h2>
-        <button
-          class="icon-button"
-          aria-label={t("Close", "إغلاق")}
-          onClick={onClose}
-        >
-          <Icon name="x" />
-        </button>
-      </div>
-      <div class="modal-body">
-        {(["barcode", "discount"] as const).map((key) => (
-          <label class="toggle-row" key={key}>
-            <span>
-              {key === "barcode"
-                ? t("Barcode", "الباركود")
-                : t("Line discount", "خصم الصنف")}
-            </span>
-            <input
-              type="checkbox"
-              checked={p.preferences.columns[key]}
-              onChange={(e) =>
-                p.onPreferences({
-                  ...p.preferences,
-                  columns: {
-                    ...p.preferences.columns,
-                    [key]: e.currentTarget.checked,
-                  },
-                })
-              }
-            />
-          </label>
-        ))}
-        <button class="button primary full-width" onClick={onClose}>
-          {t("Done", "تم")}
-        </button>
-      </div>
-    </dialog>
-  );
-}
-
-function Cart({
-  p,
-  t,
-  format,
-  focusSearch,
-}: {
-  p: ShellProps;
-  t: Translate;
-  format(n: number): string;
-  focusSearch(): void;
-}) {
-  const [details, setDetails] = useState("");
-  const { barcode, discount } = p.preferences.columns;
   const disabled = (action: ShellAction) =>
     p.busy || p.allowed?.[action] === false;
   const count = p.lines.reduce((sum, line) => sum + line.qty, 0);
@@ -294,162 +233,8 @@ function Cart({
     value === null ? "—" : format(value);
   return (
     <section class="sale-panel">
-      <div class="cart-scroll">
-        <table class="cart-table">
-          <thead>
-            <tr>
-              <th class="line-number">#</th>
-              <th>
-                {t("Item", "الصنف")}
-                <span class="item-count">{p.lines.length}</span>
-              </th>
-              {barcode && (
-                <th class="barcode-column">{t("Barcode", "الباركود")}</th>
-              )}
-              <th class="quantity-heading">{t("Quantity", "الكمية")}</th>
-              <th class="number-cell unit-price-cell">{t("Price", "السعر")}</th>
-              {discount && <th class="number-cell">{t("Disc. %", "خصم ٪")}</th>}
-              <th class="number-cell">{t("Total", "الإجمالي")}</th>
-              <th class="row-action-cell"></th>
-            </tr>
-          </thead>
-          <tbody>
-            {p.lines.map((line, index) => {
-              const expanded = details === line.id;
-              const locked = line.locked || p.busy;
-              return (
-                <Fragment key={line.id}>
-                  <tr class={expanded ? "expanded-row" : ""}>
-                    <td class="line-number">
-                      {String(index + 1).padStart(2, "0")}
-                    </td>
-                    <td>
-                      <div class="cart-product">
-                        <div>
-                          <strong title={line.title}>{line.title}</strong>
-                          <small>{line.uom}</small>
-                        </div>
-                      </div>
-                    </td>
-                    {barcode && (
-                      <td class="barcode-column mono">{line.barcode || "—"}</td>
-                    )}
-                    <td>
-                      <div class="quantity-control">
-                        <button
-                          disabled={locked}
-                          aria-label={t("Decrease", "تقليل") + " " + line.title}
-                          onClick={() =>
-                            p.onQuantity(line.id, Math.max(0, line.qty - 1))
-                          }
-                        >
-                          <Icon name="minus" size={13} />
-                        </button>
-                        <input
-                          type="number"
-                          min="0"
-                          step={line.whole ? "1" : "any"}
-                          value={line.qty}
-                          aria-label={
-                            t("Quantity of", "كمية") + " " + line.title
-                          }
-                          disabled={locked}
-                          onChange={(e) => {
-                            const el = e.currentTarget;
-                            if (
-                              el.value !== "" &&
-                              el.validity.valid &&
-                              Number.isFinite(el.valueAsNumber)
-                            )
-                              p.onQuantity(line.id, el.valueAsNumber);
-                            else el.value = String(line.qty);
-                          }}
-                        />
-                        <button
-                          disabled={locked}
-                          aria-label={t("Increase", "زيادة") + " " + line.title}
-                          onClick={() => p.onQuantity(line.id, line.qty + 1)}
-                        >
-                          <Icon name="plus" size={13} />
-                        </button>
-                      </div>
-                    </td>
-                    <td class="number-cell unit-price-cell">
-                      {format(line.rate)}
-                    </td>
-                    {discount && (
-                      <td class="number-cell">
-                        {line.discountPercent
-                          ? line.discountPercent + "%"
-                          : "—"}
-                      </td>
-                    )}
-                    <td class="number-cell line-total">
-                      {format(line.amount)}
-                    </td>
-                    <td class="row-action-cell">
-                      <button
-                        class={
-                          "icon-button row-detail-button " +
-                          (expanded ? "active" : "")
-                        }
-                        aria-label={
-                          t("Details for", "تفاصيل") + " " + line.title
-                        }
-                        aria-expanded={expanded}
-                        onClick={() => setDetails(expanded ? "" : line.id)}
-                      >
-                        <Icon name="more" size={17} />
-                      </button>
-                    </td>
-                  </tr>
-                  {expanded && (
-                    <tr class="item-details-row">
-                      <td colSpan={6 + Number(discount) + Number(barcode)}>
-                        <div class="item-details">
-                          <span>
-                            <Icon name="package" size={16} />
-                            {line.details ||
-                              [line.title, line.uom]
-                                .filter(Boolean)
-                                .join(" · ")}
-                          </span>
-                          {!line.locked && (
-                            <button
-                              class="danger-text"
-                              disabled={p.busy}
-                              onClick={() => p.onQuantity(line.id, 0)}
-                            >
-                              <Icon name="trash" size={15} />
-                              {t("Remove", "حذف")}
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  )}
-                </Fragment>
-              );
-            })}
-          </tbody>
-        </table>
-        {!p.lines.length && (
-          <div class="empty-cart">
-            <span>
-              <Icon name="barcode" size={44} />
-            </span>
-            <h3>{t("Scan or add an item", "امسح الباركود أو أضف صنفًا")}</h3>
-            <p>
-              {t("F2 to search · Enter to add", "F2 للبحث · Enter للإضافة")}
-            </p>
-            <button class="button secondary" onClick={focusSearch}>
-              <Icon name="search" size={17} />
-              {t("Find an item", "ابحث عن صنف")}
-              <kbd>F2</kbd>
-            </button>
-          </div>
-        )}
-      </div>
+      {p.batchActions}
+      <DynamicCart p={p} format={format} openStudio={openStudio}/>
       <div class="register-footer">
         <div class="footer-count">
           <strong>{p.lines.length}</strong>
@@ -820,14 +605,88 @@ function Register({
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [selected, setSelected] = useState(0);
+  const [scanFeedback, setScanFeedback] = useState<{ title: string; token: number }>();
   const [noMatch, setNoMatch] = useState(false);
   const [columnsOpen, setColumnsOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [isNarrow, setIsNarrow] = useState(
-    () => matchMedia("(max-width: 899px)").matches
-  );
+  const [isNarrow, setIsNarrow] = useState(() => matchMedia("(max-width: 899px)").matches);
   const search = useRef<HTMLInputElement>(null);
   const catalogVisible = isNarrow ? mobileOpen : p.preferences.showCatalog;
+  const [commandsOpen, setCommandsOpen] = useState(false);
+  const night = p.preferences.theme !== "day";
+  const toggleTheme = () => p.onPreferences({ ...p.preferences, theme: night ? "day" : "night" });
+  const layout = layoutFor(p.preferences);
+  const commands: Command[] = [
+    {
+      label: t("Customize columns", "تخصيص الأعمدة"),
+      description: t(
+        "Add, hide, reorder, resize, and save your layout",
+        "أضف وأخف ورتب الأعمدة واحفظ التخطيط"
+      ),
+      icon: "columns",
+      keywords: "layout تخطيط",
+      shortcut: "Ctrl+Shift+L",
+      run: () => setColumnsOpen(true),
+    },
+    {
+      label: layout.locked ? t("Unlock layout", "فتح قفل التخطيط") : t("Lock layout", "قفل التخطيط"),
+      description: t("Keep column positions and widths in place", "تثبيت ترتيب الأعمدة وعرضها"),
+      icon: "shield",
+      run: () => p.onPreferences(withLayout(p.preferences, { ...layout, locked: !layout.locked })),
+    },
+    {
+      label: t("Adjust row height", "تعديل ارتفاع الصف"),
+      description: t(
+        `Current ${heightFor(p.preferences)} px · choose 24–48 px`,
+        `الحالي ${heightFor(p.preferences)} بكسل · اختر من 24 إلى 48`
+      ),
+      keywords: "density touch spacing كثافة",
+      icon: "sliders",
+      run: () => setColumnsOpen(true),
+    },
+    {
+      label: catalogVisible
+        ? t("Hide product catalog", "إخفاء الكاتالوج")
+        : t("Show product catalog", "عرض الكاتالوج"),
+      description: t("Change catalog visibility", "تغيير عرض الأصناف"),
+      icon: "grid",
+      run: toggleCatalog,
+    },
+    {
+      label: night ? t("Switch to daylight", "المظهر النهاري") : t("Switch to night", "المظهر الليلي"),
+      description: t("Change the register appearance", "تغيير مظهر الكاشير"),
+      keywords: "theme dark light",
+      icon: night ? "sun" : "moon",
+      run: toggleTheme,
+    },
+  ];
+  for (const [action, label, description, icon, shortcut] of [
+    ["new", t("New order", "طلب جديد"), t("Start a fresh cart", "افتح سلة جديدة"), "plus", ""],
+    [
+      "discount",
+      t("Apply order discount", "خصم الفاتورة"),
+      t("Apply a discount to this sale", "تطبيق خصم على البيع"),
+      "percent",
+      "",
+    ],
+    [
+      "hold",
+      t("Hold current order", "تعليق الطلب الحالي"),
+      t("Save this cart for later", "حفظ الطلب لوقت لاحق"),
+      "clock",
+      "F8",
+    ],
+    [
+      "pay",
+      t("Open checkout", "فتح الدفع"),
+      t("Review totals and collect payment", "مراجعة المبلغ والتحصيل"),
+      "creditcard",
+      "F9",
+    ],
+  ] as const) {
+    if (p.allowed?.[action] !== false && (action === "new" || p.lines.length))
+      commands.push({ label, description, icon, shortcut, run: () => p.onAction(action) });
+  }
   const text = query.trim().toLocaleLowerCase();
   const matches = useMemo(
     () =>
@@ -892,10 +751,11 @@ function Register({
     setQuery("");
     setSelected(0);
   }
+  useEffect(()=>{if(!scanFeedback)return; const timer=setTimeout(()=>setScanFeedback(undefined),1800); return ()=>clearTimeout(timer);},[scanFeedback]);
   function submitSearch() {
     if (!text || p.busy) return;
     const item = matches.find(product => product.barcodes?.includes(query.trim())) || options[searchIndex];
-    if (item) add(item);
+    if (item) {add(item);setScanFeedback({title:item.title,token:performance.now()});}
     else setNoMatch(true);
   }
   return (
@@ -1010,6 +870,7 @@ function Register({
           >
             <Icon name="barcode" size={19} />
           </button>
+          {scanFeedback && !searchActive && <div class="scan-feedback" role="status"><Icon name="barcode" size={14}/><span>{scanFeedback.title}</span></div>}
           {searchActive && (
             <div
               id="product-search-results"
@@ -1074,12 +935,15 @@ function Register({
           <Icon name="chevronDown" size={12} />
         </button>
         <button
-          class="toolbar-icon"
-          aria-label={t("Table columns", "أعمدة الجدول")}
-          title={t("Table columns", "أعمدة الجدول")}
+          class="toolbar-icon layout-launcher"
+          aria-label={t("Customize layout", "تخصيص التخطيط")}
+          aria-expanded={columnsOpen}
+          title={t("Customize columns · Ctrl+Shift+L", "تخصيص الأعمدة · Ctrl+Shift+L")}
           onClick={() => setColumnsOpen(true)}
         >
-          <Icon name="sliders" size={17} />
+          <Icon name="columns" size={17} />
+          <span>{t("Layout", "تخطيط")}</span>
+          <small>{layout.columns.filter(column => column.visible).length}</small>
         </button>
         <button
           class={
@@ -1095,22 +959,24 @@ function Register({
         >
           <Icon name="grid" size={18} />
         </button>
+        <button class="toolbar-icon theme-toggle" title={night?t("Switch to daylight theme","التبديل للمظهر النهاري"):t("Switch to night theme","التبديل للمظهر الليلي")} onClick={toggleTheme}><Icon name={night?"sun":"moon"} size={17}/></button>
+        <button class="toolbar-icon command-launcher" title={t("Quick actions · Ctrl+K","إجراءات سريعة · Ctrl+K")} aria-label={t("Quick actions","إجراءات سريعة")} onClick={()=>setCommandsOpen(true)}><Icon name="command" size={17}/></button>
         <button
-          class="toolbar-demo"
+          class={"workspace-status "+(p.workspaceSaved===false?"storage-error":"")}
           disabled={!allowed("session")}
           title={t("Cashier session", "وردية الكاشير")}
           onClick={() => p.onAction("session")}
         >
-          {p.sessionLabel}
+          <i/>{p.workspaceSaved===false?t("Unsaved","غير محفوظ"):p.sessionLabel}
         </button>
       </div>
       <div
         class={
-          "pos-layout " + (!p.preferences.showCatalog ? "catalog-hidden" : "")
+          "pos-layout " + (!p.preferences.showCatalog ? "catalog-hidden " : "") + (p.rowInspector ? "has-inspector" : "")
         }
       >
-        <Cart key={p.order} p={p} t={t} format={format} focusSearch={focus} />
-        <Catalog
+        <Cart key={p.order} p={p} t={t} format={format} openStudio={()=>setColumnsOpen(true)} />
+        {p.rowInspector ? <aside class="catalog-panel mobile-open">{p.rowInspector}</aside> : <Catalog
           key={p.store + ":" + p.cashier}
           p={p}
           t={t}
@@ -1119,10 +985,11 @@ function Register({
           mobile={mobileOpen}
           close={toggleCatalog}
           resetSearch={() => setQuery("")}
-        />
+        />}
       </div>
+      {commandsOpen && <Commands commands={commands} lang={p.lang} close={()=>setCommandsOpen(false)}/>}
       {columnsOpen && (
-        <ColumnOptions p={p} t={t} onClose={() => setColumnsOpen(false)} />
+        <LayoutStudio p={p} onClose={() => setColumnsOpen(false)} />
       )}
       {noMatch && (
         <div class="toast" role="status">
@@ -1150,6 +1017,16 @@ export default function Shell(p: ShellProps) {
         document.querySelector('[role="dialog"], dialog[open]')
       )
         return;
+      if (
+        (event.ctrlKey || event.metaKey) &&
+        (event.key.toLowerCase() === "k" || (event.shiftKey && event.key.toLowerCase() === "l"))
+      ) {
+        event.preventDefault();
+        const selector = event.key.toLowerCase() === "k" ? ".command-launcher" : ".layout-launcher";
+        if (p.page !== "pos") p.onPage("pos");
+        requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(selector)?.click());
+        return;
+      }
       const typing = document.activeElement?.matches(
         'input, textarea, select, [contenteditable="true"]'
       );
@@ -1210,7 +1087,7 @@ export default function Shell(p: ShellProps) {
       ? t("Payments", "المدفوعات")
       : t("Invoices", "الفواتير");
   return (
-    <div class={"app-shell dense-register density-" + p.preferences.density}>
+    <div class={"app-shell dense-register future-register density-" + p.preferences.density} data-theme={p.preferences.theme || "night"}>
       <Sidebar p={p} t={t} />
       <main class="main-shell">
         <div class="workspace retail-workspace">

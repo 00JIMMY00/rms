@@ -1,6 +1,6 @@
 {
   "src/Secondary.tsx": {
-    "file": "assets/Secondary-D1UzeQIb.js",
+    "file": "assets/Secondary-FSz4wbhc.js",
     "name": "Secondary",
     "src": "src/Secondary.tsx",
     "isDynamicEntry": true,
@@ -28,7 +28,7 @@
     "src": "src/assets/sans-regular.woff"
   },
   "src/main.tsx": {
-    "file": "assets/main-BId2gVyZ.js",
+    "file": "assets/main-C6NyfVDL.js",
     "name": "main",
     "src": "src/main.tsx",
     "isEntry": true,
@@ -36,7 +36,7 @@
       "src/Secondary.tsx"
     ],
     "css": [
-      "assets/main-D3Rlzpso.css"
+      "assets/main-BlXL3M7M.css"
     ],
     "assets": [
       "assets/sans-regular-CwZzCAmu.woff",

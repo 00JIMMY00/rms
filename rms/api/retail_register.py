@@ -3,6 +3,7 @@
 import hashlib
 import json
 from collections import defaultdict
+from decimal import Decimal, InvalidOperation
 from uuid import UUID
 
 import frappe
@@ -22,10 +23,15 @@ def catalog(store, brand, order_type):
 	# Match SellingProduct.get_effective_defaults without loading a Document per SKU.
 	details = frappe.db.sql(
 		"""
-		select p.name, p.item, case when p.maintain_stock = 1 then
-			coalesce(b.actual_qty, 0) - coalesce(b.reserved_qty, 0) end as stock
+		select p.name, p.item, coalesce(
+			case when p.default_store = s.name then nullif(p.default_warehouse, '') end,
+			w.name, s.default_warehouse) as warehouse,
+			case when p.maintain_stock = 1 then (coalesce(b.actual_qty, 0) - coalesce(b.reserved_qty, 0))
+				/ case when i.stock_uom = p.uom then 1 else nullif(u.conversion_factor, 0) end end as stock
 		from `tabSelling Product` p
 		join `tabStore` s on s.name = %(store)s
+		left join `tabItem` i on i.name = p.item
+		left join `tabUOM Conversion Detail` u on u.parenttype = 'Item' and u.parent = i.name and u.uom = p.uom
 		left join `tabProduct Category` c on c.name = p.product_category
 		left join `tabWarehouse` w on w.name = c.default_warehouse
 			and w.company = s.company and w.is_group = 0 and w.disabled = 0
@@ -59,7 +65,9 @@ def catalog(store, brand, order_type):
 		info = by_name[row["name"]]
 		# Selling products have a fixed UOM. A case barcode must never ring up as a single unit.
 		row.update(
-			stock=info.stock,
+			stock=flt(info.stock, 6) if info.stock is not None else None,
+			warehouse=info.warehouse,
+			item_code=info.item,
 			has_modifiers=row["name"] in configurable,
 			barcodes=[code.barcode for code in barcodes[info.item] if not code.uom or code.uom == row["uom"]],
 		)
@@ -213,6 +221,9 @@ def settle(
 		order.modified
 	):
 		return {"conflict": True}
+	validate_register_tenders(
+		order, check, payments, deposit_amount, discount_type, discount_value, discount_reason
+	)
 	return pos.pay_order(
 		order.name,
 		payments,
@@ -224,3 +235,46 @@ def settle(
 		discount_approval_code=discount_approval_code,
 		discount_approval_approver=discount_approval_approver,
 	)
+
+
+def validate_register_tenders(
+	order, check, payments, deposit_amount, discount_type, discount_value, discount_reason
+):
+	"""Only cash can fund change. RMS still validates methods, approval and deposit ownership."""
+	rows = frappe.parse_json(payments)
+	if not isinstance(rows, list):
+		frappe.throw(_("Enter valid payment rows."))
+	non_cash = Decimal(0)
+	for row in rows:
+		try:
+			amount = Decimal(str(row["amount"]))
+			if (
+				not amount.is_finite()
+				or amount < 0
+				or amount > Decimal("90071992547409.91")
+				or amount != amount.quantize(Decimal("0.01"))
+			):
+				raise ValueError
+			method = row["mode_of_payment"]
+		except (KeyError, ValueError, TypeError, InvalidOperation):
+			frappe.throw(_("Enter a valid payment amount with up to two decimals."))
+		if frappe.get_cached_value("Mode of Payment", method, "type") != "Cash":
+			non_cash += amount
+	if not non_cash:
+		return
+	total = check.grand_total if check else order.grand_total
+	if discount_value is not None:
+		preview = pos.preview_order_discount(
+			order.name,
+			discount_type or "Percentage",
+			discount_value,
+			discount_reason or "",
+			guest_check_name=check.name if check else None,
+		)
+		total = preview["grand_total"]
+	from rms.pos_rounding import round_pos_payable
+
+	rule = frappe.get_cached_value("Restaurant Brand", order.restaurant_brand, "pos_rounding_method")
+	payable = Decimal(str(flt(round_pos_payable(total, rule), 2))) - Decimal(str(flt(deposit_amount, 2)))
+	if non_cash > payable:
+		frappe.throw(_("Non-cash payments cannot exceed the amount due. Reduce a payment amount."))

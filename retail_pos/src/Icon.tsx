@@ -16,6 +16,12 @@ export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
   );
 }
 const shapes = {
+  grip: <>{[4,12,20].map(y=><g key={y} fill="currentColor" stroke="none"><circle cx={8} cy={y} r={1.8}/><circle cx={15} cy={y} r={1.8}/></g>)}</>,
+  pin: <path d="m15 3 6 6-3 1-4 4-1 4-7-7 4-1 4-4 1-3ZM9 15l-6 6"/>,
+  locked: <><rect x={5} y={10} width={14} height={11} rx={2}/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></>,
+  unlocked: <><rect x={5} y={10} width={14} height={11} rx={2}/><path d="M8 10V7a4 4 0 0 1 7.7-1.5M12 14v3"/></>,
+  moon: <path d="M20.8 13A9 9 0 0 1 11 3.2 9 9 0 1 0 20.8 13Z"/>,
+  command: <path d="M8 8H5a3 3 0 1 1 3-3v14a3 3 0 1 1-3-3h14a3 3 0 1 1-3 3V5a3 3 0 1 1 3 3H8Z"/>,
   store: (
     <>
       {" "}

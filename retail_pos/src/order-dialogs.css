@@ -52,16 +52,10 @@
 .order-checkout-tools button {
   background: transparent;
   border: 0;
-  color: #42674f;
+  color: var(--fx-accent, #42674f);
   text-decoration: underline;
   text-underline-offset: 3px;
   font-size: 12px;
-}
-.order-payment-methods {
-  flex-wrap: wrap;
-}
-.checkout-modal .complete-sale {
-  margin-bottom: 20px;
 }
 .check-allocation {
   overflow: auto;
@@ -80,6 +74,11 @@
 .check-allocation .input {
   padding: 6px;
 }
-.payment-total > small {
-  display: block;
+.retail-print-frame {
+  position: fixed;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  border: 0;
+  pointer-events: none;
 }

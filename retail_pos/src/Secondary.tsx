@@ -1,6 +1,7 @@
-import { useRef, useState } from "preact/hooks";
+import { useState } from "preact/hooks";
 import { Icon, type IconName } from "./Icon";
 import { rpc } from "./api";
+import { ReceiptDialog } from "./ReceiptDialog";
 import { ReturnDialog } from "./SecondaryReturn";
 import { PaymentActivity } from "./SecondaryPayments";
 import {
@@ -25,69 +26,6 @@ interface Invoice {
   methods: string[];
   currency: string;
   source?: string;
-}
-
-function Receipt({
-  row,
-  t,
-  close,
-  printable,
-}: {
-  row: Invoice;
-  t: Translate;
-  close: () => void;
-  printable: boolean;
-}) {
-  const frame = useRef<HTMLIFrameElement>(null);
-  const [ready, setReady] = useState(false);
-  const html = useResource(
-    async () =>
-      printable && row.order
-        ? rpc<string>("get_pos_invoice_print_html", { order_name: row.order, invoice_name: row.name })
-        : "",
-    [row.name, printable]
-  );
-  return (
-    <ActivityDialog title={row.name} close={close}>
-      {html.error && <Problem t={t} message={html.error} retry={html.reload} />}
-      {html.value === undefined && !html.error && (
-        <div class="modal-body">{t("Loading receipt…", "جارٍ تحميل الإيصال…")}</div>
-      )}
-      {html.value ? (
-        <iframe
-          ref={frame}
-          sandbox="allow-same-origin allow-modals"
-          title={row.name}
-          class="activity-receipt"
-          srcDoc={html.value}
-          onLoad={() => setReady(true)}
-        />
-      ) : (
-        <div class="modal-body activity-form">
-          <strong>{row.party}</strong>
-          <span>
-            {row.date} · {row.time}
-          </span>
-          <span>{row.methods.join(" / ") || row.source}</span>
-          <b>
-            {row.total} {row.currency}
-          </b>
-        </div>
-      )}
-      {html.value && (
-        <div class="modal-actions">
-          <button
-            class="button primary"
-            disabled={!ready}
-            onClick={() => frame.current?.contentWindow?.print()}
-          >
-            <Icon name="printer" size={16} />
-            {t("Print receipt", "طباعة الإيصال")}
-          </button>
-        </div>
-      )}
-    </ActivityDialog>
-  );
 }
 
 function Invoices({ store, currency, sessionName, lang, permissions, page }: SecondaryProps) {
@@ -342,7 +280,10 @@ function Invoices({ store, currency, sessionName, lang, permissions, page }: Sec
         </div>
       </div>
       {receipt && (
-        <Receipt row={receipt} t={t} close={() => setReceipt(undefined)} printable={canPrint} />
+        receipt.order ? <ReceiptDialog invoice={receipt.name} order={receipt.order} t={t} onClose={() => setReceipt(undefined)} printable={canPrint} /> :
+          <ActivityDialog title={receipt.name} close={() => setReceipt(undefined)}><div class="modal-body activity-form">
+            <strong>{receipt.party}</strong><span>{receipt.date} · {receipt.time}</span><span>{receipt.source}</span>
+            <b>{fmt.format(receipt.total)} {receipt.currency}</b></div></ActivityDialog>
       )}
       {returnInvoice && (
         <ReturnDialog

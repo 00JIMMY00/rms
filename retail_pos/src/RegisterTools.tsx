@@ -3,6 +3,8 @@ import { OrderModal } from "./OrderDialogs";
 import { Icon } from "./Icon";
 import { rpc } from "./api";
 import { defaults, translate, type Lang, type Workstation } from "./register";
+import { RowHeight } from "./LayoutStudio";
+import { heightFor, layoutFor, withLayout, patchColumn } from "./cartLayout";
 import type { Preferences } from "./Shell";
 
 export function Shortcuts({ lang }: { lang: Lang }) {
@@ -11,6 +13,8 @@ export function Shortcuts({ lang }: { lang: Lang }) {
     <div class="shortcuts-list">
       {[
         ["F2 /", t("Search / scan an item", "بحث / مسح صنف")],
+        ["Ctrl + K", t("Quick actions", "إجراءات سريعة")],
+        ["Ctrl + Shift + L", t("Customize layout", "تخصيص التخطيط")],
         ["F4", t("Choose customer", "اختيار العميل")],
         ["F8", t("Hold the current order", "تعليق الطلب الحالي")],
         ["F9", t("Open payment", "فتح الدفع")],
@@ -43,7 +47,13 @@ export function Settings({
   session: () => void;
 }) {
   const t = translate(lang);
+  const layout = layoutFor(prefs);
   const toggles = [
+    {
+      name: t("Night appearance", "المظهر الليلي"),
+      value: prefs.theme !== "day",
+      set: () => setPrefs({ ...prefs, theme: prefs.theme === "day" ? "night" : "day" }),
+    },
     {
       name: t("Show product catalog", "إظهار كاتالوج الأصناف"),
       value: prefs.showCatalog,
@@ -52,8 +62,10 @@ export function Settings({
     ...(["barcode", "discount"] as const).map((key) => ({
       name:
         key === "barcode" ? t("Barcode column", "عمود الباركود") : t("Discount column", "عمود الخصم"),
-      value: prefs.columns[key],
-      set: () => setPrefs({ ...prefs, columns: { ...prefs.columns, [key]: !prefs.columns[key] } }),
+      value: !!layout.columns.find((c) => c.id === key)?.visible,
+      disabled:
+        layout.locked || (layout.columns.filter((c) => c.visible).length === 1 && prefs.columns[key]),
+      set: () => setPrefs(withLayout(prefs, patchColumn(layout, key, { visible: !prefs.columns[key] }))),
     })),
   ];
   return (
@@ -78,36 +90,24 @@ export function Settings({
               </div>
             </div>
             <div class="settings-group">
-              <h3>{t("Row density", "كثافة الصفوف")}</h3>
-              <div class="settings-density-options">
-                {(["compact", "comfortable"] as const).map((mode) => (
-                  <button
-                    class={"settings-density " + (mode === prefs.density ? "is-selected" : "")}
-                    aria-pressed={mode === prefs.density}
-                    onClick={() => setPrefs({ ...prefs, density: mode })}
-                  >
-                    <div class={"settings-density-preview " + mode}>
-                      <i />
-                      <i />
-                      <i />
-                    </div>
-                    <div>
-                      <b>{mode === "compact" ? t("Compact", "مضغوط") : t("Comfortable", "مريح")}</b>
-                      <small>
-                        {mode === "compact"
-                          ? t("More items per screen", "أصناف أكثر لكل شاشة")
-                          : t("Touch friendly", "مناسب للمس")}
-                      </small>
-                    </div>
-                  </button>
-                ))}
-              </div>
+              <RowHeight
+                lang={lang}
+                value={heightFor(prefs)}
+                disabled={layout.locked}
+                onChange={(rowHeight) => setPrefs({ ...prefs, rowHeight })}
+                preview
+              />
             </div>
             <div class="settings-group">
               {toggles.map((item) => (
                 <label class="settings-toggle-row">
                   <b>{item.name}</b>
-                  <input type="checkbox" checked={item.value} onChange={item.set} />
+                  <input
+                    type="checkbox"
+                    checked={item.value}
+                    disabled={"disabled" in item && !!item.disabled}
+                    onChange={item.set}
+                  />
                 </label>
               ))}
             </div>

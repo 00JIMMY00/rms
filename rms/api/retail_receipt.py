@@ -1,0 +1,83 @@
+"""Read the submitted ERPNext invoice behind a register receipt."""
+
+import frappe
+from frappe import _
+from frappe.utils import flt
+
+from rms.api import pos
+
+
+@frappe.whitelist()
+def get_receipt(order_name, invoice_name):
+	pos.require_pos_role()
+	order = frappe.get_doc("POS Order", order_name)
+	pos.assert_store_access(order.store)
+	pos.require_order_scope(order)
+	session = pos.get_user_session(order.store)
+	current_checkout = (
+		session and session.name == order.cashier_session and pos.get_pos_capabilities().get("can_checkout")
+	)
+	if not current_checkout:
+		pos.require_pos_action("can_view_sales_history")
+		user = frappe.session.user
+		owned = frappe.db.get_value("Cashier Session", order.cashier_session, "user") == user
+		history_scope = pos.get_pos_sales_history_filters(
+			order.store, user, frappe.get_roles(user), [order.cashier_session] if owned else []
+		)
+		if not history_scope or order.status != "Paid":
+			frappe.throw(_("This receipt is outside your sales history."), frappe.PermissionError)
+	check = next(
+		(row for row in order.guest_checks if row.pos_invoice == invoice_name and row.status == "Paid"), None
+	)
+	if not invoice_name or (invoice_name != order.pos_invoice and not check):
+		frappe.throw(_("This invoice does not belong to the selected order."), frappe.PermissionError)
+	invoice = frappe.get_doc("POS Invoice", invoice_name)
+	if invoice.docstatus != 1:
+		frappe.throw(_("Only submitted invoices have a receipt."))
+
+	lines = {row.name: row for row in order.items}
+	items = []
+	for item in invoice.items:
+		line = lines.get(item.get("rms_pos_order_item"))
+		items.append(
+			{
+				"title": item.item_name or item.item_code,
+				"qty": item.qty,
+				"amount": item.amount,
+				"uom": item.uom,
+				"notes": line.notes if line and line.item == item.item_code else None,
+				"batch": item.get("batch_no"),
+				"serials": item.get("serial_no"),
+			}
+		)
+	payments = [{"mode_of_payment": row.mode_of_payment, "amount": row.amount} for row in invoice.payments]
+	cash_methods = {
+		row["mode_of_payment"]
+		for row in payments
+		if frappe.get_cached_value("Mode of Payment", row["mode_of_payment"], "type") == "Cash"
+	}
+	change = flt(invoice.change_amount)
+	total = flt(invoice.rounded_total if invoice.rounded_total is not None else invoice.grand_total)
+	discount = flt(invoice.discount_amount)
+	tax = flt(invoice.total_taxes_and_charges)
+	return {
+		"invoice": invoice.name,
+		"date": invoice.posting_date,
+		"time": str(invoice.posting_time or "").split(".")[0],
+		"store": frappe.get_cached_value("Store", order.store, "title"),
+		"customer": invoice.customer_name,
+		"guest": check.guest_name if check else None,
+		"currency": invoice.currency,
+		"items": items,
+		"subtotal": flt(invoice.grand_total) - tax + discount,
+		"discount": discount,
+		"tax": tax,
+		"rounding": flt(total - flt(invoice.grand_total), 2),
+		"total": total,
+		"payments": pos.allocate_change_to_order_payments(payments, change, cash_methods),
+		"received": sum(flt(row["amount"]) for row in payments),
+		"change": change,
+		"cash_change": change
+		<= sum(flt(row["amount"]) for row in payments if row["mode_of_payment"] in cash_methods),
+		"outstanding": flt(invoice.outstanding_amount),
+	}

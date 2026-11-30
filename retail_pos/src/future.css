@@ -1,0 +1,4851 @@
+.app-shell.future-register {
+  --fx-bg: #0d1117;
+  --fx-panel: #131a23;
+  --fx-elevated: #1a2530;
+  --fx-line: #2a3743;
+  --fx-text: #e4edf3;
+  --fx-muted: #94a6b5;
+  --fx-accent: #c5f878;
+  --fx-accent-ink: #17250d;
+  --fx-danger: #f29d96;
+  --fx-danger-soft: #3b2429;
+  --fx-warning: #e8bf77;
+  --fx-warning-soft: #342e22;
+  --fx-input: #0e161f;
+  --fx-hover: #1e2c36;
+  --fx-row-alt: #161f29;
+  --fx-accent-soft: #26392d;
+  --fx-selected: #233a30;
+  --fx-focus: #c5f87828;
+  --fx-shadow: #00000060;
+  --fx-art-bg: #cdd4c9;
+  --fx-rail: #090e14;
+  --fx-footer: #111e23;
+  --fx-scroll: #415361;
+  --green: var(--fx-accent);
+  --green-2: var(--fx-accent);
+  --lime: var(--fx-accent);
+  --ink: var(--fx-text);
+  --muted: var(--fx-muted);
+  --border: var(--fx-line);
+  --surface: var(--fx-panel);
+  color-scheme: dark;
+  background: var(--fx-bg);
+  color: var(--fx-text);
+  font-variant-numeric: tabular-nums;
+}
+.app-shell.future-register[data-theme="day"],
+[data-theme="day"] .app-shell.future-register {
+  --fx-bg: #eaf0f3;
+  --fx-panel: #ffffff;
+  --fx-elevated: #f0f4f6;
+  --fx-line: #d6e0e5;
+  --fx-text: #223843;
+  --fx-muted: #617985;
+  --fx-accent: #275d42;
+  --fx-accent-ink: #f0ffdf;
+  --fx-danger: #ac4945;
+  --fx-danger-soft: #f9e9e7;
+  --fx-warning: #8b6a24;
+  --fx-warning-soft: #f8f0da;
+  --fx-input: #ffffff;
+  --fx-hover: #eaf1ed;
+  --fx-row-alt: #f4f7f9;
+  --fx-accent-soft: #e4efdf;
+  --fx-selected: #e4efdd;
+  --fx-focus: #538c4324;
+  --fx-shadow: #1a35371c;
+  --fx-art-bg: #e2e8df;
+  --fx-rail: #16312d;
+  --fx-footer: #edf3ee;
+  --fx-scroll: #bacbd2;
+  color-scheme: light;
+}
+.app-shell.dense-register.future-register .workspace,
+.app-shell.dense-register.future-register .main-shell,
+.app-shell.dense-register.future-register .pos-layout {
+  background: var(--fx-bg);
+  color: var(--fx-text);
+}
+.app-shell.dense-register.future-register * {
+  scrollbar-color: var(--fx-scroll) transparent;
+}
+.app-shell.dense-register.future-register ::-webkit-scrollbar-thumb {
+  background: var(--fx-scroll);
+}
+.app-shell.dense-register.future-register ::selection {
+  background: var(--fx-accent);
+  color: var(--fx-accent-ink);
+}
+.app-shell.dense-register.future-register
+  :is(button, a, input, select, textarea):focus-visible {
+  outline: 2px solid var(--fx-accent);
+  outline-offset: 2px;
+}
+.app-shell.dense-register.future-register select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%2394a6b5' stroke-width='1.6'%3E%3Cpath d='m3 4 3 3 3-3'/%3E%3C/svg%3E");
+}
+.app-shell.dense-register.future-register select option {
+  background: var(--fx-panel);
+  color: var(--fx-text);
+}
+.app-shell.dense-register.future-register kbd {
+  background: var(--fx-input);
+  border-color: var(--fx-line);
+  color: var(--fx-muted);
+  font-variant-numeric: tabular-nums;
+}
+.app-shell.dense-register.future-register .muted,
+.app-shell.dense-register.future-register .icon-button {
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .icon-button:hover {
+  background: var(--fx-hover);
+  color: var(--fx-text);
+}
+.app-shell.dense-register.future-register .sidebar {
+  background: var(--fx-rail);
+  color: #9cb3ba;
+  border-inline-end: 1px solid var(--fx-line);
+}
+.app-shell.dense-register.future-register .brand-icon {
+  color: #c5f878;
+}
+.app-shell.dense-register.future-register .sidebar .nav-divider {
+  background: #ffffff15;
+}
+.app-shell.dense-register.future-register .sidebar .nav-item {
+  color: #98aeb6;
+  transition: color 0.12s, background-color 0.12s;
+}
+.app-shell.dense-register.future-register .sidebar .nav-item:hover {
+  background: #ffffff0b;
+  color: #e9f6ee;
+}
+.app-shell.dense-register.future-register .sidebar .nav-item.active {
+  background: #c5f878;
+  color: #19330f;
+  box-shadow: 0 0 0 1px #d4ff9944;
+}
+.app-shell.dense-register.future-register .sidebar .avatar {
+  background: #253a37;
+  color: #c3e9be;
+  border-color: #4e6757;
+}
+.app-shell.dense-register.future-register .sidebar-bottom .toolbar-language {
+  color: #b9d0c7;
+}
+.app-shell.dense-register.future-register
+  .sidebar-bottom
+  .toolbar-language:hover {
+  background: #ffffff10;
+  color: #c5f878;
+}
+.app-shell.dense-register.future-register .register-toolbar,
+.app-shell.dense-register.future-register .secondary-toolbar {
+  background: var(--fx-panel);
+  border-color: var(--fx-line);
+  box-shadow: 0 1px #00000012;
+}
+.app-shell.dense-register.future-register .secondary-toolbar h1 {
+  color: var(--fx-text);
+  font-weight: 600;
+}
+.app-shell.dense-register.future-register
+  :is(.order-select-wrapper, .toolbar-customer, .toolbar-prices) {
+  background: var(--fx-elevated);
+  border-color: var(--fx-line);
+  box-shadow: inset 0 1px #ffffff03;
+}
+.app-shell.dense-register.future-register .order-select-wrapper {
+  border-color: color-mix(in srgb, var(--fx-accent) 26%, var(--fx-line));
+  background: var(--fx-accent-soft);
+}
+.app-shell.dense-register.future-register .register-toolbar select {
+  color: var(--fx-text);
+  font-weight: 500;
+}
+.app-shell.dense-register.future-register .order-select-wrapper select {
+  color: var(--fx-accent);
+  letter-spacing: 0.02em;
+}
+.app-shell.dense-register.future-register
+  :is(.order-select-wrapper, .toolbar-customer, .toolbar-prices)
+  > svg {
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .order-select-wrapper > svg {
+  color: var(--fx-accent);
+}
+.app-shell.dense-register.future-register .toolbar-new {
+  background: var(--fx-accent);
+  border-color: var(--fx-accent);
+  color: var(--fx-accent-ink);
+}
+.app-shell.dense-register.future-register .toolbar-new:hover {
+  background: color-mix(in srgb, var(--fx-accent) 85%, white);
+  border-color: var(--fx-accent);
+  color: var(--fx-accent-ink);
+}
+.app-shell.dense-register.future-register .toolbar-icon {
+  background: var(--fx-elevated);
+  border-color: var(--fx-line);
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .toolbar-icon:hover,
+.app-shell.dense-register.future-register .toolbar-icon.active {
+  background: var(--fx-accent-soft);
+  border-color: color-mix(in srgb, var(--fx-accent) 38%, var(--fx-line));
+  color: var(--fx-accent);
+}
+.app-shell.dense-register.future-register .register-search {
+  background: var(--fx-input);
+  border-color: color-mix(in srgb, var(--fx-accent) 22%, var(--fx-line));
+  box-shadow: none;
+  color: var(--fx-accent);
+}
+.app-shell.dense-register.future-register .register-search input {
+  color: var(--fx-text);
+}
+.app-shell.dense-register.future-register .register-search input::placeholder {
+  color: var(--fx-muted);
+  opacity: 0.82;
+}
+.app-shell.dense-register.future-register .register-search:focus-within {
+  border-color: var(--fx-accent);
+  box-shadow: 0 0 0 2px var(--fx-focus);
+}
+.app-shell.dense-register.future-register .register-search input:focus-visible {
+  outline: none;
+}
+.app-shell.dense-register.future-register .register-search .scan-button {
+  color: var(--fx-muted);
+  border-color: var(--fx-line);
+}
+.app-shell.dense-register.future-register .register-search .scan-button:hover {
+  color: var(--fx-accent);
+}
+.app-shell.dense-register.future-register .register-search kbd {
+  background: var(--fx-panel);
+  border-color: var(--fx-line);
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .layout-launcher {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 30px;
+  height: 30px;
+  padding: 0 8px;
+  background: var(--fx-elevated);
+  border: 1px solid var(--fx-line);
+  border-radius: 4px;
+  color: var(--fx-text);
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+}
+.app-shell.dense-register.future-register .layout-launcher:hover,
+.app-shell.dense-register.future-register
+  .layout-launcher[aria-expanded="true"] {
+  color: var(--fx-accent);
+  border-color: color-mix(in srgb, var(--fx-accent) 55%, var(--fx-line));
+  background: var(--fx-accent-soft);
+}
+.app-shell.dense-register.future-register .layout-launcher > svg {
+  width: 15px;
+  height: 15px;
+  color: var(--fx-accent);
+}
+.app-shell.dense-register.future-register
+  .layout-launcher
+  :is(small, b, .layout-count) {
+  font-size: 10px;
+  line-height: 17px;
+  min-width: 17px;
+  text-align: center;
+  padding: 0 3px;
+  background: var(--fx-input);
+  border: 1px solid var(--fx-line);
+  border-radius: 3px;
+  color: var(--fx-muted);
+  font-weight: 500;
+}
+.app-shell.dense-register.future-register .theme-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 30px;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--fx-line);
+  border-radius: 4px;
+  background: var(--fx-elevated);
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .theme-toggle:hover {
+  background: var(--fx-hover);
+  color: var(--fx-accent);
+  border-color: color-mix(in srgb, var(--fx-accent) 36%, var(--fx-line));
+}
+.app-shell.dense-register.future-register .theme-toggle > svg {
+  width: 16px;
+  height: 16px;
+}
+.app-shell.dense-register.future-register .workspace-status {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 5px;
+  margin-inline-start: auto;
+  color: var(--fx-muted);
+  font-size: 10px;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  flex: none;
+}
+.app-shell.dense-register.future-register
+  .workspace-status
+  :is(i, .status-dot, .local-indicator) {
+  display: block;
+  width: 5px;
+  height: 5px;
+  flex: 0 0 5px;
+  border-radius: 50%;
+  background: var(--fx-accent);
+  box-shadow: 0 0 0 3px var(--fx-focus);
+}
+.app-shell.dense-register.future-register .workspace-status.storage-error {
+  color: var(--fx-warning);
+}
+.app-shell.dense-register.future-register .workspace-status.storage-error i {
+  background: var(--fx-warning);
+  box-shadow: 0 0 0 3px var(--fx-warning-soft);
+}
+.app-shell.dense-register.future-register .saved-view-select {
+  height: 30px;
+  min-width: 82px;
+  max-width: 135px;
+  flex: 0 1 135px;
+  border: 1px solid var(--fx-line);
+  border-radius: 4px;
+  background-color: var(--fx-elevated);
+  color: var(--fx-muted);
+  font-size: 12px;
+  padding-inline: 7px 21px;
+}
+.app-shell.dense-register.future-register .search-results {
+  background: var(--fx-panel);
+  border-color: var(--fx-line);
+  box-shadow: 0 10px 30px var(--fx-shadow);
+}
+.app-shell.dense-register.future-register .search-results > button,
+.app-shell.dense-register.future-register .search-result {
+  background: var(--fx-panel);
+  border-color: var(--fx-line);
+  color: var(--fx-text);
+}
+.app-shell.dense-register.future-register .search-results > button:hover,
+.app-shell.dense-register.future-register .search-result:hover,
+.app-shell.dense-register.future-register .search-result[aria-selected="true"],
+.app-shell.dense-register.future-register .search-result.selected {
+  background: var(--fx-accent-soft);
+}
+.app-shell.dense-register.future-register .search-results strong {
+  color: var(--fx-text);
+  font-weight: 500;
+}
+.app-shell.dense-register.future-register
+  .search-results
+  :is(small, p, .search-no-results) {
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .search-results b {
+  color: var(--fx-accent);
+}
+.app-shell.dense-register.future-register .sale-panel,
+.app-shell.dense-register.future-register .cart-scroll {
+  background: var(--fx-panel);
+}
+.app-shell.dense-register.future-register .cart-table th {
+  background: var(--fx-elevated);
+  border-color: var(--fx-line);
+  color: var(--fx-muted);
+  font-weight: 500;
+  letter-spacing: 0.025em;
+}
+.app-shell.dense-register.future-register .cart-table td {
+  background: var(--fx-panel);
+  border-color: color-mix(in srgb, var(--fx-line) 78%, transparent);
+  color: var(--fx-text);
+}
+.app-shell.dense-register.future-register
+  .cart-table
+  tbody
+  > tr:nth-child(2n)
+  > td {
+  background: var(--fx-row-alt);
+}
+.app-shell.dense-register.future-register
+  .cart-table
+  tbody
+  > tr:hover:not(.item-details-row)
+  > td {
+  background: var(--fx-hover);
+}
+.app-shell.dense-register.future-register
+  .cart-table
+  tbody
+  > .expanded-row
+  > td,
+.app-shell.dense-register.future-register
+  .cart-table
+  tbody
+  > .selected-row
+  > td,
+.app-shell.dense-register.future-register
+  .cart-table
+  tbody
+  > tr[aria-selected="true"]
+  > td {
+  background: var(--fx-selected);
+}
+.app-shell.dense-register.future-register
+  .cart-table
+  :is(.expanded-row, .selected-row, [aria-selected="true"])
+  > td:first-child {
+  box-shadow: inset 2px 0 var(--fx-accent);
+}
+[dir="rtl"]
+  .app-shell.dense-register.future-register
+  .cart-table
+  :is(.expanded-row, .selected-row, [aria-selected="true"])
+  > td:first-child {
+  box-shadow: inset -2px 0 var(--fx-accent);
+}
+.app-shell.dense-register.future-register .cart-product strong {
+  color: var(--fx-text);
+  font-weight: 500;
+}
+.app-shell.dense-register.future-register .cart-product small,
+.app-shell.dense-register.future-register .cart-product small > span,
+.app-shell.dense-register.future-register .cart-table .line-number,
+.app-shell.dense-register.future-register .cart-table .barcode-column,
+.app-shell.dense-register.future-register .cart-table .barcode-column.mono {
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .cart-table td.number-cell {
+  color: var(--fx-text);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+.app-shell.dense-register.future-register .cart-table td.line-total {
+  color: var(--fx-accent);
+  font-weight: 600;
+}
+.app-shell.dense-register.future-register .item-count {
+  background: var(--fx-accent-soft);
+  color: var(--fx-accent);
+}
+.app-shell.dense-register.future-register .quantity-control {
+  background: var(--fx-input);
+  border-color: var(--fx-line);
+}
+.app-shell.dense-register.future-register .quantity-control button {
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .quantity-control button:hover {
+  background: var(--fx-accent-soft);
+  color: var(--fx-accent);
+}
+.app-shell.dense-register.future-register .quantity-control input {
+  background: transparent;
+  color: var(--fx-text);
+  font-variant-numeric: tabular-nums;
+}
+.app-shell.dense-register.future-register .quantity-control input:focus {
+  outline-color: var(--fx-accent);
+  background: var(--fx-accent-soft);
+}
+.app-shell.dense-register.future-register .row-detail-button {
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .row-detail-button:hover,
+.app-shell.dense-register.future-register .row-detail-button.active {
+  background: var(--fx-accent-soft);
+  color: var(--fx-accent);
+}
+.app-shell.dense-register.future-register .cart-table .item-details-row > td {
+  background: var(--fx-elevated);
+  border-color: var(--fx-line);
+}
+.app-shell.dense-register.future-register .item-details > span,
+.app-shell.dense-register.future-register .item-details label {
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .item-details input {
+  background: var(--fx-input);
+  border-color: var(--fx-line);
+  color: var(--fx-text);
+}
+.app-shell.dense-register.future-register .danger-text {
+  color: var(--fx-danger);
+}
+.app-shell.dense-register.future-register .empty-cart > span {
+  background: var(--fx-elevated);
+  color: var(--fx-accent);
+  border: 1px solid var(--fx-line);
+}
+.app-shell.dense-register.future-register .empty-cart h3 {
+  color: var(--fx-text);
+}
+.app-shell.dense-register.future-register .empty-cart p {
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .cart-table .activity-pulse > td {
+  animation: fx-row-feedback 0.7s ease-out;
+}
+@keyframes fx-row-feedback {
+  0% {
+    background: var(--fx-accent-soft);
+  }
+  45% {
+    background: var(--fx-selected);
+  }
+  to {
+    background: var(--fx-panel);
+  }
+}
+.app-shell.dense-register.future-register .register-footer {
+  background: var(--fx-footer);
+  border-color: color-mix(in srgb, var(--fx-accent) 22%, var(--fx-line));
+  box-shadow: 0 -1px #00000015;
+}
+.app-shell.dense-register.future-register .footer-count,
+.app-shell.dense-register.future-register .footer-count > span,
+.app-shell.dense-register.future-register .footer-count > small {
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .footer-count strong {
+  color: var(--fx-text);
+}
+.app-shell.dense-register.future-register .footer-actions button {
+  background: var(--fx-elevated);
+  border-color: var(--fx-line);
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .footer-actions button:hover {
+  background: var(--fx-hover);
+  border-color: color-mix(in srgb, var(--fx-accent) 30%, var(--fx-line));
+  color: var(--fx-text);
+}
+.app-shell.dense-register.future-register .footer-actions button.tool-active {
+  background: var(--fx-accent-soft);
+  border-color: color-mix(in srgb, var(--fx-accent) 35%, var(--fx-line));
+  color: var(--fx-accent);
+}
+.app-shell.dense-register.future-register .footer-actions .footer-clear:hover {
+  background: var(--fx-danger-soft);
+  border-color: var(--fx-danger);
+  color: var(--fx-danger);
+}
+.app-shell.dense-register.future-register .footer-totals,
+.app-shell.dense-register.future-register .footer-total > span,
+.app-shell.dense-register.future-register .footer-total small {
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .footer-totals :is(strong, b) {
+  color: var(--fx-text);
+  font-variant-numeric: tabular-nums;
+}
+.app-shell.dense-register.future-register .footer-total {
+  border-color: var(--fx-line);
+}
+.app-shell.dense-register.future-register .footer-total :is(strong, b) {
+  color: var(--fx-text);
+  font-weight: 700;
+}
+.app-shell.dense-register.future-register .register-footer .checkout-button {
+  background: var(--fx-accent);
+  color: var(--fx-accent-ink);
+  border: 1px solid transparent;
+  box-shadow: 0 0 0 1px #c5f8780a, 0 2px 8px #00000016;
+}
+.app-shell.dense-register.future-register
+  .register-footer
+  .checkout-button:hover {
+  background: color-mix(in srgb, var(--fx-accent) 88%, white);
+  color: var(--fx-accent-ink);
+  box-shadow: 0 0 12px var(--fx-focus);
+}
+.app-shell.dense-register.future-register
+  .register-footer
+  .checkout-button
+  > span
+  > svg {
+  color: var(--fx-accent-ink);
+}
+.app-shell.dense-register.future-register
+  .register-footer
+  .checkout-button
+  kbd {
+  color: var(--fx-accent-ink);
+  border-color: color-mix(in srgb, var(--fx-accent-ink) 25%, transparent);
+  background: color-mix(in srgb, var(--fx-accent-ink) 7%, transparent);
+}
+.app-shell.dense-register.future-register .catalog-panel {
+  background: var(--fx-panel);
+  border-color: var(--fx-line);
+}
+.app-shell.dense-register.future-register .catalog-heading {
+  background: var(--fx-elevated);
+  border-color: var(--fx-line);
+}
+.app-shell.dense-register.future-register .catalog-heading h2 {
+  color: var(--fx-text);
+  font-weight: 500;
+}
+.app-shell.dense-register.future-register .catalog-heading > small {
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .catalog-tools {
+  background: var(--fx-panel);
+  border-color: var(--fx-line);
+}
+.app-shell.dense-register.future-register .catalog-tools select {
+  background-color: var(--fx-input);
+  border-color: var(--fx-line);
+  color: var(--fx-text);
+}
+.app-shell.dense-register.future-register .catalog-tools .favorite-filter {
+  background: var(--fx-elevated);
+  border-color: var(--fx-line);
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register
+  .catalog-tools
+  .favorite-filter.active {
+  background: var(--fx-warning-soft);
+  border-color: color-mix(in srgb, var(--fx-warning) 40%, var(--fx-line));
+  color: var(--fx-warning);
+}
+.app-shell.dense-register.future-register .catalog-tools .view-toggle {
+  background: var(--fx-input);
+  border-color: var(--fx-line);
+}
+.app-shell.dense-register.future-register .catalog-tools .view-toggle button {
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register
+  .catalog-tools
+  .view-toggle
+  button.active {
+  background: var(--fx-accent-soft);
+  color: var(--fx-accent);
+  box-shadow: none;
+}
+.app-shell.dense-register.future-register .product-grid {
+  background: var(--fx-bg);
+}
+.app-shell.dense-register.future-register .product-card {
+  background: var(--fx-panel);
+  border-color: var(--fx-line);
+}
+.app-shell.dense-register.future-register .product-card:hover {
+  background: var(--fx-hover);
+  border-color: color-mix(in srgb, var(--fx-accent) 50%, var(--fx-line));
+}
+.app-shell.dense-register.future-register .product-card.in-cart {
+  background: var(--fx-panel);
+  border-color: color-mix(in srgb, var(--fx-accent) 24%, var(--fx-line));
+}
+.app-shell.dense-register.future-register .product-image {
+  background: var(--fx-art-bg);
+}
+.app-shell.dense-register.future-register .product-info > strong {
+  color: var(--fx-text);
+  font-weight: 500;
+}
+.app-shell.dense-register.future-register .product-info > small,
+.app-shell.dense-register.future-register .product-info > div > span {
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .product-info b {
+  color: var(--fx-accent);
+  font-weight: 600;
+}
+.app-shell.dense-register.future-register .product-quantity {
+  background: var(--fx-accent);
+  color: var(--fx-accent-ink);
+  border-color: var(--fx-panel);
+}
+.app-shell.dense-register.future-register .product-plus {
+  background: var(--fx-panel);
+  border-color: var(--fx-line);
+  color: var(--fx-accent);
+}
+.app-shell.dense-register.future-register .product-card:hover .product-plus {
+  background: var(--fx-accent);
+  border-color: var(--fx-accent);
+  color: var(--fx-accent-ink);
+}
+.app-shell.dense-register.future-register
+  .product-grid.list-view
+  .product-card {
+  background: var(--fx-panel);
+  border-color: var(--fx-line);
+}
+.app-shell.dense-register.future-register
+  .product-grid.list-view
+  .product-card:nth-child(2n) {
+  background: var(--fx-row-alt);
+}
+.app-shell.dense-register.future-register
+  .product-grid.list-view
+  .product-card.in-cart {
+  background: color-mix(in srgb, var(--fx-accent-soft) 38%, var(--fx-panel));
+}
+.app-shell.dense-register.future-register
+  .product-grid.list-view
+  .product-card:hover {
+  background: var(--fx-hover);
+  box-shadow: inset 2px 0 var(--fx-accent);
+}
+[dir="rtl"]
+  .app-shell.dense-register.future-register
+  .product-grid.list-view
+  .product-card:hover {
+  box-shadow: inset -2px 0 var(--fx-accent);
+}
+.app-shell.dense-register.future-register
+  .product-grid.list-view
+  .product-image {
+  background: var(--fx-art-bg);
+  border-radius: 4px;
+}
+.app-shell.dense-register.future-register .no-products {
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .no-products h3 {
+  color: var(--fx-text);
+}
+.app-shell.dense-register.future-register .no-products p {
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .button.secondary,
+.app-shell.dense-register.future-register .secondary-button {
+  background: var(--fx-elevated);
+  border-color: var(--fx-line);
+  color: var(--fx-text);
+  box-shadow: none;
+}
+.app-shell.dense-register.future-register .button.secondary:hover,
+.app-shell.dense-register.future-register .secondary-button:hover {
+  background: var(--fx-hover);
+  border-color: color-mix(in srgb, var(--fx-accent) 40%, var(--fx-line));
+}
+.app-shell.dense-register.future-register .button.primary,
+.app-shell.dense-register.future-register .secondary-button-primary {
+  background: var(--fx-accent);
+  border-color: var(--fx-accent);
+  color: var(--fx-accent-ink);
+}
+.app-shell.dense-register.future-register .button.primary:hover,
+.app-shell.dense-register.future-register .secondary-button-primary:hover {
+  background: color-mix(in srgb, var(--fx-accent) 87%, white);
+  color: var(--fx-accent-ink);
+}
+.app-shell.dense-register.future-register .button.danger {
+  background: var(--fx-danger);
+  color: #301b1d;
+}
+.app-shell.dense-register.future-register .button.danger:hover {
+  background: color-mix(in srgb, var(--fx-danger) 85%, white);
+}
+.app-shell.dense-register.future-register .modal-overlay {
+  background: #02080db8;
+  backdrop-filter: blur(5px);
+}
+.app-shell.dense-register.future-register .modal {
+  background: var(--fx-panel);
+  border-color: var(--fx-line);
+  color: var(--fx-text);
+  border-radius: 10px;
+  box-shadow: 0 24px 90px #00000070;
+}
+.app-shell.dense-register.future-register .modal-heading {
+  background: var(--fx-panel);
+  border-color: var(--fx-line);
+}
+.app-shell.dense-register.future-register .modal-heading h2 {
+  color: var(--fx-text);
+  font-weight: 600;
+  letter-spacing: -0.4px;
+}
+.app-shell.dense-register.future-register .modal-heading p,
+.app-shell.dense-register.future-register .modal-body > p,
+.app-shell.dense-register.future-register .demo-note,
+.app-shell.dense-register.future-register .checkout-modal > .demo-note {
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .modal-heading .icon-button {
+  background: var(--fx-elevated);
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .field-label {
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .input {
+  background: var(--fx-input);
+  border-color: var(--fx-line);
+  color: var(--fx-text);
+  border-radius: 5px;
+}
+.app-shell.dense-register.future-register .input::placeholder {
+  color: var(--fx-muted);
+  opacity: 0.75;
+}
+.app-shell.dense-register.future-register .discount-options button {
+  background: var(--fx-elevated);
+  border-color: var(--fx-line);
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .discount-options button.selected {
+  background: var(--fx-accent-soft);
+  border-color: var(--fx-accent);
+  color: var(--fx-accent);
+}
+.app-shell.dense-register.future-register .toggle-row {
+  border-color: var(--fx-line);
+  color: var(--fx-text);
+}
+.app-shell.dense-register.future-register .toggle-row input {
+  background: var(--fx-line);
+}
+.app-shell.dense-register.future-register .toggle-row input:checked {
+  background: var(--fx-accent);
+}
+.app-shell.dense-register.future-register .toggle-row input:before {
+  background: var(--fx-panel);
+  box-shadow: none;
+}
+.app-shell.dense-register.future-register .shortcuts-list > div {
+  border-color: var(--fx-line);
+  color: var(--fx-text);
+}
+.app-shell.dense-register.future-register .shortcuts-list p {
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .scanner-visual {
+  background: var(--fx-input);
+  color: var(--fx-muted);
+  border: 1px solid var(--fx-line);
+  border-radius: 8px;
+}
+.app-shell.dense-register.future-register .scanner-visual > span {
+  background: var(--fx-accent);
+  box-shadow: 0 0 12px var(--fx-focus);
+}
+.app-shell.dense-register.future-register .demo-barcode {
+  background: var(--fx-input);
+  border-color: var(--fx-line);
+  border-radius: 6px;
+}
+.app-shell.dense-register.future-register .demo-barcode > span {
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .demo-barcode code {
+  color: var(--fx-accent);
+}
+.app-shell.dense-register.future-register .profile-avatar {
+  background: var(--fx-accent-soft);
+  color: var(--fx-accent);
+  border: 1px solid var(--fx-line);
+}
+.app-shell.dense-register.future-register .profile-body h3 {
+  color: var(--fx-text);
+}
+.app-shell.dense-register.future-register .profile-brand {
+  color: var(--fx-accent);
+}
+.app-shell.dense-register.future-register .profile-brand > span {
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .payment-total {
+  background: var(--fx-input);
+  border-color: var(--fx-line);
+  border-radius: 7px;
+}
+.app-shell.dense-register.future-register .payment-total > strong {
+  color: var(--fx-accent);
+}
+.app-shell.dense-register.future-register .payment-total > span,
+.app-shell.dense-register.future-register .payment-total > div,
+.app-shell.dense-register.future-register .payment-total > strong > small,
+.app-shell.dense-register.future-register .payment-total > div > span {
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .payment-methods button {
+  background: var(--fx-elevated);
+  border-color: var(--fx-line);
+  color: var(--fx-muted);
+  border-radius: 5px;
+}
+.app-shell.dense-register.future-register .payment-methods button.selected {
+  background: var(--fx-accent-soft);
+  border-color: var(--fx-accent);
+  box-shadow: 0 0 0 1px var(--fx-focus);
+  color: var(--fx-accent);
+}
+.app-shell.dense-register.future-register .money-input {
+  background: var(--fx-input);
+  border-color: var(--fx-line);
+  border-radius: 5px;
+}
+.app-shell.dense-register.future-register .money-input:focus-within {
+  border-color: var(--fx-accent);
+  box-shadow: 0 0 0 2px var(--fx-focus);
+}
+.app-shell.dense-register.future-register .money-input input {
+  color: var(--fx-text);
+}
+.app-shell.dense-register.future-register .money-input span {
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .quick-amounts button {
+  background: var(--fx-elevated);
+  border-color: var(--fx-line);
+  color: var(--fx-text);
+}
+.app-shell.dense-register.future-register .quick-amounts button:hover {
+  background: var(--fx-accent-soft);
+  color: var(--fx-accent);
+}
+.app-shell.dense-register.future-register .change-due {
+  background: var(--fx-accent-soft);
+  color: var(--fx-muted);
+  border-radius: 5px;
+}
+.app-shell.dense-register.future-register .change-due strong {
+  color: var(--fx-accent);
+}
+.app-shell.dense-register.future-register .change-due.insufficient {
+  background: var(--fx-warning-soft);
+  color: var(--fx-warning);
+}
+.app-shell.dense-register.future-register .change-due.insufficient strong {
+  color: var(--fx-warning);
+}
+.app-shell.dense-register.future-register .method-explanation {
+  background: var(--fx-input);
+  border-color: var(--fx-line);
+  color: var(--fx-muted);
+  border-radius: 6px;
+}
+.app-shell.dense-register.future-register .method-explanation strong {
+  color: var(--fx-warning);
+}
+.app-shell.dense-register.future-register .success-mark {
+  background: var(--fx-accent-soft);
+  color: var(--fx-accent);
+}
+.app-shell.dense-register.future-register .receipt-modal {
+  background: var(--fx-bg);
+}
+.app-shell.dense-register.future-register .receipt-paper {
+  background: #fff;
+  color: #405449;
+  filter: drop-shadow(0 3px 6px #00000018);
+}
+.app-shell.dense-register.future-register .receipt-brand,
+.app-shell.dense-register.future-register .receipt-grand {
+  color: #234432;
+}
+.app-shell.dense-register.future-register .receipt-paper > p,
+.app-shell.dense-register.future-register .receipt-demo,
+.app-shell.dense-register.future-register .receipt-meta,
+.app-shell.dense-register.future-register .receipt-footer,
+.app-shell.dense-register.future-register .receipt-items small {
+  color: #768579;
+}
+.app-shell.dense-register.future-register .secondary-view {
+  color: var(--fx-text);
+  background: var(--fx-bg);
+}
+.app-shell.dense-register.future-register .secondary-view :is(h1, h2, h3) {
+  color: var(--fx-text);
+}
+.app-shell.dense-register.future-register
+  :is(.secondary-metric, .secondary-panel) {
+  background: var(--fx-panel);
+  border-color: var(--fx-line);
+  border-radius: 7px;
+  color: var(--fx-text);
+}
+.app-shell.dense-register.future-register .secondary-metric-featured {
+  background: var(--fx-accent-soft);
+  border-color: color-mix(in srgb, var(--fx-accent) 30%, var(--fx-line));
+}
+.app-shell.dense-register.future-register .secondary-metric-featured:after {
+  display: none;
+}
+.app-shell.dense-register.future-register .secondary-metric strong {
+  color: var(--fx-text);
+  font-variant-numeric: tabular-nums;
+}
+.app-shell.dense-register.future-register .secondary-metric-featured strong,
+.app-shell.dense-register.future-register
+  .secondary-metric-featured
+  .secondary-metric-top
+  svg {
+  color: var(--fx-accent);
+}
+.app-shell.dense-register.future-register
+  :is(
+    .secondary-metric-top,
+    .secondary-metric small,
+    .secondary-eyebrow,
+    .secondary-subtle-label,
+    .secondary-panel-heading p,
+    .secondary-page-heading p
+  ) {
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register
+  :is(
+    .secondary-table-toolbar,
+    .secondary-panel-heading,
+    .secondary-ledger-tabs,
+    .secondary-pagination,
+    .secondary-ledger-row,
+    .secondary-ledger-foot
+  ) {
+  border-color: var(--fx-line);
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .secondary-panel-heading h2 {
+  color: var(--fx-text);
+}
+.app-shell.dense-register.future-register .secondary-filter-tabs button {
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .secondary-filter-tabs button:hover {
+  background: var(--fx-hover);
+}
+.app-shell.dense-register.future-register
+  .secondary-filter-tabs
+  button.is-active {
+  background: var(--fx-accent-soft);
+  color: var(--fx-accent);
+}
+.app-shell.dense-register.future-register .secondary-filter-tabs button span {
+  background: var(--fx-elevated);
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register
+  .secondary-filter-tabs
+  button.is-active
+  span {
+  background: var(--fx-input);
+  color: var(--fx-accent);
+}
+.app-shell.dense-register.future-register .secondary-search {
+  background: var(--fx-input);
+  border-color: var(--fx-line);
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .secondary-search input {
+  color: var(--fx-text);
+}
+.app-shell.dense-register.future-register .secondary-search input::placeholder {
+  color: var(--fx-muted);
+  opacity: 0.8;
+}
+.app-shell.dense-register.future-register .secondary-table th {
+  background: var(--fx-elevated);
+  border-color: var(--fx-line);
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .secondary-table td {
+  background: var(--fx-panel);
+  border-color: var(--fx-line);
+  color: var(--fx-text);
+}
+.app-shell.dense-register.future-register
+  .secondary-table
+  tr:nth-child(2n)
+  > td {
+  background: var(--fx-row-alt);
+}
+.app-shell.dense-register.future-register .secondary-table tbody tr:hover > td {
+  background: var(--fx-hover);
+}
+.app-shell.dense-register.future-register .secondary-table small {
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .secondary-invoice-link {
+  color: var(--fx-accent);
+}
+.app-shell.dense-register.future-register .secondary-customer {
+  color: var(--fx-text);
+}
+.app-shell.dense-register.future-register .secondary-avatar {
+  background: var(--fx-elevated);
+  border-color: var(--fx-line);
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .secondary-payment-method {
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .secondary-badge-paid {
+  background: var(--fx-accent-soft);
+  color: var(--fx-accent);
+}
+.app-shell.dense-register.future-register .secondary-badge-unpaid,
+.app-shell.dense-register.future-register .secondary-badge-partial {
+  background: var(--fx-warning-soft);
+  color: var(--fx-warning);
+}
+.app-shell.dense-register.future-register .secondary-badge-refunded {
+  background: var(--fx-danger-soft);
+  color: var(--fx-danger);
+}
+.app-shell.dense-register.future-register .secondary-badge-draft {
+  background: var(--fx-elevated);
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .secondary-row-actions button,
+.app-shell.dense-register.future-register .secondary-pagination button {
+  background: var(--fx-elevated);
+  border-color: var(--fx-line);
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register
+  .secondary-row-actions
+  button:hover:not(:disabled),
+.app-shell.dense-register.future-register .secondary-pagination button:hover {
+  background: var(--fx-accent-soft);
+  border-color: var(--fx-accent);
+  color: var(--fx-accent);
+}
+.app-shell.dense-register.future-register
+  .secondary-row-actions
+  .secondary-open-button {
+  color: var(--fx-text);
+}
+.app-shell.dense-register.future-register .secondary-pagination > div > span {
+  background: var(--fx-accent-soft);
+  color: var(--fx-accent);
+}
+.app-shell.dense-register.future-register .secondary-empty {
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .secondary-empty h3 {
+  color: var(--fx-text);
+}
+.app-shell.dense-register.future-register .secondary-direction {
+  background: var(--fx-input);
+}
+.app-shell.dense-register.future-register .secondary-direction button {
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register
+  .secondary-direction
+  button.is-active {
+  background: var(--fx-accent-soft);
+  color: var(--fx-accent);
+  box-shadow: none;
+}
+.app-shell.dense-register.future-register .secondary-field > span,
+.app-shell.dense-register.future-register .secondary-field em {
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register
+  .secondary-field
+  :is(input, select, textarea) {
+  background: var(--fx-input);
+  border-color: var(--fx-line);
+  color: var(--fx-text);
+  border-radius: 5px;
+}
+.app-shell.dense-register.future-register .secondary-field input::placeholder,
+.app-shell.dense-register.future-register
+  .secondary-field
+  textarea::placeholder {
+  color: var(--fx-muted);
+  opacity: 0.75;
+}
+.app-shell.dense-register.future-register .secondary-select-wrap > svg {
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .secondary-amount-field > div {
+  background: var(--fx-input);
+  border-color: var(--fx-line);
+}
+.app-shell.dense-register.future-register .secondary-amount-field > div > span {
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .secondary-amount-field input {
+  background: transparent;
+  color: var(--fx-text);
+}
+.app-shell.dense-register.future-register .secondary-methods legend {
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .secondary-methods button {
+  background: var(--fx-elevated);
+  border-color: var(--fx-line);
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .secondary-methods button.is-active {
+  background: var(--fx-accent-soft);
+  border-color: var(--fx-accent);
+  color: var(--fx-accent);
+}
+.app-shell.dense-register.future-register .secondary-form-message {
+  background: var(--fx-accent-soft);
+  color: var(--fx-accent);
+}
+.app-shell.dense-register.future-register .secondary-form-message.is-error {
+  background: var(--fx-danger-soft);
+  color: var(--fx-danger);
+}
+.app-shell.dense-register.future-register .secondary-count {
+  background: var(--fx-elevated);
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .secondary-transaction-icon {
+  background: var(--fx-accent-soft);
+  color: var(--fx-accent);
+}
+.app-shell.dense-register.future-register
+  .secondary-transaction-icon.is-outgoing {
+  background: var(--fx-warning-soft);
+  color: var(--fx-warning);
+}
+.app-shell.dense-register.future-register .secondary-transaction-person strong,
+.app-shell.dense-register.future-register .secondary-transaction-amount strong {
+  color: var(--fx-text);
+}
+.app-shell.dense-register.future-register .secondary-transaction-person > span,
+.app-shell.dense-register.future-register .secondary-transaction-person > small,
+.app-shell.dense-register.future-register .secondary-transaction-amount span {
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register
+  .secondary-transaction-amount.is-incoming
+  strong {
+  color: var(--fx-accent);
+}
+.app-shell.dense-register.future-register .secondary-ledger-foot {
+  background: var(--fx-input);
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .settings-section-icon {
+  background: var(--fx-accent-soft);
+  color: var(--fx-accent);
+  border-radius: 5px;
+}
+.app-shell.dense-register.future-register .settings-group + .settings-group,
+.app-shell.dense-register.future-register
+  .settings-toggle-row
+  + .settings-toggle-row {
+  border-color: var(--fx-line);
+}
+.app-shell.dense-register.future-register .settings-group h3 {
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .settings-density {
+  background: var(--fx-input);
+  border-color: var(--fx-line);
+  color: var(--fx-text);
+  border-radius: 5px;
+}
+.app-shell.dense-register.future-register .settings-density.is-selected {
+  background: var(--fx-accent-soft);
+  border-color: var(--fx-accent);
+}
+.app-shell.dense-register.future-register .settings-density small,
+.app-shell.dense-register.future-register .settings-toggle-row p {
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .settings-density-preview {
+  background: var(--fx-panel);
+  border-color: var(--fx-line);
+}
+.app-shell.dense-register.future-register .settings-density-preview i {
+  background: var(--fx-scroll);
+}
+.app-shell.dense-register.future-register .settings-radio {
+  border-color: var(--fx-scroll);
+}
+.app-shell.dense-register.future-register .is-selected .settings-radio {
+  border-color: var(--fx-accent);
+}
+.app-shell.dense-register.future-register .settings-radio > span {
+  background: var(--fx-accent);
+}
+.app-shell.dense-register.future-register .settings-toggle-row b {
+  color: var(--fx-text);
+}
+.app-shell.dense-register.future-register .settings-switch {
+  background: var(--fx-line);
+}
+.app-shell.dense-register.future-register .settings-switch > span {
+  background: var(--fx-panel);
+  box-shadow: none;
+}
+.app-shell.dense-register.future-register .settings-switch.is-on {
+  background: var(--fx-accent);
+}
+.app-shell.dense-register.future-register .settings-fixed-value {
+  background: var(--fx-accent-soft);
+  border-color: var(--fx-line);
+  color: var(--fx-accent);
+}
+.app-shell.dense-register.future-register .settings-tax-input {
+  background: var(--fx-input);
+  border-color: var(--fx-line);
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .settings-tax-input input {
+  color: var(--fx-text);
+}
+.app-shell.dense-register.future-register .settings-shortcuts {
+  background: var(--fx-panel);
+  border: 1px solid var(--fx-line);
+  border-radius: 7px;
+  color: var(--fx-text);
+}
+.app-shell.dense-register.future-register
+  .settings-shortcuts
+  .secondary-eyebrow,
+.app-shell.dense-register.future-register .settings-shortcuts p {
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .settings-shortcuts > svg {
+  color: var(--fx-accent);
+}
+.app-shell.dense-register.future-register
+  .settings-shortcuts
+  > div:not(:first-child) {
+  border-color: var(--fx-line);
+  color: var(--fx-text);
+}
+.app-shell.dense-register.future-register .settings-shortcuts kbd {
+  background: var(--fx-input);
+  border-color: var(--fx-line);
+  color: var(--fx-accent);
+}
+.app-shell.dense-register.future-register .settings-reset > svg,
+.app-shell.dense-register.future-register .settings-reset p {
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .settings-reset h3 {
+  color: var(--fx-text);
+}
+.app-shell.dense-register.future-register .toast {
+  background: var(--fx-elevated);
+  border-color: var(--fx-line);
+  color: var(--fx-text);
+  box-shadow: 0 8px 30px var(--fx-shadow);
+  border-radius: 5px;
+}
+.app-shell.dense-register.future-register .toast > span {
+  background: var(--fx-accent);
+  color: var(--fx-accent-ink);
+}
+.app-shell.dense-register.future-register .undo-toast {
+  position: fixed;
+  bottom: 76px;
+  inset-inline-start: 50%;
+  transform: translate(-50%);
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 42px;
+  max-width: calc(100vw - 30px);
+  padding: 7px 9px 7px 13px;
+  background: var(--fx-elevated);
+  border: 1px solid color-mix(in srgb, var(--fx-accent) 28%, var(--fx-line));
+  border-radius: 5px;
+  box-shadow: 0 8px 30px var(--fx-shadow);
+  color: var(--fx-text);
+  font-size: 14px;
+  animation: fx-toast-in 0.16s ease-out;
+}
+.app-shell.dense-register.future-register .undo-toast > span {
+  min-width: 0;
+}
+.app-shell.dense-register.future-register .undo-toast > span > b {
+  font-weight: 600;
+}
+.app-shell.dense-register.future-register .undo-toast > svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .undo-toast button {
+  height: 28px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 8px;
+  border: 1px solid color-mix(in srgb, var(--fx-accent) 35%, var(--fx-line));
+  border-radius: 3px;
+  color: var(--fx-accent);
+  background: var(--fx-accent-soft);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.app-shell.dense-register.future-register .undo-toast button:hover {
+  background: var(--fx-accent);
+  color: var(--fx-accent-ink);
+}
+.app-shell.dense-register.future-register .undo-toast .icon-button {
+  border: 0;
+  background: transparent;
+  color: var(--fx-muted);
+  width: 24px;
+  padding: 0;
+}
+.app-shell.dense-register.future-register .undo-toast .undo-dismiss {
+  border: 0;
+  background: transparent;
+  color: var(--fx-muted);
+  width: 24px;
+  flex: 0 0 24px;
+  padding: 0;
+  justify-content: center;
+}
+.app-shell.dense-register.future-register .undo-toast .undo-dismiss:hover {
+  background: var(--fx-hover);
+  color: var(--fx-text);
+}
+.app-shell.dense-register.future-register .undo-toast kbd {
+  font-size: 10px;
+  padding: 1px 3px;
+}
+.app-shell.dense-register.future-register:has(.toast) .undo-toast {
+  bottom: 135px;
+}
+[dir="rtl"] .app-shell.dense-register.future-register .undo-toast {
+  transform: translate(50%);
+}
+[dir="rtl"] .app-shell.dense-register.future-register .cart-table th {
+  letter-spacing: 0;
+}
+@keyframes fx-toast-in {
+  0% {
+    opacity: 0;
+    translate: 0 5px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+@media (max-width: 1200px) {
+  .app-shell.dense-register.future-register
+    .layout-launcher
+    :is(small, b, .layout-count) {
+    display: none;
+  }
+  .app-shell.dense-register.future-register .workspace-status {
+    display: none;
+  }
+}
+@media (max-width: 1050px) {
+  .app-shell.dense-register.future-register .layout-launcher {
+    width: 30px;
+    flex-basis: 30px;
+    padding: 0;
+  }
+  .app-shell.dense-register.future-register .layout-launcher > span {
+    display: none;
+  }
+  .app-shell.dense-register.future-register .saved-view-select {
+    display: none;
+  }
+}
+@media (max-width: 899px) {
+  .app-shell.dense-register.future-register .catalog-panel.mobile-open,
+  .app-shell.dense-register.future-register
+    .pos-layout.catalog-hidden
+    .catalog-panel.mobile-open {
+    background: var(--fx-panel);
+    border-color: var(--fx-line);
+    box-shadow: -8px 0 35px var(--fx-shadow);
+  }
+}
+@media (max-width: 650px) {
+  .app-shell.dense-register.future-register .sidebar {
+    border-color: var(--fx-line);
+  }
+  .app-shell.dense-register.future-register .layout-launcher,
+  .app-shell.dense-register.future-register .theme-toggle {
+    order: 5;
+    flex-basis: 27px;
+    min-width: 27px;
+    width: 27px;
+  }
+  .app-shell.dense-register.future-register .workspace-status {
+    display: none;
+  }
+  .app-shell.dense-register.future-register .undo-toast {
+    bottom: 137px;
+    gap: 8px;
+    font-size: 12px;
+    padding-inline: 9px;
+  }
+  .app-shell.dense-register.future-register:has(.toast) .undo-toast {
+    bottom: 195px;
+  }
+  .app-shell.dense-register.future-register .undo-toast kbd {
+    display: none;
+  }
+}
+@media (max-width: 390px) {
+  .app-shell.dense-register.future-register .layout-launcher,
+  .app-shell.dense-register.future-register .theme-toggle {
+    flex-basis: 25px;
+    min-width: 25px;
+    width: 25px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-shell.dense-register.future-register .cart-table .activity-pulse > td,
+  .app-shell.dense-register.future-register .undo-toast {
+    animation: none;
+  }
+}
+@media print {
+  .app-shell.dense-register.future-register {
+    background: #fff !important;
+    color: #000 !important;
+    color-scheme: light;
+  }
+  .app-shell.dense-register.future-register .receipt-modal,
+  .app-shell.dense-register.future-register .receipt-paper {
+    background: #fff !important;
+    color: #000 !important;
+    box-shadow: none;
+  }
+  .app-shell.dense-register.future-register .undo-toast {
+    display: none !important;
+  }
+}
+.app-shell.dense-register.future-register .dynamic-cart {
+  position: relative;
+  isolation: isolate;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  background: var(--fx-panel, #111b28);
+  color: var(--fx-text, #e0eaf3);
+  scrollbar-color: var(--fx-line, #2b3d4d) transparent;
+  scrollbar-width: thin;
+}
+.app-shell.dense-register.future-register
+  .dynamic-cart
+  .cart-table.dynamic-cart-table {
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.2;
+  color: var(--fx-text, #e0eaf3);
+}
+.app-shell.dense-register.future-register .dynamic-cart .dynamic-cart-table th,
+.app-shell.dense-register.future-register .dynamic-cart .dynamic-cart-table td,
+.app-shell.dense-register.future-register
+  .dynamic-cart
+  .dynamic-cart-table
+  th:nth-child(n),
+.app-shell.dense-register.future-register
+  .dynamic-cart
+  .dynamic-cart-table
+  td:nth-child(n) {
+  display: table-cell;
+  width: auto;
+  min-width: 0;
+  max-width: none;
+  padding: 0 7px;
+  vertical-align: middle;
+  white-space: nowrap;
+  box-sizing: border-box;
+  border-inline-start: 0;
+  border-inline-end: 1px solid
+    color-mix(in srgb, var(--fx-line, #2b3d4d) 58%, transparent);
+  font-variant-numeric: tabular-nums;
+}
+.app-shell.dense-register.future-register .dynamic-cart .dynamic-cart-table th {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  height: 30px;
+  background: var(--fx-elevated, #182535);
+  color: var(--fx-muted, #8ba2b7);
+  border-bottom: 1px solid var(--fx-line, #2b3d4d);
+  font-size: 12px;
+  font-weight: 550;
+  letter-spacing: 0.1px;
+  overflow: visible;
+}
+.app-shell.dense-register.future-register .dynamic-cart .dynamic-cart-table td {
+  height: var(--register-row, 32px);
+  background: var(--fx-panel, #111b28);
+  color: var(--fx-text, #e0eaf3);
+  border-bottom: 1px solid var(--fx-line, #2b3d4d);
+  font-size: 14px;
+  line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.app-shell.dense-register.future-register
+  .dynamic-cart
+  .dynamic-cart-table
+  tbody
+  > .dynamic-cart-row:nth-child(2n)
+  > td {
+  background: var(--fx-row-alt, #14202e);
+}
+.app-shell.dense-register.future-register
+  .dynamic-cart
+  .dynamic-cart-table
+  tbody
+  > .dynamic-cart-row:hover
+  > td {
+  background: var(--fx-hover, #1c2d3c);
+}
+.app-shell.dense-register.future-register
+  .dynamic-cart
+  .dynamic-cart-table
+  tbody
+  > .dynamic-cart-row.is-selected
+  > td,
+.app-shell.dense-register.future-register
+  .dynamic-cart
+  .dynamic-cart-table
+  tbody
+  > .dynamic-cart-row.is-expanded
+  > td {
+  background: var(--fx-accent-soft, #153936);
+}
+.app-shell.dense-register.future-register
+  .dynamic-cart
+  .dynamic-cart-row.is-selected
+  > td:first-child {
+  box-shadow: inset 2px 0 var(--fx-accent, #5fe4ce);
+}
+[dir="rtl"]
+  .app-shell.dense-register.future-register
+  .dynamic-cart
+  .dynamic-cart-row.is-selected
+  > td:first-child {
+  box-shadow: inset -2px 0 var(--fx-accent, #5fe4ce);
+}
+.app-shell.dense-register.future-register .dynamic-cart .dynamic-cart-row {
+  scroll-margin-top: 31px;
+}
+.app-shell.dense-register.future-register
+  .dynamic-cart
+  .dynamic-cart-row.is-recent
+  > td {
+  animation: dynamic-cart-pulse 0.95s ease-out both;
+}
+@keyframes dynamic-cart-pulse {
+  0%,
+  35% {
+    background: var(--fx-accent-soft, #153936);
+    box-shadow: inset 0 1px var(--fx-accent, #5fe4ce),
+      inset 0 -1px var(--fx-accent, #5fe4ce);
+  }
+  to {
+    box-shadow: inset 0 1px transparent, inset 0 -1px transparent;
+  }
+}
+.app-shell.dense-register.future-register .dynamic-cart button,
+.app-shell.dense-register.future-register .dynamic-cart input {
+  font: inherit;
+}
+.app-shell.dense-register.future-register .dynamic-cart button {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.app-shell.dense-register.future-register .dynamic-cart button:disabled {
+  cursor: not-allowed;
+  opacity: 0.3;
+}
+.app-shell.dense-register.future-register .dynamic-cart button:focus-visible,
+.app-shell.dense-register.future-register .dynamic-cart input:focus-visible,
+.app-shell.dense-register.future-register
+  .dynamic-cart
+  [role="separator"]:focus-visible {
+  outline: 2px solid var(--fx-accent, #66ddd5);
+  outline-offset: -2px;
+}
+.app-shell.dense-register.future-register .dynamic-cart-heading {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 29px;
+  min-width: 0;
+}
+.app-shell.dense-register.future-register .dynamic-cart-heading-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.app-shell.dense-register.future-register
+  .dynamic-cart-head[data-column="line"]
+  .dynamic-cart-heading {
+  justify-content: center;
+  gap: 0;
+}
+.app-shell.dense-register.future-register
+  .dynamic-cart-head[data-column="line"]
+  .dynamic-cart-grip {
+  position: absolute;
+  inset-inline-start: 1px;
+  opacity: 0;
+  margin: 0;
+}
+.app-shell.dense-register.future-register
+  .dynamic-cart-head[data-column="line"]
+  .dynamic-cart-column-menu-button {
+  position: absolute;
+  inset-inline-end: 3px;
+  opacity: 0;
+}
+.app-shell.dense-register.future-register
+  .dynamic-cart-head[data-column="line"]:hover
+  .dynamic-cart-grip,
+.app-shell.dense-register.future-register
+  .dynamic-cart-head[data-column="line"]:hover
+  .dynamic-cart-column-menu-button,
+.app-shell.dense-register.future-register
+  .dynamic-cart-head[data-column="line"]:focus-within
+  .dynamic-cart-grip,
+.app-shell.dense-register.future-register
+  .dynamic-cart-head[data-column="line"]:focus-within
+  .dynamic-cart-column-menu-button {
+  opacity: 1;
+}
+.app-shell.dense-register.future-register .dynamic-cart-grip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 10px;
+  height: 22px;
+  padding: 0;
+  margin-inline-start: -3px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--fx-muted, #8ba2b7);
+  opacity: 0.35;
+  cursor: grab;
+}
+.app-shell.dense-register.future-register .dynamic-cart-column-menu-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 13px;
+  padding: 0;
+  width: 13px;
+  height: 22px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--fx-muted, #8ba2b7);
+  opacity: 0.2;
+}
+.app-shell.dense-register.future-register
+  .dynamic-cart-head:hover
+  .dynamic-cart-grip,
+.app-shell.dense-register.future-register
+  .dynamic-cart-head:focus-within
+  .dynamic-cart-grip,
+.app-shell.dense-register.future-register
+  .dynamic-cart-head:hover
+  .dynamic-cart-column-menu-button,
+.app-shell.dense-register.future-register
+  .dynamic-cart-head:focus-within
+  .dynamic-cart-column-menu-button {
+  opacity: 0.95;
+}
+.app-shell.dense-register.future-register
+  .dynamic-cart-column-menu-button:hover,
+.app-shell.dense-register.future-register .dynamic-cart-grip:hover {
+  background: var(--fx-hover, #1c2d3c);
+  color: var(--fx-accent, #5fe4ce);
+}
+.app-shell.dense-register.future-register .dynamic-cart-resizer {
+  position: absolute;
+  z-index: 7;
+  inset-inline-end: -3px;
+  top: 0;
+  width: 7px;
+  height: 30px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.app-shell.dense-register.future-register .dynamic-cart-resizer:after {
+  content: "";
+  position: absolute;
+  width: 1px;
+  height: 14px;
+  top: 8px;
+  left: 3px;
+  background: var(--fx-line, #2b3d4d);
+  transition: background 0.12s, height 0.12s;
+}
+.app-shell.dense-register.future-register .dynamic-cart-resizer:hover:after,
+.app-shell.dense-register.future-register
+  .dynamic-cart-resizer:focus-visible:after,
+.app-shell.dense-register.future-register
+  .dynamic-cart-head.is-resizing
+  .dynamic-cart-resizer:after {
+  background: var(--fx-accent, #5fe4ce);
+  height: 24px;
+  top: 3px;
+  width: 2px;
+}
+.app-shell.dense-register.future-register
+  .dynamic-cart
+  .dynamic-cart-table
+  .dynamic-cart-head.is-drop-target {
+  box-shadow: inset 3px 0 var(--fx-accent, #5fe4ce);
+  color: var(--fx-accent, #5fe4ce);
+  background: var(--fx-accent-soft, #153936);
+}
+[dir="rtl"]
+  .app-shell.dense-register.future-register
+  .dynamic-cart
+  .dynamic-cart-table
+  .dynamic-cart-head.is-drop-target {
+  box-shadow: inset -3px 0 var(--fx-accent, #5fe4ce);
+}
+.app-shell.dense-register.future-register
+  .dynamic-cart
+  .dynamic-cart-table
+  .dynamic-cart-head.is-drag-source {
+  opacity: 0.5;
+}
+.dynamic-cart-is-resizing,
+.dynamic-cart-is-resizing * {
+  cursor: col-resize !important;
+  user-select: none !important;
+}
+.app-shell.dense-register.future-register
+  .dynamic-cart
+  .dynamic-cart-table
+  .dynamic-cart-actions-head {
+  padding: 0 6px;
+  text-align: center;
+  inset-inline-end: 0;
+  z-index: 6;
+  border-inline-start: 1px solid var(--fx-line, #2b3d4d);
+}
+.app-shell.dense-register.future-register .dynamic-cart-add-column {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 3px;
+  width: 48px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--fx-line, #2b3d4d);
+  border-radius: 4px;
+  background: var(--fx-input, #101b29);
+  color: var(--fx-accent, #5fe4ce);
+}
+.app-shell.dense-register.future-register .dynamic-cart-add-column:hover {
+  background: var(--fx-accent-soft, #153936);
+  border-color: var(--fx-accent, #5fe4ce);
+}
+.app-shell.dense-register.future-register .dynamic-cart-line-index {
+  display: block;
+  color: var(--fx-muted, #8ba2b7);
+  font-size: 12px;
+  text-align: center;
+}
+.app-shell.dense-register.future-register .dynamic-cart-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: calc(var(--register-row, 32px) - 1px);
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--fx-text, #e0eaf3);
+  text-align: start;
+  min-width: 0;
+  overflow: hidden;
+}
+.app-shell.dense-register.future-register .dynamic-cart-item strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 500;
+}
+.app-shell.dense-register.future-register .dynamic-cart-item-mark {
+  display: block;
+  width: 4px;
+  height: 14px;
+  flex: 0 0 4px;
+  border-radius: 2px;
+  background: var(--item-color, var(--fx-accent));
+  opacity: 0.85;
+}
+.app-shell.dense-register.future-register .dynamic-cart-item-unit {
+  font-size: 12px;
+  color: var(--fx-muted, #8ba2b7);
+  white-space: nowrap;
+  margin-inline-start: auto;
+  flex-shrink: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.app-shell.dense-register.future-register .dynamic-cart-code,
+.app-shell.dense-register.future-register .dynamic-cart-barcode {
+  color: var(--fx-muted, #8ba2b7);
+  font-family: IBM Plex Mono, ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 12px;
+  letter-spacing: -0.35px;
+  white-space: nowrap;
+}
+.app-shell.dense-register.future-register .dynamic-cart-unit,
+.app-shell.dense-register.future-register .dynamic-cart-category {
+  color: var(--fx-muted, #8ba2b7);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.app-shell.dense-register.future-register .dynamic-cart-money {
+  font-variant-numeric: tabular-nums;
+}
+.app-shell.dense-register.future-register .dynamic-cart-money.is-saving {
+  color: var(--fx-accent, #5fe4ce);
+}
+.app-shell.dense-register.future-register .dynamic-cart-money.is-muted {
+  color: var(--fx-muted, #8ba2b7);
+}
+.app-shell.dense-register.future-register .dynamic-cart-total {
+  color: var(--fx-text, #e0eaf3);
+  font-size: 14px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.app-shell.dense-register.future-register .dynamic-cart-stock {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--fx-muted, #8ba2b7);
+  font-size: 12px;
+}
+.app-shell.dense-register.future-register .dynamic-cart-stock > span {
+  width: 4px;
+  height: 4px;
+  display: block;
+  border-radius: 50%;
+  background: var(--fx-accent, #5fe4ce);
+}
+.app-shell.dense-register.future-register .dynamic-cart-stock.is-low {
+  color: var(--fx-warning, #efbf65);
+}
+.app-shell.dense-register.future-register .dynamic-cart-stock.is-low > span {
+  background: currentColor;
+}
+.app-shell.dense-register.future-register .dynamic-cart-inline-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  vertical-align: middle;
+}
+.app-shell.dense-register.future-register .dynamic-cart-inline {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  height: clamp(21px, calc(var(--register-row, 32px) - 7px), 36px);
+  min-height: 0;
+  line-height: 1.2;
+  margin: 0;
+  padding: 1px 4px;
+  color: var(--fx-text, #e0eaf3);
+  border: 1px solid transparent;
+  border-radius: 3px;
+  outline: 0;
+  background: transparent;
+  text-align: inherit;
+  font-size: 14px;
+  font-weight: 450;
+  font-variant-numeric: tabular-nums;
+  box-sizing: border-box;
+}
+.app-shell.dense-register.future-register
+  .dynamic-cart-inline-wrap.is-numeric
+  .dynamic-cart-inline {
+  text-align: end;
+  direction: ltr;
+}
+.app-shell.dense-register.future-register
+  .dynamic-cart-inline-wrap.is-text
+  .dynamic-cart-inline {
+  text-align: start;
+}
+.app-shell.dense-register.future-register .dynamic-cart-inline::placeholder {
+  color: var(--fx-muted, #8ba2b7);
+  opacity: 0.6;
+}
+.app-shell.dense-register.future-register
+  .dynamic-cart-row:hover
+  .dynamic-cart-inline {
+  border-color: var(--fx-line, #2b3d4d);
+  background: var(--fx-input, #101b29);
+}
+.app-shell.dense-register.future-register .dynamic-cart-inline:focus {
+  background: var(--fx-input, #101b29);
+  border-color: var(--fx-accent, #5fe4ce);
+  box-shadow: 0 0 0 1px var(--fx-accent-soft, #153936);
+}
+.app-shell.dense-register.future-register
+  .dynamic-cart-inline-wrap.has-suffix
+  .dynamic-cart-inline {
+  padding-inline-end: 17px;
+}
+.app-shell.dense-register.future-register .dynamic-cart-field-suffix {
+  position: absolute;
+  inset-inline-end: 5px;
+  color: var(--fx-muted, #8ba2b7);
+  font-size: 11px;
+  pointer-events: none;
+}
+.app-shell.dense-register.future-register .dynamic-cart-quantity {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 84px;
+  max-width: 100%;
+  height: clamp(21px, calc(var(--register-row, 32px) - 8px), 36px);
+  border: 1px solid var(--fx-line, #2b3d4d);
+  border-radius: 4px;
+  background: var(--fx-input, #101b29);
+  vertical-align: middle;
+  direction: ltr;
+  box-sizing: border-box;
+}
+.app-shell.dense-register.future-register .dynamic-cart-quantity button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  flex: 0 0 24px;
+  height: 100%;
+  min-height: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--fx-muted, #8ba2b7);
+  border-radius: 3px;
+}
+.app-shell.dense-register.future-register
+  .dynamic-cart-quantity
+  button:hover:not(:disabled) {
+  color: var(--fx-accent, #5fe4ce);
+  background: var(--fx-accent-soft, #153936);
+}
+.app-shell.dense-register.future-register .dynamic-cart-quantity input {
+  display: block;
+  width: 32px;
+  min-width: 0;
+  max-width: none;
+  height: 100%;
+  min-height: 0;
+  line-height: 1.2;
+  padding: 0;
+  margin: 0;
+  text-align: center;
+  background: transparent;
+  color: var(--fx-text, #e0eaf3);
+  font-size: 14px;
+  font-weight: 600;
+  border: 0;
+  outline: 0;
+}
+.app-shell.dense-register.future-register
+  .dynamic-cart
+  .dynamic-cart-table
+  .dynamic-cart-actions {
+  padding: 0 5px;
+  position: sticky;
+  inset-inline-end: 0;
+  z-index: 2;
+  border-inline-start: 1px solid var(--fx-line, #2b3d4d);
+}
+.app-shell.dense-register.future-register .dynamic-cart-actions > div {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+.app-shell.dense-register.future-register .dynamic-cart-actions button {
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: clamp(21px, calc(var(--register-row, 32px) - 8px), 36px);
+  min-height: 0;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--fx-muted, #8ba2b7);
+}
+.app-shell.dense-register.future-register
+  .dynamic-cart-actions
+  .dynamic-cart-remove {
+  opacity: 0;
+}
+.app-shell.dense-register.future-register
+  .dynamic-cart-row:hover
+  .dynamic-cart-remove,
+.app-shell.dense-register.future-register
+  .dynamic-cart-row:focus-within
+  .dynamic-cart-remove {
+  opacity: 0.8;
+}
+.app-shell.dense-register.future-register .dynamic-cart-actions button:hover,
+.app-shell.dense-register.future-register
+  .dynamic-cart-actions
+  button.is-active {
+  color: var(--fx-accent, #5fe4ce);
+  background: var(--fx-accent-soft, #153936);
+  border-color: var(--fx-line, #2b3d4d);
+}
+.app-shell.dense-register.future-register
+  .dynamic-cart-actions
+  .dynamic-cart-remove:hover {
+  color: var(--fx-danger, #ff8198);
+}
+.app-shell.dense-register.future-register
+  .dynamic-cart
+  .dynamic-cart-table
+  .dynamic-cart-details-row
+  > td {
+  height: auto;
+  padding: 6px 10px;
+  background: var(--fx-elevated, #182535);
+  border-bottom: 1px solid var(--fx-line, #2b3d4d);
+  overflow: visible;
+}
+.app-shell.dense-register.future-register .dynamic-cart-details {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  min-height: 30px;
+  font-size: 12px;
+  color: var(--fx-muted, #8ba2b7);
+}
+.app-shell.dense-register.future-register .dynamic-cart-details-stock {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-inline-end: auto;
+  font-size: 12px;
+}
+.app-shell.dense-register.future-register .dynamic-cart-details label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.app-shell.dense-register.future-register
+  .dynamic-cart-details
+  .dynamic-cart-inline-wrap {
+  width: 80px;
+}
+.app-shell.dense-register.future-register
+  .dynamic-cart-details
+  .dynamic-cart-inline {
+  border-color: var(--fx-line, #2b3d4d);
+  background: var(--fx-input, #101b29);
+  text-align: end;
+}
+.app-shell.dense-register.future-register .dynamic-cart-details-remove,
+.app-shell.dense-register.future-register .dynamic-cart-details-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--fx-danger, #ff8198);
+  font-size: 12px;
+}
+.app-shell.dense-register.future-register .dynamic-cart-details-close {
+  color: var(--fx-muted, #8ba2b7);
+  padding: 0;
+  width: 24px;
+}
+.app-shell.dense-register.future-register .dynamic-cart-details-remove:hover,
+.app-shell.dense-register.future-register .dynamic-cart-details-close:hover {
+  background: var(--fx-hover, #1c2d3c);
+}
+.app-shell.dense-register.future-register .dynamic-cart-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 45px 16px;
+  color: var(--fx-muted, #8ba2b7);
+  text-align: center;
+}
+.app-shell.dense-register.future-register .dynamic-cart-empty > svg {
+  color: var(--fx-accent, #5fe4ce);
+  opacity: 0.7;
+}
+.app-shell.dense-register.future-register .dynamic-cart-empty h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 550;
+  color: var(--fx-text, #e0eaf3);
+}
+.app-shell.dense-register.future-register .dynamic-cart-empty p {
+  margin: 0;
+  font-size: 14px;
+}
+.app-shell.dense-register.future-register .dynamic-cart-empty > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 5px;
+  font-size: 12px;
+}
+.app-shell.dense-register.future-register .dynamic-cart-empty kbd {
+  padding: 2px 4px;
+  border: 1px solid var(--fx-line, #2b3d4d);
+  border-radius: 3px;
+  background: var(--fx-input, #101b29);
+  color: var(--fx-accent, #5fe4ce);
+  font-size: 11px;
+}
+.app-shell.dense-register.future-register .dynamic-cart-column-menu {
+  position: fixed;
+  z-index: 100;
+  width: 220px;
+  padding: 5px;
+  border: 1px solid var(--fx-line, #2b3d4d);
+  border-radius: 9px;
+  background: var(--fx-elevated, #182535);
+  color: var(--fx-text, #e0eaf3);
+  box-shadow: 0 14px 45px var(--fx-shadow, #0006);
+  backdrop-filter: blur(18px);
+}
+.app-shell.dense-register.future-register .dynamic-cart-menu-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 8px 9px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--fx-text, #e0eaf3);
+}
+.app-shell.dense-register.future-register .dynamic-cart-menu-title small {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--fx-muted, #8ba2b7);
+}
+.app-shell.dense-register.future-register .dynamic-cart-column-menu button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 8px;
+  text-align: start;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--fx-text, #e0eaf3);
+  font-size: 14px;
+}
+.app-shell.dense-register.future-register
+  .dynamic-cart-column-menu
+  button:hover:not(:disabled),
+.app-shell.dense-register.future-register
+  .dynamic-cart-column-menu
+  button:focus-visible {
+  background: var(--fx-accent-soft, #153936);
+  color: var(--fx-accent, #5fe4ce);
+}
+.app-shell.dense-register.future-register .dynamic-cart-column-menu button svg {
+  color: var(--fx-muted, #8ba2b7);
+}
+.app-shell.dense-register.future-register .dynamic-cart-menu-separator {
+  height: 1px;
+  background: var(--fx-line, #2b3d4d);
+  margin: 4px 3px;
+}
+@media (hover: none) {
+  .app-shell.dense-register.future-register
+    .dynamic-cart-actions
+    .dynamic-cart-remove {
+    opacity: 0.7;
+  }
+  .app-shell.dense-register.future-register .dynamic-cart-column-menu-button {
+    opacity: 0.75;
+  }
+  .app-shell.dense-register.future-register .dynamic-cart-grip {
+    opacity: 0.6;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-shell.dense-register.future-register
+    .dynamic-cart
+    .dynamic-cart-row.is-recent
+    > td {
+    animation: none;
+  }
+  .app-shell.dense-register.future-register .dynamic-cart-resizer:after {
+    transition: none;
+  }
+}
+.app-shell.dense-register.future-register .dynamic-cart-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.app-shell.dense-register.future-register
+  .dynamic-cart
+  .dynamic-cart-table
+  .dynamic-cart-selection-head {
+  padding: 0;
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 8;
+  text-align: center;
+  border-inline-end: 1px solid var(--fx-line);
+}
+.app-shell.dense-register.future-register
+  .dynamic-cart
+  .dynamic-cart-table
+  .dynamic-cart-selection {
+  padding: 0;
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 4;
+  text-align: center;
+  border-inline-end: 1px solid var(--fx-line);
+}
+.app-shell.dense-register.future-register
+  .dynamic-cart
+  .dynamic-cart-table
+  .dynamic-cart-actions-head {
+  z-index: 8;
+}
+.app-shell.dense-register.future-register
+  .dynamic-cart
+  .dynamic-cart-table
+  .dynamic-cart-actions {
+  z-index: 4;
+}
+.app-shell.dense-register.future-register
+  .dynamic-cart
+  .dynamic-cart-table
+  td.is-pinned-cell {
+  z-index: 3;
+  border-inline-end-color: var(--fx-line);
+}
+.app-shell.dense-register.future-register
+  .dynamic-cart
+  .dynamic-cart-table
+  th.is-pinned-cell {
+  z-index: 7;
+}
+.app-shell.dense-register.future-register
+  .dynamic-cart
+  .dynamic-cart-table
+  .is-pinned-cell[data-pin="start"] {
+  box-shadow: 2px 0 5px var(--fx-shadow);
+}
+.app-shell.dense-register.future-register
+  .dynamic-cart
+  .dynamic-cart-table
+  .is-pinned-cell[data-pin="end"],
+[dir="rtl"]
+  .app-shell.dense-register.future-register
+  .dynamic-cart
+  .dynamic-cart-table
+  .is-pinned-cell[data-pin="start"] {
+  box-shadow: -2px 0 5px var(--fx-shadow);
+}
+[dir="rtl"]
+  .app-shell.dense-register.future-register
+  .dynamic-cart
+  .dynamic-cart-table
+  .is-pinned-cell[data-pin="end"] {
+  box-shadow: 2px 0 5px var(--fx-shadow);
+}
+.app-shell.dense-register.future-register
+  .dynamic-cart-head[data-pin]
+  .dynamic-cart-grip {
+  opacity: 0.85;
+  color: var(--fx-accent);
+}
+.app-shell.dense-register.future-register
+  .dynamic-cart.has-suspended-pins
+  .dynamic-cart-head[data-pin]
+  .dynamic-cart-grip {
+  color: var(--fx-muted);
+  opacity: 0.55;
+}
+.app-shell.dense-register.future-register
+  .dynamic-cart.is-layout-locked
+  .dynamic-cart-grip {
+  cursor: default;
+}
+.app-shell.dense-register.future-register
+  .dynamic-cart.is-layout-locked
+  .dynamic-cart-resizer {
+  cursor: default;
+  pointer-events: none;
+}
+.app-shell.dense-register.future-register
+  .dynamic-cart.is-layout-locked
+  .dynamic-cart-resizer:after {
+  opacity: 0.25;
+}
+.app-shell.dense-register.future-register .dynamic-cart-check {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 29px;
+  margin: auto;
+  cursor: pointer;
+}
+.app-shell.dense-register.future-register
+  .dynamic-cart-row
+  .dynamic-cart-check {
+  height: calc(var(--register-row, 32px) - 1px);
+}
+.app-shell.dense-register.future-register .dynamic-cart-check > input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.app-shell.dense-register.future-register .dynamic-cart-check > span {
+  position: relative;
+  display: block;
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--fx-muted);
+  border-radius: 3px;
+  background: var(--fx-input);
+  box-sizing: border-box;
+  opacity: 0.72;
+  pointer-events: none;
+}
+.app-shell.dense-register.future-register .dynamic-cart-check:hover > span {
+  border-color: var(--fx-accent);
+  opacity: 1;
+}
+.app-shell.dense-register.future-register
+  .dynamic-cart-check
+  > input:checked
+  + span,
+.app-shell.dense-register.future-register
+  .dynamic-cart-check
+  > input:indeterminate
+  + span {
+  border-color: var(--fx-accent);
+  background: var(--fx-accent);
+  opacity: 1;
+}
+.app-shell.dense-register.future-register
+  .dynamic-cart-check
+  > input:checked
+  + span:after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 1px;
+  width: 4px;
+  height: 7px;
+  border: solid var(--fx-accent-ink);
+  border-width: 0 1.7px 1.7px 0;
+  transform: rotate(45deg);
+}
+.app-shell.dense-register.future-register
+  .dynamic-cart-check
+  > input:indeterminate
+  + span:after {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 5px;
+  width: 6px;
+  height: 2px;
+  background: var(--fx-accent-ink);
+  border: 0;
+  transform: none;
+}
+.app-shell.dense-register.future-register
+  .dynamic-cart-check
+  > input:focus-visible
+  + span {
+  outline: 2px solid var(--fx-accent);
+  outline-offset: 1px;
+}
+.app-shell.dense-register.future-register
+  .dynamic-cart-check
+  > input:disabled
+  + span {
+  opacity: 0.25;
+}
+.app-shell.dense-register.future-register
+  .dynamic-cart
+  .dynamic-cart-table
+  [data-grid-cell] {
+  outline: none;
+}
+.app-shell.dense-register.future-register
+  .dynamic-cart
+  .dynamic-cart-table
+  [data-grid-cell]:focus,
+.app-shell.dense-register.future-register
+  .dynamic-cart:focus-within
+  .dynamic-cart-table
+  [data-grid-cell].is-active-cell {
+  outline: 2px solid var(--fx-accent);
+  outline-offset: -2px;
+}
+.app-shell.dense-register.future-register
+  .dynamic-cart
+  .dynamic-cart-table
+  .dynamic-cart-row.is-active-row:not(.is-selected)
+  > td:not(.is-active-cell) {
+  border-bottom-color: color-mix(in srgb, var(--fx-accent) 26%, var(--fx-line));
+}
+.app-shell.dense-register.future-register
+  .dynamic-cart
+  .dynamic-cart-table
+  .dynamic-cart-row.is-selected
+  > td {
+  background: var(--fx-selected, var(--fx-accent-soft));
+}
+.app-shell.dense-register.future-register
+  .dynamic-cart
+  .dynamic-cart-table
+  .dynamic-cart-row.is-selected:hover
+  > td {
+  background: color-mix(
+    in srgb,
+    var(--fx-selected, var(--fx-accent-soft)) 85%,
+    var(--fx-accent) 15%
+  );
+}
+.app-shell.dense-register.future-register
+  .dynamic-cart
+  .dynamic-cart-row.is-active-row
+  .dynamic-cart-remove {
+  opacity: 0.65;
+}
+.app-shell.dense-register.future-register .dynamic-cart-column-menu {
+  width: 224px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  box-sizing: border-box;
+}
+.app-shell.dense-register.future-register .dynamic-cart-menu-hint {
+  padding: 4px 8px 7px;
+  margin: 0;
+  color: var(--fx-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+@media (hover: none) {
+  .app-shell.dense-register.future-register .dynamic-cart-check > span {
+    width: 16px;
+    height: 16px;
+  }
+  .app-shell.dense-register.future-register
+    .dynamic-cart-check
+    > input:checked
+    + span:after {
+    left: 5px;
+    top: 2px;
+  }
+  .app-shell.dense-register.future-register
+    .dynamic-cart-check
+    > input:indeterminate
+    + span:after {
+    left: 4px;
+    top: 6px;
+  }
+}
+.column-studio-overlay {
+  position: fixed;
+  inset: 44px 0 0;
+  z-index: 180;
+  background: #02080e45;
+  display: flex;
+  justify-content: flex-end;
+  color: var(--fx-text, #e6f1f5);
+}
+.column-studio {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  width: min(378px, calc(100vw - 8px));
+  display: flex;
+  flex-direction: column;
+  background: var(--fx-panel, #101c28);
+  border-inline-start: 1px solid var(--fx-line, #29404f);
+  box-shadow: -16px 0 60px #0005;
+  font-size: 14px;
+  outline: none;
+  animation: studio-enter 0.16s ease-out;
+}
+.column-studio * {
+  box-sizing: border-box;
+}
+.column-studio button,
+.column-studio input,
+.column-studio select {
+  font: inherit;
+}
+.column-studio button {
+  cursor: pointer;
+}
+.column-studio button:disabled {
+  cursor: default;
+  opacity: 0.34;
+}
+.column-studio button:focus-visible,
+.column-studio input:focus-visible,
+.column-studio select:focus-visible {
+  outline: 2px solid var(--fx-accent, #5be3d0);
+  outline-offset: 3px;
+}
+.column-studio .studio-header {
+  min-height: 78px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 15px 16px;
+  border-bottom: 1px solid var(--fx-line, #29404f);
+  flex-shrink: 0;
+}
+.studio-header-icon {
+  width: 39px;
+  height: 39px;
+  display: grid;
+  place-items: center;
+  background: var(--fx-elevated, #182c39);
+  color: var(--fx-accent, #5be3d0);
+  border: 1px solid var(--fx-line, #29404f);
+  border-radius: 11px;
+}
+.studio-header > div {
+  flex: 1;
+  min-width: 0;
+}
+.column-studio .studio-header h2 {
+  margin: 0;
+  color: var(--fx-text, #e6f1f5);
+  font-size: 18px;
+  line-height: 1.2;
+  font-weight: 650;
+  letter-spacing: -0.45px;
+}
+.column-studio .studio-header p {
+  margin: 5px 0 0;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--fx-muted, #91a8b8);
+}
+.column-studio .studio-icon-button {
+  border: 0;
+  background: transparent;
+  color: var(--fx-muted, #91a8b8);
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  flex-shrink: 0;
+  padding: 0;
+}
+.column-studio .studio-icon-button:hover:not(:disabled) {
+  background: var(--fx-elevated, #182c39);
+  color: var(--fx-text, #e6f1f5);
+}
+.studio-lock-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--fx-line, #29404f);
+  background: var(--fx-bg, #0a141e);
+  flex-shrink: 0;
+}
+.studio-lock-bar > div {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  color: var(--fx-muted, #91a8b8);
+}
+.studio-lock-bar > div > svg {
+  flex-shrink: 0;
+}
+.studio-lock-bar strong {
+  display: block;
+  font-size: 13px;
+  line-height: 1.3;
+  font-weight: 600;
+  color: var(--fx-text, #e6f1f5);
+}
+.studio-lock-bar small {
+  display: block;
+  margin-top: 3px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--fx-muted, #91a8b8);
+}
+.column-studio .studio-lock-toggle {
+  height: 31px;
+  min-width: 65px;
+  flex-shrink: 0;
+  padding: 0 10px;
+  border: 1px solid var(--fx-line, #29404f);
+  border-radius: 6px;
+  background: var(--fx-elevated, #182c39);
+  color: var(--fx-text, #e6f1f5);
+  font-size: 13px;
+  font-weight: 600;
+}
+.column-studio .studio-lock-toggle:hover {
+  border-color: var(--fx-accent, #5be3d0);
+}
+.column-studio.is-layout-locked .studio-lock-toggle {
+  background: var(--fx-accent, #5be3d0);
+  border-color: var(--fx-accent, #5be3d0);
+  color: var(--fx-accent-ink, #092025);
+}
+.column-studio.is-layout-locked .studio-lock-bar > div > svg {
+  color: var(--fx-accent, #5be3d0);
+}
+.column-studio input:disabled,
+.column-studio select:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.studio-scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  min-height: 0;
+  flex: 1;
+  scrollbar-width: thin;
+  scrollbar-color: var(--fx-line, #29404f) transparent;
+}
+.studio-section {
+  padding: 15px 16px;
+  border-bottom: 1px solid var(--fx-line, #29404f);
+}
+.studio-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 11px;
+  color: var(--fx-muted, #91a8b8);
+}
+.column-studio .studio-section-heading h3 {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--fx-text, #e6f1f5);
+  margin: 0;
+}
+.studio-live {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--fx-accent, #5be3d0);
+}
+.studio-live i {
+  height: 5px;
+  width: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 9px #5be3d044;
+}
+.studio-count {
+  min-width: 22px;
+  height: 21px;
+  padding-inline: 6px;
+  background: var(--fx-elevated, #182c39);
+  border: 1px solid var(--fx-line, #29404f);
+  border-radius: 5px;
+  font-size: 12px;
+  color: var(--fx-muted, #91a8b8);
+  display: grid;
+  place-items: center;
+  font-variant-numeric: tabular-nums;
+}
+.studio-presets {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.column-studio .studio-presets button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 59px;
+  border: 1px solid var(--fx-line, #29404f);
+  border-radius: 7px;
+  background: var(--fx-bg, #0a141e);
+  color: var(--fx-muted, #91a8b8);
+  font-size: 13px;
+}
+.column-studio .studio-presets button.selected {
+  color: var(--fx-accent, #5be3d0);
+  border-color: var(--fx-accent, #5be3d0);
+  background: var(--fx-elevated, #182c39);
+  box-shadow: inset 0 0 0 1px #5be3d00d;
+}
+.column-studio .studio-hint {
+  font-size: 12px;
+  color: var(--fx-muted, #91a8b8);
+  line-height: 1.5;
+  margin: 8px 0 0;
+}
+.studio-column-list {
+  list-style: none;
+  padding: 0;
+  margin: 10px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.studio-column {
+  padding: 7px 9px 7px 6px;
+  border: 1px solid var(--fx-line, #29404f);
+  border-radius: 8px;
+  background: var(--fx-bg, #0a141e);
+  transition: border-color 0.12s, opacity 0.12s;
+}
+.studio-column.is-dragging {
+  opacity: 0.4;
+}
+.studio-column.is-drop-target {
+  border-color: var(--fx-accent, #5be3d0);
+  box-shadow: 0 -2px 0 var(--fx-accent, #5be3d0);
+}
+.studio-column.is-pinned {
+  border-inline-start: 2px solid var(--fx-accent, #5be3d0);
+}
+.studio-column-main {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 25px;
+}
+.studio-grip {
+  width: 20px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  cursor: grab;
+  color: var(--fx-muted, #91a8b8);
+  opacity: 0.6;
+  touch-action: none;
+  flex-shrink: 0;
+}
+.studio-grip:active {
+  cursor: grabbing;
+}
+.studio-grip[draggable="false"] {
+  cursor: default;
+  opacity: 0.24;
+}
+.studio-column-name {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 550;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.studio-column-name em {
+  font-style: normal;
+  font-size: 11px;
+  line-height: 17px;
+  min-width: 18px;
+  text-align: center;
+  background: var(--fx-elevated, #182c39);
+  border: 1px solid var(--fx-line, #29404f);
+  border-radius: 4px;
+  color: var(--fx-accent, #5be3d0);
+}
+.studio-pin-badge {
+  font-size: 10px;
+  font-weight: 500;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--fx-elevated, #182c39);
+  color: var(--fx-accent, #5be3d0);
+  flex-shrink: 0;
+}
+.column-studio .studio-visibility {
+  width: 29px;
+  height: 17px;
+  padding: 2px;
+  border: 0;
+  background: var(--fx-accent, #5be3d0);
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-shrink: 0;
+}
+.studio-visibility span {
+  height: 13px;
+  width: 13px;
+  background: var(--fx-accent-ink, #092025);
+  border-radius: 50%;
+}
+.studio-column-controls {
+  padding-inline-start: 26px;
+  display: grid;
+  grid-template-columns: 56px minmax(88px, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+.studio-move-buttons {
+  display: flex;
+  gap: 2px;
+}
+.column-studio .studio-move-buttons .studio-icon-button {
+  width: 27px;
+  height: 27px;
+  background: var(--fx-elevated, #182c39);
+  border: 1px solid var(--fx-line, #29404f);
+  border-radius: 5px;
+}
+.studio-width {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--fx-muted, #91a8b8);
+  font-size: 12px;
+}
+.column-studio .studio-width input {
+  width: 55px;
+  height: 27px;
+  padding: 2px 3px;
+  border: 1px solid var(--fx-line, #29404f);
+  border-radius: 5px;
+  background: var(--fx-panel, #101c28);
+  color: var(--fx-text, #e6f1f5);
+  font-size: 12px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+.studio-width input::-webkit-inner-spin-button,
+.studio-width input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.studio-width small {
+  font-size: 11px;
+}
+.studio-pin {
+  min-width: 0;
+}
+.column-studio .studio-pin select {
+  height: 27px;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--fx-line, #29404f);
+  border-radius: 5px;
+  padding: 0 21px 0 7px;
+  background-color: var(--fx-panel, #101c28);
+  color: var(--fx-text, #e6f1f5);
+  font-size: 11px;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%2391a8b8' stroke-width='1.5'%3E%3Cpath d='m3 4 3 3 3-3'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 5px center;
+}
+.column-studio[dir="rtl"] .studio-pin select {
+  padding: 0 7px 0 21px;
+  background-position: left 5px center;
+}
+.studio-last-column {
+  color: var(--fx-accent, #5be3d0) !important;
+}
+.studio-available {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.column-studio .studio-available button {
+  min-width: 0;
+  min-height: 33px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--fx-bg, #0a141e);
+  border: 1px solid var(--fx-line, #29404f);
+  border-radius: 6px;
+  padding: 6px 8px;
+  color: var(--fx-muted, #91a8b8);
+  font-size: 13px;
+  text-align: start;
+}
+.studio-available button > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+}
+.column-studio .studio-available button:hover {
+  color: var(--fx-accent, #5be3d0);
+  border-color: var(--fx-accent, #5be3d0);
+}
+.studio-available button small {
+  font-size: 11px;
+  color: var(--fx-accent, #5be3d0);
+}
+.studio-custom-form {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.studio-custom-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  flex: 1;
+}
+.studio-custom-form label > span {
+  font-size: 12px;
+  color: var(--fx-muted, #91a8b8);
+}
+.column-studio .studio-custom-form input,
+.column-studio .studio-custom-form select,
+.column-studio .studio-save-form input {
+  height: 35px;
+  width: 100%;
+  padding: 0 10px;
+  border: 1px solid var(--fx-line, #29404f);
+  border-radius: 6px;
+  background: var(--fx-bg, #0a141e);
+  color: var(--fx-text, #e6f1f5);
+  font-size: 13px;
+  min-width: 0;
+}
+.column-studio input::placeholder {
+  color: var(--fx-muted, #91a8b8);
+  opacity: 0.75;
+}
+.column-studio .studio-custom-form select {
+  appearance: none;
+  padding-inline-end: 26px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%2391a8b8' stroke-width='1.5'%3E%3Cpath d='m3 4 3 3 3-3'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 9px center;
+}
+.column-studio[dir="rtl"] .studio-custom-form select {
+  background-position: left 9px center;
+}
+.studio-form-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+.column-studio .studio-button {
+  height: 35px;
+  border-radius: 6px;
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+.column-studio .studio-button-secondary {
+  color: var(--fx-text, #e6f1f5);
+  background: var(--fx-elevated, #182c39);
+  border-color: var(--fx-line, #29404f);
+}
+.column-studio .studio-button-secondary:hover:not(:disabled) {
+  border-color: var(--fx-accent, #5be3d0);
+}
+.column-studio .studio-button-primary {
+  background: var(--fx-accent, #5be3d0);
+  color: var(--fx-accent-ink, #092025);
+  min-width: 94px;
+}
+.column-studio .studio-button-primary:hover {
+  filter: brightness(1.07);
+}
+.studio-save-form {
+  display: flex;
+  gap: 7px;
+}
+.studio-save-form input {
+  flex: 1;
+}
+.studio-saved-views {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 9px;
+}
+.studio-saved-view {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  border: 1px solid var(--fx-line, #29404f);
+  border-radius: 6px;
+  background: var(--fx-bg, #0a141e);
+  padding-inline-end: 3px;
+}
+.column-studio .studio-load-view {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 1;
+  padding: 9px;
+  border: 0;
+  background: none;
+  color: var(--fx-text, #e6f1f5);
+  text-align: start;
+  font-size: 13px;
+}
+.studio-load-view > svg {
+  color: var(--fx-accent, #5be3d0);
+  flex-shrink: 0;
+}
+.studio-load-view > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.studio-load-view small {
+  font-size: 11px;
+  color: var(--fx-muted, #91a8b8);
+  white-space: nowrap;
+}
+.column-studio .studio-delete-view:hover {
+  color: var(--fx-danger, #ff8e9a) !important;
+}
+.studio-feedback {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin: 12px 16px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--fx-accent, #5be3d0);
+}
+.studio-feedback > svg {
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+.studio-feedback.is-error {
+  color: var(--fx-danger, #ff8e9a);
+}
+.studio-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  background: var(--fx-panel, #101c28);
+  border-top: 1px solid var(--fx-line, #29404f);
+  flex-shrink: 0;
+  box-shadow: 0 -8px 25px #0001;
+}
+.column-studio .studio-reset {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  background: none;
+  color: var(--fx-muted, #91a8b8);
+  font-size: 13px;
+  padding: 8px 0;
+}
+.column-studio .studio-reset:hover:not(:disabled) {
+  color: var(--fx-text, #e6f1f5);
+}
+@keyframes studio-enter {
+  0% {
+    opacity: 0;
+    transform: translate(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(0);
+  }
+}
+.column-studio[dir="rtl"] {
+  box-shadow: 16px 0 60px #0005;
+  animation-name: studio-enter-rtl;
+}
+@keyframes studio-enter-rtl {
+  0% {
+    opacity: 0;
+    transform: translate(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(0);
+  }
+}
+@media (max-width: 520px) {
+  .column-studio-overlay {
+    inset-block-start: 0;
+  }
+  .column-studio {
+    width: min(378px, 100vw);
+  }
+  .studio-header {
+    min-height: 68px !important;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .column-studio {
+    animation: none;
+  }
+  .studio-column {
+    transition: none;
+  }
+}
+.future-register .command-modal {
+  width: min(540px, calc(100vw - 24px));
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--fx-line);
+  box-shadow: 0 24px 100px #0007;
+}
+.future-register .command-modal .modal-heading {
+  padding: 16px 18px 12px;
+  margin: 0;
+  border-bottom: 0;
+}
+.future-register .command-modal .modal-heading h2 {
+  font-size: 16px;
+  letter-spacing: -0.2px;
+}
+.future-register .command-modal .modal-heading p {
+  font-size: 12px;
+  margin-top: 3px;
+  color: var(--fx-muted);
+}
+.future-register .command-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 14px 10px;
+  padding: 0 12px;
+  height: 42px;
+  border: 1px solid var(--fx-line);
+  border-radius: 6px;
+  color: var(--fx-accent);
+  background: var(--fx-bg);
+}
+.future-register .command-search:focus-within {
+  border-color: var(--fx-accent);
+  box-shadow: 0 0 0 2px var(--fx-accent-soft);
+}
+.future-register .command-search input {
+  width: 100%;
+  min-width: 0;
+  border: 0 !important;
+  outline: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  color: var(--fx-text);
+  font-size: 14px;
+  padding: 0;
+}
+.future-register .command-search kbd {
+  font-size: 10px;
+  flex: none;
+  color: var(--fx-muted);
+}
+.future-register .command-results {
+  max-height: min(450px, calc(100dvh - 240px));
+  overflow: auto;
+  padding: 0 7px 8px;
+}
+.future-register .command-results > button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  text-align: start;
+  padding: 8px 10px;
+  min-height: 52px;
+  gap: 12px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--fx-text);
+}
+.future-register .command-results > button.is-active,
+.future-register .command-results > button:hover {
+  background: var(--fx-accent-soft);
+  border-color: var(--fx-line);
+}
+.future-register .command-icon {
+  width: 31px;
+  height: 31px;
+  display: grid;
+  place-items: center;
+  background: var(--fx-elevated);
+  border-radius: 5px;
+  color: var(--fx-accent);
+  flex: none;
+}
+.future-register .command-results b {
+  display: block;
+  font-size: 14px;
+  font-weight: 550;
+}
+.future-register .command-results small {
+  display: block;
+  font-size: 12px;
+  color: var(--fx-muted);
+  margin-top: 3px;
+}
+.future-register .command-results kbd {
+  margin-inline-start: auto;
+  flex: none;
+  font-size: 11px;
+  color: var(--fx-muted);
+}
+.future-register .command-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 16px;
+  background: var(--fx-bg);
+  border-top: 1px solid var(--fx-line);
+  font-size: 11px;
+  color: var(--fx-muted);
+}
+.future-register .command-hint kbd {
+  padding: 1px 4px;
+  margin-inline: 2px;
+  font-size: 11px;
+}
+.future-register .command-empty {
+  padding: 20px;
+  font-size: 14px;
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .command-launcher {
+  width: 30px;
+  flex: 0 0 30px;
+}
+@media (max-width: 650px) {
+  .app-shell.dense-register.future-register .command-launcher,
+  .future-register .command-modal .modal-heading p {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .future-register * {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+.app-shell.dense-register.future-register .modal.split-checkout {
+  width: 520px;
+  max-height: calc(100svh - 32px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.app-shell.dense-register.future-register .split-checkout > .modal-heading {
+  padding: 15px 18px;
+  flex: none;
+}
+.app-shell.dense-register.future-register .split-checkout > .modal-heading h2 {
+  font-size: 20px;
+}
+.app-shell.dense-register.future-register .split-checkout > .modal-heading p {
+  font-size: 12px;
+  line-height: 1.5;
+  margin-top: 3px;
+}
+.app-shell.dense-register.future-register .checkout-form {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.app-shell.dense-register.future-register .checkout-form-body {
+  padding: 16px 18px 0;
+  overflow: auto;
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+.app-shell.dense-register.future-register .checkout-due {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  padding: 11px 13px;
+  margin-bottom: 15px;
+  background: var(--fx-input);
+  border: 1px solid var(--fx-line);
+  border-radius: 6px;
+}
+.app-shell.dense-register.future-register .checkout-due > div > span {
+  font-size: 11px;
+  letter-spacing: 0.07em;
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .checkout-due strong {
+  display: block;
+  color: var(--fx-accent);
+  font-size: 31px;
+  line-height: 1.25;
+  font-weight: 650;
+  letter-spacing: -0.7px;
+  white-space: nowrap;
+}
+.app-shell.dense-register.future-register .checkout-due strong small {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--fx-muted);
+  letter-spacing: 0;
+}
+.app-shell.dense-register.future-register .checkout-customer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
+  max-width: 47%;
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .checkout-customer > span {
+  font-size: 12px !important;
+  letter-spacing: 0 !important;
+  color: var(--fx-text) !important;
+  line-height: 1.5;
+  text-align: end;
+}
+.app-shell.dense-register.future-register .checkout-customer small {
+  display: block;
+  font-size: 12px;
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .checkout-method-switch {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 16px;
+}
+.app-shell.dense-register.future-register .checkout-method-switch button {
+  height: 45px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  padding: 4px;
+  background: var(--fx-elevated);
+  border: 1px solid var(--fx-line);
+  border-radius: 5px;
+  color: var(--fx-muted);
+  font-size: 13px;
+  line-height: 1.2;
+}
+.app-shell.dense-register.future-register .checkout-method-switch button:hover {
+  background: var(--fx-hover);
+  color: var(--fx-text);
+}
+.app-shell.dense-register.future-register
+  .checkout-method-switch
+  button.is-selected {
+  background: var(--fx-accent-soft);
+  color: var(--fx-accent);
+  border-color: var(--fx-accent);
+  box-shadow: 0 0 0 1px var(--fx-focus);
+}
+.app-shell.dense-register.future-register .checkout-field-label {
+  font-size: 14px;
+  color: var(--fx-muted);
+  display: block;
+  margin-bottom: 7px;
+}
+.app-shell.dense-register.future-register .checkout-cash-input {
+  display: flex;
+  align-items: center;
+  height: 47px;
+  background: var(--fx-input);
+  border: 1px solid var(--fx-line);
+  border-radius: 5px;
+  padding: 0 12px;
+  gap: 10px;
+}
+.app-shell.dense-register.future-register .checkout-cash-input:focus-within {
+  border-color: var(--fx-accent);
+  box-shadow: 0 0 0 2px var(--fx-focus);
+}
+.app-shell.dense-register.future-register .checkout-cash-input input {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--fx-text);
+  font-size: 26px;
+  font-variant-numeric: tabular-nums;
+  padding: 0;
+  outline: none;
+}
+.app-shell.dense-register.future-register
+  .checkout-cash-input
+  input:focus-visible {
+  outline: none;
+}
+.app-shell.dense-register.future-register .checkout-cash-input > span {
+  font-size: 12px;
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .checkout-cash-input.has-error {
+  border-color: var(--fx-danger);
+}
+.app-shell.dense-register.future-register .checkout-quick-amounts {
+  display: flex;
+  gap: 5px;
+  margin: 8px 0 14px;
+}
+.app-shell.dense-register.future-register .checkout-quick-amounts button {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  min-height: 30px;
+  padding: 4px;
+  background: var(--fx-elevated);
+  border: 1px solid var(--fx-line);
+  border-radius: 4px;
+  color: var(--fx-muted);
+  white-space: nowrap;
+}
+.app-shell.dense-register.future-register .checkout-quick-amounts button:hover {
+  background: var(--fx-accent-soft);
+  color: var(--fx-accent);
+  border-color: var(--fx-accent);
+}
+.app-shell.dense-register.future-register .checkout-split-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 9px;
+  gap: 10px;
+}
+.app-shell.dense-register.future-register .checkout-split-heading > span {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--fx-muted);
+  font-weight: 500;
+}
+.app-shell.dense-register.future-register .checkout-split-heading small {
+  font-size: 11px;
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .checkout-tender-head,
+.app-shell.dense-register.future-register .checkout-tender-controls {
+  display: grid;
+  grid-template-columns: 115px minmax(90px, 1fr) 44px 27px;
+  gap: 6px;
+  align-items: center;
+}
+.app-shell.dense-register.future-register .checkout-tender-head {
+  font-size: 11px;
+  color: var(--fx-muted);
+  padding: 0 0 5px;
+}
+.app-shell.dense-register.future-register .checkout-tender-list {
+  max-height: 232px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 2px 2px 2px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.app-shell.dense-register.future-register .checkout-tender-method {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--fx-elevated);
+  border: 1px solid var(--fx-line);
+  border-radius: 4px;
+  min-width: 0;
+  height: 36px;
+  padding-inline-start: 7px;
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .checkout-tender-method select {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  padding: 0;
+  padding-inline-end: 20px;
+  border: 0;
+  background-color: transparent;
+  color: var(--fx-text);
+  font-size: 14px;
+  background-position: right 5px center;
+}
+.app-shell.dense-register.future-register .checkout-tender-money {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 36px;
+  padding: 0 7px;
+  background: var(--fx-input);
+  border: 1px solid var(--fx-line);
+  border-radius: 4px;
+}
+.app-shell.dense-register.future-register .checkout-tender-money:focus-within {
+  border-color: var(--fx-accent);
+  box-shadow: 0 0 0 1px var(--fx-focus);
+}
+.app-shell.dense-register.future-register .checkout-tender-money input {
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--fx-text);
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+}
+.app-shell.dense-register.future-register
+  .checkout-tender-money
+  input:focus-visible {
+  outline: none;
+}
+.app-shell.dense-register.future-register
+  .checkout-tender-money
+  input::placeholder {
+  color: var(--fx-muted);
+  opacity: 0.65;
+}
+.app-shell.dense-register.future-register .checkout-tender-money > span {
+  font-size: 10px;
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register
+  .checkout-tender.has-error
+  .checkout-tender-money {
+  border-color: var(--fx-danger);
+}
+.app-shell.dense-register.future-register .checkout-fill-remaining {
+  height: 34px;
+  border: 1px solid var(--fx-line);
+  background: var(--fx-elevated);
+  color: var(--fx-accent);
+  border-radius: 4px;
+  font-size: 12px;
+  padding: 0 3px;
+}
+.app-shell.dense-register.future-register
+  .checkout-fill-remaining:hover:not(:disabled) {
+  background: var(--fx-accent-soft);
+  border-color: var(--fx-accent);
+}
+.app-shell.dense-register.future-register .checkout-remove-tender {
+  width: 27px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 4px;
+  color: var(--fx-muted);
+  padding: 0;
+}
+.app-shell.dense-register.future-register
+  .checkout-remove-tender:hover:not(:disabled) {
+  color: var(--fx-danger);
+  background: var(--fx-danger-soft);
+}
+.app-shell.dense-register.future-register .checkout-row-error {
+  display: block;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--fx-danger);
+  padding-top: 3px;
+}
+.app-shell.dense-register.future-register .checkout-add-tender {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px dashed var(--fx-line);
+  border-radius: 4px;
+  color: var(--fx-accent);
+  font-size: 12px;
+  margin-top: 8px;
+}
+.app-shell.dense-register.future-register
+  .checkout-add-tender:hover:not(:disabled) {
+  border-color: var(--fx-accent);
+  background: var(--fx-accent-soft);
+}
+.app-shell.dense-register.future-register .checkout-split-help {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--fx-muted);
+  margin: 9px 0 12px;
+}
+.app-shell.dense-register.future-register .checkout-split-help > svg {
+  margin-top: 1px;
+  flex: none;
+}
+.app-shell.dense-register.future-register .checkout-method-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  border: 1px solid var(--fx-line);
+  background: var(--fx-input);
+  padding: 16px 13px;
+  border-radius: 5px;
+  margin: 0 0 15px;
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .checkout-method-note > svg {
+  flex: none;
+  color: var(--fx-accent);
+  margin-top: 3px;
+}
+.app-shell.dense-register.future-register .checkout-method-note strong {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--fx-text);
+}
+.app-shell.dense-register.future-register .checkout-method-note p {
+  font-size: 12px;
+  line-height: 1.65;
+  margin-top: 5px;
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .checkout-settlement {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0;
+  background: var(--fx-input);
+  border: 1px solid var(--fx-line);
+  border-radius: 5px;
+  padding: 10px 0;
+  margin-top: 2px;
+}
+.app-shell.dense-register.future-register .checkout-settlement > div {
+  padding: 0 11px;
+  min-width: 0;
+}
+.app-shell.dense-register.future-register .checkout-settlement > div + div {
+  border-inline-start: 1px solid var(--fx-line);
+}
+.app-shell.dense-register.future-register .checkout-settlement span {
+  display: block;
+  font-size: 11px;
+  color: var(--fx-muted);
+  white-space: nowrap;
+}
+.app-shell.dense-register.future-register .checkout-settlement strong {
+  display: block;
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--fx-text);
+  margin-top: 3px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.3px;
+  white-space: nowrap;
+}
+.app-shell.dense-register.future-register
+  .checkout-settlement
+  .is-outstanding
+  strong {
+  color: var(--fx-warning);
+}
+.app-shell.dense-register.future-register
+  .checkout-settlement
+  .has-change
+  strong {
+  color: var(--fx-accent);
+}
+.app-shell.dense-register.future-register .checkout-validation {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--fx-muted);
+  padding: 9px 0 12px;
+  min-height: 36px;
+}
+.app-shell.dense-register.future-register .checkout-validation.has-error {
+  color: var(--fx-danger);
+}
+.app-shell.dense-register.future-register .checkout-confirm-area {
+  padding: 12px 18px 10px;
+  border-top: 1px solid var(--fx-line);
+  background: var(--fx-panel);
+  flex: none;
+}
+.app-shell.dense-register.future-register .checkout-confirm {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 44px;
+  background: var(--fx-accent);
+  border: 1px solid var(--fx-accent);
+  border-radius: 5px;
+  color: var(--fx-accent-ink);
+  padding: 0 12px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.app-shell.dense-register.future-register
+  .checkout-confirm:hover:not(:disabled) {
+  box-shadow: 0 0 0 2px var(--fx-focus);
+}
+.app-shell.dense-register.future-register .checkout-confirm strong {
+  margin-inline-start: auto;
+  font-size: 15px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.app-shell.dense-register.future-register .checkout-confirm-area > p {
+  text-align: center;
+  font-size: 11px;
+  color: var(--fx-muted);
+  line-height: 1.5;
+  margin: 7px 0 0;
+}
+[dir="rtl"]
+  .app-shell.dense-register.future-register
+  .checkout-due
+  > div
+  > span,
+[dir="rtl"]
+  .app-shell.dense-register.future-register
+  .checkout-split-heading
+  > span {
+  letter-spacing: 0;
+}
+[dir="rtl"]
+  .app-shell.dense-register.future-register
+  .checkout-tender-method
+  select {
+  background-position: left 5px center;
+}
+@media (max-width: 550px) {
+  .app-shell.dense-register.future-register .checkout-method-switch button {
+    flex-direction: column;
+    gap: 4px;
+    height: 52px;
+    font-size: 12px;
+  }
+  .app-shell.dense-register.future-register .checkout-due strong {
+    font-size: 28px;
+  }
+  .app-shell.dense-register.future-register .checkout-customer > svg {
+    display: none;
+  }
+  .app-shell.dense-register.future-register .checkout-tender-head,
+  .app-shell.dense-register.future-register .checkout-tender-controls {
+    grid-template-columns: 100px minmax(70px, 1fr) 39px 24px;
+    gap: 5px;
+  }
+  .app-shell.dense-register.future-register .checkout-tender-method {
+    padding-inline-start: 5px;
+    gap: 3px;
+  }
+  .app-shell.dense-register.future-register .checkout-tender-method > svg {
+    width: 13px;
+    height: 13px;
+  }
+  .app-shell.dense-register.future-register .checkout-tender-method select {
+    font-size: 13px;
+  }
+  .app-shell.dense-register.future-register .checkout-settlement > div {
+    padding: 0 8px;
+  }
+  .app-shell.dense-register.future-register .checkout-settlement strong {
+    font-size: 18px;
+  }
+}
+@media (max-width: 390px) {
+  .app-shell.dense-register.future-register .split-checkout > .modal-heading {
+    padding: 13px 14px;
+  }
+  .app-shell.dense-register.future-register
+    .split-checkout
+    > .modal-heading
+    h2 {
+    font-size: 19px;
+  }
+  .app-shell.dense-register.future-register .checkout-form-body {
+    padding: 13px 14px 0;
+  }
+  .app-shell.dense-register.future-register .checkout-confirm-area {
+    padding: 10px 14px 9px;
+  }
+  .app-shell.dense-register.future-register .checkout-due {
+    padding: 10px;
+    gap: 8px;
+  }
+  .app-shell.dense-register.future-register .checkout-due strong {
+    font-size: 26px;
+  }
+  .app-shell.dense-register.future-register .checkout-customer {
+    max-width: 42%;
+  }
+  .app-shell.dense-register.future-register .checkout-customer > span {
+    font-size: 11px !important;
+  }
+  .app-shell.dense-register.future-register .checkout-customer small {
+    font-size: 11px;
+  }
+  .app-shell.dense-register.future-register .checkout-tender-head,
+  .app-shell.dense-register.future-register .checkout-tender-controls {
+    grid-template-columns: 91px minmax(62px, 1fr) 37px 22px;
+    gap: 4px;
+  }
+  .app-shell.dense-register.future-register .checkout-tender-method > svg {
+    display: none;
+  }
+  .app-shell.dense-register.future-register .checkout-tender-method select {
+    font-size: 14px;
+    padding-inline-start: 2px;
+  }
+  .app-shell.dense-register.future-register .checkout-tender-money {
+    padding-inline: 5px;
+    gap: 3px;
+  }
+  .app-shell.dense-register.future-register .checkout-tender-money > span {
+    font-size: 9px;
+  }
+  .app-shell.dense-register.future-register .checkout-remove-tender {
+    width: 22px;
+  }
+  .app-shell.dense-register.future-register .checkout-quick-amounts button {
+    font-size: 11px;
+  }
+  .app-shell.dense-register.future-register .checkout-settlement > div {
+    padding-inline: 7px;
+  }
+  .app-shell.dense-register.future-register .checkout-settlement strong {
+    font-size: 16px;
+  }
+  .app-shell.dense-register.future-register .checkout-settlement span {
+    font-size: 10px;
+  }
+  .app-shell.dense-register.future-register .checkout-confirm {
+    padding-inline: 9px;
+    gap: 6px;
+    font-size: 13px;
+  }
+  .app-shell.dense-register.future-register .checkout-confirm strong {
+    font-size: 14px;
+  }
+}
+@media (max-height: 650px) {
+  .app-shell.dense-register.future-register .checkout-tender-list {
+    max-height: 145px;
+  }
+  .app-shell.dense-register.future-register .checkout-due {
+    padding-block: 7px;
+    margin-bottom: 10px;
+  }
+  .app-shell.dense-register.future-register .checkout-method-switch {
+    margin-bottom: 12px;
+  }
+  .app-shell.dense-register.future-register .checkout-form-body {
+    padding-top: 12px;
+  }
+}
+.app-shell.dense-register.future-register .pos-layout {
+  position: relative;
+}
+.app-shell.dense-register.future-register .register-search > input {
+  min-width: 30px;
+}
+.app-shell.dense-register.future-register .scan-feedback {
+  position: absolute;
+  top: calc(100% + 4px);
+  inset-inline: 0;
+  z-index: 69;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 9px;
+  font-size: 12px;
+  min-height: 32px;
+  color: var(--fx-accent);
+  background: var(--fx-panel);
+  border: 1px solid var(--fx-line);
+  box-shadow: 0 5px 16px var(--fx-shadow);
+  border-radius: 4px;
+  pointer-events: none;
+}
+.app-shell.dense-register.future-register .scan-feedback.is-error {
+  color: var(--fx-danger);
+  border-color: var(--fx-danger);
+}
+.app-shell.dense-register.future-register .batch-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  flex: 0 0 auto;
+  padding: 3px 8px;
+  color: var(--fx-accent);
+  background: var(--fx-accent-soft);
+  border-bottom: 1px solid var(--fx-line);
+  font-size: 12px;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+.app-shell.dense-register.future-register .batch-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 26px;
+  padding: 3px 7px;
+  color: var(--fx-text);
+  background: var(--fx-input);
+  border: 1px solid var(--fx-line);
+  border-radius: 3px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.app-shell.dense-register.future-register .batch-actions button:hover {
+  color: var(--fx-accent);
+  border-color: var(--fx-accent);
+}
+.app-shell.dense-register.future-register .batch-actions form {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.app-shell.dense-register.future-register .batch-actions form label {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  background: var(--fx-input);
+  border: 1px solid var(--fx-line);
+  padding: 0 5px;
+  border-radius: 3px;
+  height: 26px;
+}
+.app-shell.dense-register.future-register .batch-actions input {
+  width: 43px;
+  background: transparent;
+  color: var(--fx-text);
+  border: 0;
+  font: inherit;
+  text-align: end;
+  outline: 0;
+}
+.app-shell.dense-register.future-register
+  .batch-actions
+  input::-webkit-inner-spin-button {
+  display: none;
+}
+.app-shell.dense-register.future-register .batch-actions .batch-remove {
+  color: var(--fx-danger);
+}
+.app-shell.dense-register.future-register .batch-actions .batch-dismiss {
+  margin-inline-start: auto;
+  width: 26px;
+  padding: 3px;
+  flex: none;
+}
+.app-shell.dense-register.future-register .batch-count {
+  padding-inline-end: 3px;
+}
+.app-shell.dense-register.future-register .item-inspector {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  width: 100%;
+  min-height: 0;
+  background: var(--fx-panel);
+  color: var(--fx-text);
+  font-size: 13px;
+  animation: inspector-in 0.14s ease-out;
+}
+.app-shell.dense-register.future-register .inspector-heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 37px;
+  flex: 0 0 37px;
+  padding: 3px 9px;
+  border-bottom: 1px solid var(--fx-line);
+  background: var(--fx-elevated);
+}
+.app-shell.dense-register.future-register .inspector-heading h2 {
+  font-size: 14px;
+  margin: 0;
+  font-weight: 600;
+  flex: 1;
+}
+.app-shell.dense-register.future-register .inspector-heading > span {
+  font-size: 11px;
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .inspector-heading > .icon-button {
+  height: 27px;
+  width: 27px;
+}
+.app-shell.dense-register.future-register .inspector-heading > svg {
+  color: var(--fx-accent);
+}
+.app-shell.dense-register.future-register .inspector-scroll {
+  overflow: auto;
+  flex: 1;
+  min-height: 0;
+}
+.app-shell.dense-register.future-register .inspector-product {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px;
+  border-bottom: 1px solid var(--fx-line);
+}
+.app-shell.dense-register.future-register .inspector-art {
+  height: 66px;
+  width: 62px;
+  flex: none;
+  border: 1px solid var(--fx-line);
+  border-radius: 5px;
+  background: var(--fx-elevated);
+  overflow: hidden;
+}
+.app-shell.dense-register.future-register .inspector-product > div:last-child {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.app-shell.dense-register.future-register .inspector-product strong {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.app-shell.dense-register.future-register .inspector-product small {
+  font-family: ui-monospace, monospace;
+  font-size: 11px;
+  color: var(--fx-muted);
+  text-align: start;
+}
+.app-shell.dense-register.future-register .inspector-product span {
+  font-size: 12px;
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .inspector-section {
+  padding: 10px 11px;
+  border-bottom: 1px solid var(--fx-line);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.app-shell.dense-register.future-register .inspector-section-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .inspector-rate-badge {
+  font-size: 10px;
+  line-height: 17px;
+  border: 1px solid var(--fx-line);
+  padding: 0 5px;
+  border-radius: 3px;
+  background: var(--fx-elevated);
+  color: var(--fx-accent);
+  font-weight: 500;
+}
+.app-shell.dense-register.future-register .inspector-rate-badge.is-overridden {
+  color: var(--fx-warning);
+  background: var(--fx-warning-soft);
+}
+.app-shell.dense-register.future-register .inspector-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .inspector-field :is(input, select) {
+  min-width: 0;
+  width: 100%;
+  height: 31px;
+  padding: 5px 7px;
+  background-color: var(--fx-input);
+  border: 1px solid var(--fx-line);
+  border-radius: 4px;
+  font-family: inherit;
+  font-size: 13px;
+  color: var(--fx-text);
+}
+.app-shell.dense-register.future-register .inspector-field select {
+  padding-inline-end: 24px;
+}
+.app-shell.dense-register.future-register .inspector-field input::placeholder {
+  font-size: 12px;
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .inspector-fields-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.app-shell.dense-register.future-register .inspector-price-source {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .inspector-price-source strong {
+  color: var(--fx-text);
+  font-weight: 500;
+  font-size: 12px;
+}
+.app-shell.dense-register.future-register .inspector-price-source small {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 10px;
+}
+.app-shell.dense-register.future-register .inspector-price-source button {
+  font-size: 10px;
+  color: var(--fx-accent);
+  text-decoration: underline;
+  padding: 0;
+}
+.app-shell.dense-register.future-register .inspector-stock {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr;
+  border: 1px solid var(--fx-line);
+  border-radius: 4px;
+  background: var(--fx-elevated);
+}
+.app-shell.dense-register.future-register .inspector-stock > span {
+  padding: 7px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.app-shell.dense-register.future-register .inspector-stock > span + span {
+  border-inline-start: 1px solid var(--fx-line);
+}
+.app-shell.dense-register.future-register .inspector-stock small {
+  font-size: 11px;
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .inspector-stock b {
+  font-size: 16px;
+  color: var(--fx-accent);
+  font-weight: 600;
+}
+.app-shell.dense-register.future-register .inspector-stock em {
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 400;
+  color: var(--fx-muted);
+  margin-inline-start: 5px;
+}
+.app-shell.dense-register.future-register .inspector-hint {
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--fx-muted);
+  margin: 0;
+}
+.app-shell.dense-register.future-register .item-inspector .is-low {
+  color: var(--fx-warning);
+}
+.app-shell.dense-register.future-register .inspector-serials {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.app-shell.dense-register.future-register .inspector-serials > label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 7px;
+  background: var(--fx-input);
+  border: 1px solid var(--fx-line);
+  border-radius: 3px;
+}
+.app-shell.dense-register.future-register .inspector-serials input {
+  accent-color: var(--fx-accent);
+  width: 15px;
+  height: 15px;
+}
+.app-shell.dense-register.future-register .inspector-serials code {
+  font-size: 12px;
+}
+.app-shell.dense-register.future-register .inspector-summary {
+  padding: 10px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12px;
+}
+.app-shell.dense-register.future-register .inspector-summary > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.app-shell.dense-register.future-register .inspector-summary span {
+  color: var(--fx-muted);
+}
+.app-shell.dense-register.future-register .inspector-summary b {
+  font-weight: 500;
+}
+.app-shell.dense-register.future-register
+  .inspector-summary
+  .inspector-line-total {
+  padding-top: 8px;
+  border-top: 1px solid var(--fx-line);
+  color: var(--fx-accent);
+  font-size: 14px;
+}
+.app-shell.dense-register.future-register .inspector-line-total small {
+  font-size: 10px;
+  font-weight: 400;
+}
+.app-shell.dense-register.future-register .inspector-footer {
+  display: flex;
+  gap: 5px;
+  padding: 7px 9px;
+  border-top: 1px solid var(--fx-line);
+  background: var(--fx-elevated);
+  flex: none;
+}
+.app-shell.dense-register.future-register .inspector-footer button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 29px;
+  min-width: 29px;
+  padding: 4px 7px;
+  color: var(--fx-muted);
+  border: 1px solid var(--fx-line);
+  border-radius: 3px;
+  background: var(--fx-input);
+  font-size: 12px;
+}
+.app-shell.dense-register.future-register .inspector-footer .inspector-remove {
+  color: var(--fx-danger);
+  margin-inline-start: auto;
+}
+.app-shell.dense-register.future-register
+  .pos-layout.catalog-hidden.has-inspector
+  .catalog-panel {
+  display: flex;
+  position: absolute;
+  inset-inline-end: 0;
+  top: 0;
+  bottom: 0;
+  width: 272px;
+  z-index: 12;
+  box-shadow: -8px 0 28px var(--fx-shadow);
+  border-inline-start: 1px solid var(--fx-line);
+}
+.app-shell.dense-register.future-register .receipt-payment-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  padding: 10px 0;
+  border-top: 1px dashed var(--fx-line);
+}
+.app-shell.dense-register.future-register .receipt-payment-lines > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+.app-shell.dense-register.future-register
+  .receipt-items
+  small.receipt-line-options {
+  display: block;
+  font-size: 10px;
+  color: var(--fx-muted);
+}
+@keyframes inspector-in {
+  0% {
+    opacity: 0.6;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@media (max-width: 899px) {
+  .app-shell.dense-register.future-register .catalog-panel.mobile-open {
+    z-index: 23;
+  }
+  .app-shell.dense-register.future-register
+    .pos-layout.catalog-hidden.has-inspector
+    .catalog-panel {
+    z-index: 23;
+    width: 272px;
+    max-width: calc(100vw - 48px);
+  }
+  .app-shell.dense-register.future-register .batch-actions {
+    gap: 5px;
+    padding-inline: 5px;
+  }
+  .app-shell.dense-register.future-register .batch-clear-discount {
+    display: none;
+  }
+}
+@media (max-width: 600px) {
+  .app-shell.dense-register.future-register .register-search {
+    gap: 4px;
+  }
+  .app-shell.dense-register.future-register .register-search > svg {
+    display: none;
+  }
+  .app-shell.dense-register.future-register .register-search > input {
+    font-size: 13px;
+  }
+  .app-shell.dense-register.future-register .batch-actions {
+    font-size: 11px;
+  }
+  .app-shell.dense-register.future-register .batch-actions button {
+    font-size: 11px;
+    padding-inline: 5px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-shell.dense-register.future-register .item-inspector {
+    animation: none;
+  }
+}
+.app-shell.dense-register.future-register .inspector-serial-warning {
+  padding: 8px;
+  background: var(--fx-warning-soft);
+  border: 1px solid var(--fx-warning);
+  border-radius: 4px;
+  color: var(--fx-warning);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.app-shell.dense-register.future-register .inspector-serial-warning button {
+  margin-top: 5px;
+  color: var(--fx-warning);
+  text-decoration: underline;
+  font-size: 12px;
+}
+.row-height-control {
+  --rh-thumb-size: 16px;
+  width: 100%;
+  min-width: 0;
+  color: var(--fx-text, #e4edf3);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.column-studio .studio-presets + .row-height-control {
+  margin-top: 10px;
+}
+.row-height-control .rh-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 1px;
+}
+.row-height-control .rh-heading > label {
+  font-size: 14px;
+  font-weight: 550;
+  line-height: 1.35;
+  color: var(--fx-text, #e4edf3);
+  cursor: pointer;
+}
+.row-height-control .rh-value {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  line-height: 1;
+  white-space: nowrap;
+}
+.row-height-control .rh-value strong {
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: -1px;
+  color: var(--fx-accent, #c5f878);
+}
+.row-height-control .rh-value > span {
+  font-size: 12px;
+  color: var(--fx-muted, #94a6b5);
+  letter-spacing: 0;
+}
+.row-height-control .rh-scale {
+  direction: ltr;
+  padding-top: 6px;
+}
+.row-height-control .rh-range-wrap {
+  position: relative;
+  height: 28px;
+  width: 100%;
+  min-width: 0;
+}
+.row-height-control .rh-range {
+  position: relative;
+  display: block;
+  z-index: 2;
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  height: 28px;
+  min-height: 0;
+  max-height: none;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  outline: 0;
+  cursor: pointer;
+  direction: ltr;
+  box-shadow: none;
+  touch-action: pan-y;
+  box-sizing: border-box;
+}
+.row-height-control .rh-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border: 0;
+  border-radius: 4px;
+  background: linear-gradient(
+    to right,
+    var(--fx-accent, #c5f878) 0 var(--rh-progress),
+    var(--fx-line, #2a3743) var(--rh-progress) 100%
+  );
+  box-shadow: none;
+}
+.row-height-control .rh-range::-webkit-slider-thumb {
+  appearance: none;
+  -webkit-appearance: none;
+  width: var(--rh-thumb-size);
+  height: var(--rh-thumb-size);
+  margin-top: -6px;
+  border: 2px solid var(--fx-panel, #131a23);
+  border-radius: 50%;
+  background: var(--fx-accent, #c5f878);
+  box-shadow: 0 0 0 1px var(--fx-accent, #c5f878),
+    0 2px 4px var(--fx-shadow, #00000060);
+  transition: box-shadow 0.12s;
+}
+.row-height-control .rh-range::-moz-range-track {
+  height: 4px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--fx-line, #2a3743);
+}
+.row-height-control .rh-range::-moz-range-progress {
+  height: 4px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--fx-accent, #c5f878);
+}
+.row-height-control .rh-range::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--fx-panel, #131a23);
+  border-radius: 50%;
+  background: var(--fx-accent, #c5f878);
+  box-shadow: 0 0 0 1px var(--fx-accent, #c5f878),
+    0 2px 4px var(--fx-shadow, #00000060);
+}
+.row-height-control .rh-range:focus-visible {
+  outline: 2px solid var(--fx-accent, #c5f878);
+  outline-offset: 3px;
+}
+.row-height-control .rh-range:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 1px var(--fx-accent, #c5f878),
+    0 0 0 5px var(--fx-focus, #c5f87828);
+}
+.row-height-control .rh-range:focus-visible::-moz-range-thumb {
+  box-shadow: 0 0 0 1px var(--fx-accent, #c5f878),
+    0 0 0 5px var(--fx-focus, #c5f87828);
+}
+.row-height-control .rh-track-marks {
+  position: absolute;
+  z-index: 3;
+  left: 8px;
+  right: 8px;
+  top: 12px;
+  height: 4px;
+  pointer-events: none;
+}
+.row-height-control .rh-track-dot {
+  position: absolute;
+  top: 0;
+  display: block;
+  width: 4px;
+  height: 4px;
+  transform: translate(-50%);
+  border-radius: 50%;
+  background: var(--fx-muted, #94a6b5);
+  box-shadow: 0 0 0 2px var(--fx-panel, #131a23);
+  pointer-events: none;
+}
+.row-height-control .rh-track-dot.is-current {
+  background: var(--fx-accent-ink, #17250d);
+  box-shadow: none;
+}
+.row-height-control .rh-presets {
+  position: relative;
+  height: 44px;
+  min-height: 44px;
+  margin: 0 8px;
+  direction: ltr;
+}
+.row-height-control .rh-preset {
+  position: absolute;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 3px;
+  transform: translate(-50%);
+  width: 76px;
+  min-height: 37px;
+  padding: 2px 1px 3px;
+  margin: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--fx-muted, #94a6b5);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.25;
+  text-align: center;
+  cursor: pointer;
+  box-shadow: none;
+}
+.row-height-control .rh-preset.is-first {
+  transform: none;
+  align-items: flex-start;
+  text-align: left;
+  left: -8px !important;
+  width: 70px;
+}
+.row-height-control .rh-preset-number {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 14px;
+  letter-spacing: 0;
+  color: var(--fx-muted, #94a6b5);
+}
+.row-height-control .rh-preset-name {
+  display: block;
+  font-size: 12px;
+  font-weight: 450;
+  line-height: 15px;
+  white-space: nowrap;
+}
+.row-height-control .rh-preset:hover:not(:disabled) {
+  color: var(--fx-text, #e4edf3);
+  background: var(--fx-hover, #1e2c36);
+}
+.row-height-control .rh-preset.is-current .rh-preset-number {
+  color: var(--fx-accent, #c5f878);
+}
+.row-height-control .rh-preset.is-current .rh-preset-name {
+  color: var(--fx-text, #e4edf3);
+}
+.row-height-control .rh-preset:focus-visible {
+  outline: 2px solid var(--fx-accent, #c5f878);
+  outline-offset: 1px;
+}
+.row-height-control.is-disabled .rh-range,
+.row-height-control .rh-preset:disabled {
+  cursor: not-allowed;
+}
+.row-height-control.is-disabled .rh-scale {
+  opacity: 0.42;
+}
+.row-height-control.is-disabled .rh-value strong {
+  color: var(--fx-muted, #94a6b5);
+}
+.row-height-control .rh-unlock-hint {
+  margin: 2px 0 0;
+  color: var(--fx-muted, #94a6b5);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.row-height-control .rh-preview-section {
+  margin-top: 9px;
+}
+.row-height-control .rh-preview-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 7px;
+  color: var(--fx-muted, #94a6b5);
+  font-size: 12px;
+  line-height: 1.3;
+}
+.row-height-control .rh-preview-heading > span:last-child {
+  font-size: 11px;
+  opacity: 0.8;
+}
+.row-height-control .rh-preview {
+  overflow: hidden;
+  border: 1px solid var(--fx-line, #2a3743);
+  border-radius: 5px;
+  background: var(--fx-panel, #131a23);
+}
+.row-height-control .rh-preview-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 0;
+  height: var(--rh-height);
+  padding: 0 8px;
+  border-bottom: 1px solid var(--fx-line, #2a3743);
+  box-sizing: border-box;
+  background: var(--fx-panel, #131a23);
+  color: var(--fx-text, #e4edf3);
+  font-size: 14px;
+  line-height: 18px;
+}
+.row-height-control .rh-preview-row:nth-child(2n) {
+  background: var(--fx-row-alt, #161f29);
+}
+.row-height-control .rh-preview-row:last-child {
+  border-bottom: 0;
+}
+.row-height-control .rh-preview-index {
+  flex: 0 0 18px;
+  color: var(--fx-muted, #94a6b5);
+  font-size: 11px;
+  line-height: 14px;
+  text-align: center;
+}
+.row-height-control .rh-preview-name {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 450;
+}
+.row-height-control .rh-preview-total {
+  flex: 0 0 58px;
+  text-align: end;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--fx-text, #e4edf3);
+}
+@media (max-width: 420px) {
+  .row-height-control .rh-preset {
+    width: 66px;
+  }
+  .row-height-control .rh-preset.is-first {
+    width: 60px;
+  }
+  .row-height-control .rh-preset-name {
+    font-size: 11px;
+  }
+  .row-height-control .rh-preview-row {
+    gap: 6px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .row-height-control .rh-range::-webkit-slider-thumb {
+    transition: none;
+  }
+}
+.app-shell.retail-overlays { display: contents; }
+.future-register .shell-chooser, .future-register .retail-choices button { color: var(--fx-text); background: var(--fx-panel); border-color:var(--fx-line); }
+.future-register .order-fields .input { color: var(--fx-text); background: var(--fx-input); border-color:var(--fx-line); }

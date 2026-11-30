@@ -26,6 +26,9 @@ export interface ProductConfig extends Choice {
   uom: string;
   must_be_whole_number: boolean;
   option_attribute?: string;
+  price_list?: string;
+  item_code?: string;
+  warehouse?: string;
   options: Choice[];
   modifier_groups: {
     name: string;
@@ -49,6 +52,10 @@ export interface CartLine {
   locked?: boolean;
   option_parent?: string;
   order_item_name?: string;
+  itemCode?: string;
+  warehouse?: string;
+  priceList?: string;
+  customFields?: Record<string, string | number>;
   modifiers: Modifier[];
 }
 
@@ -123,6 +130,9 @@ export function makeLine(
     option_parent: root,
     whole: config.must_be_whole_number,
     uom: config.uom,
+    priceList: config.price_list,
+    itemCode: config.item_code,
+    warehouse: config.warehouse,
     price: Number(config.price) + modifierPrice(modifiers),
     modifiers,
   };
@@ -132,7 +142,14 @@ function lineSignature(line: CartLine) {
   const choices = line.modifiers
     .map((row) => JSON.stringify([row.modifier_group, row.modifier_product, row.qty]))
     .sort();
-  return JSON.stringify([line.product, line.option_parent || "", line.price, line.notes || "", choices]);
+  return JSON.stringify([
+    line.product,
+    line.option_parent || "",
+    line.price,
+    line.notes || "",
+    choices,
+    Object.entries(line.customFields || {}).sort(),
+  ]);
 }
 
 export function addLine(lines: CartLine[], line: CartLine) {
@@ -149,6 +166,9 @@ type OrderItem = {
   selling_product: string;
   title: string;
   selling_price: number;
+  warehouse?: string;
+  item?: string;
+  price_list?: string;
   qty: number;
   cancelled_qty: number;
   notes: string;
@@ -163,13 +183,50 @@ type ServerOrder = Omit<OrderDraft, "lines" | "brand"> & {
   items: OrderItem[];
 };
 
+// Register annotations follow a saved line within this browser tab only.
+function annotationKey(order: string) {
+  return "rms-retail:" + document.getElementById("app")?.dataset.user + ":annotations:" + order;
+}
+
+export function saveAnnotations(order: string, lines: CartLine[]) {
+  try {
+    const entries = lines.filter(
+      (line) => line.order_item_name && Object.keys(line.customFields || {}).length
+    );
+    const key = annotationKey(order);
+    if (entries.length)
+      sessionStorage.setItem(
+        key,
+        JSON.stringify(
+          Object.fromEntries(entries.map((line) => [line.order_item_name, line.customFields]))
+        )
+      );
+    else sessionStorage.removeItem(key);
+  } catch {
+    /* Browser storage may be disabled on a shared register. */
+  }
+}
+
+function loadAnnotations(order: string): Record<string, CartLine["customFields"]> {
+  try {
+    return JSON.parse(sessionStorage.getItem(annotationKey(order)) || "{}") || {};
+  } catch {
+    return {};
+  }
+}
+
 export async function loadOrder(name: string): Promise<OrderDraft> {
   const { items, restaurant_brand, ...order } = await rpc<ServerOrder>("get_order", {
     order_name: name,
   });
+  const annotations = loadAnnotations(name);
   const lines = items
     .map((row) => ({
       key: row.name,
+      itemCode: row.item,
+      warehouse: row.warehouse,
+      priceList: row.price_list,
+      customFields: annotations[row.name],
       order_item_name: row.name,
       product: row.selling_product,
       title: row.title || row.selling_product,
@@ -254,7 +311,7 @@ export async function saveOrder(draft: OrderDraft): Promise<OrderDraft> {
   );
   if (result.conflict) throw new OrderConflict(result.name);
   const names = new Map(result.appended_items.map((row) => [row.client_key, row.name]));
-  return {
+  const saved = {
     ...draft,
     name: result.name,
     status: result.status,
@@ -268,6 +325,8 @@ export async function saveOrder(draft: OrderDraft): Promise<OrderDraft> {
       order_item_name: names.get(row.key) || row.order_item_name,
     })),
   };
+  saveAnnotations(result.name, saved.lines);
+  return saved;
 }
 
 export async function confirmOrder(

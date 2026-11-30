@@ -98,3 +98,37 @@ class TestRegisterSettlement(unittest.TestCase):
 			{"status": "Confirmed", "pos_invoice": "Invoice A"},
 		)
 		self.pay.assert_not_called()
+
+
+class TestRegisterTenderValidation(unittest.TestCase):
+	def check(self, payments, deposit=0):
+		def get_value(doctype, name, field):
+			if doctype == "Restaurant Brand":
+				return "No Rounding"
+			return {"Till": "Cash", "Terminal": "Bank"}[name]
+
+		with (
+			patch.object(frappe, "get_cached_value", side_effect=get_value),
+			patch.object(frappe, "throw", side_effect=frappe.ValidationError),
+		):
+			retail_register.validate_register_tenders(
+				frappe._dict(grand_total=100, restaurant_brand="Brand"),
+				None,
+				[{"mode_of_payment": method, "amount": amount} for method, amount in payments],
+				deposit,
+				None,
+				None,
+				None,
+			)
+
+	def test_cash_can_fund_change_with_a_card_payment(self):
+		self.check([("Till", "60.75"), ("Terminal", "60.00")])
+
+	def test_card_amount_cannot_overpay_the_remaining_balance(self):
+		with self.assertRaises(frappe.ValidationError):
+			self.check([("Till", 40), ("Terminal", "75.01")], deposit=25)
+
+	def test_amounts_must_be_valid_currency(self):
+		for amount in ("1.001", "-1", "NaN", "Infinity"):
+			with self.subTest(amount=amount), self.assertRaises(frappe.ValidationError):
+				self.check([("Till", amount)])

@@ -1,7 +1,8 @@
 import { render, type ComponentChildren } from "preact";
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import Shell, { type Page, type ShellAction, type ShellProduct } from "./Shell";
 import { rpc } from "./api";
+import { restoreLayoutPreferences } from "./cartLayout";
 import {
   OrderConflict,
   addLine,
@@ -11,6 +12,7 @@ import {
   loadOrder,
   makeLine,
   saveOrder,
+  saveAnnotations,
   type CartLine,
   type OrderDraft,
   type ProductConfig,
@@ -37,6 +39,8 @@ import {
   type Workstation,
 } from "./register";
 import { Icon } from "./Icon";
+import { ReceiptDialog } from "./ReceiptDialog";
+import { BatchActions, ItemInspector, RemovalToast, restoreLines, type RemovedLines } from "./CartInspector";
 import "./register.css";
 
 const Secondary = lazy(() => import("./Secondary"));
@@ -51,13 +55,20 @@ type Dialog = ShellAction | "metadata" | "product" | "receipt" | "reload" | null
 function App() {
   const [lang, language] = useState<Lang>(
     () =>
-      readJSON(localStorage, userKey + ":language") ||
+      readJSON("localStorage", userKey + ":language") ||
       (document.documentElement.lang === "ar" ? "ar" : "en")
   );
   const t = translate(lang);
-  const [prefs, preferences] = useState(
-    () => readJSON<typeof defaults>(localStorage, userKey + ":layout") || defaults
-  );
+  const [prefs, preferences] = useState(() => {
+    const saved = readJSON<typeof defaults>("localStorage", userKey + ":layout");
+    return restoreLayoutPreferences({
+      ...defaults,
+      ...saved,
+      columns: { ...defaults.columns, ...saved?.columns },
+    });
+  });
+  const [layoutSaved, markLayoutSaved] = useState(true);
+  const [draftSaved, markDraftSaved] = useState(true);
   const [ws, station] = useState<Workstation>();
   const [draft, setDraft] = useState<OrderDraft>();
   const [page, navigate] = useState<Page>("pos");
@@ -73,11 +84,14 @@ function App() {
   const [revision, refresh] = useState(0);
   const [catalogReady, catalogLoaded] = useState("");
   const [config, configure] = useState<ProductConfig>();
+  const [inspectedId, inspect] = useState("");
+  const [selected, select] = useState<string[]>([]);
+  const [removed, setRemoved] = useState<RemovedLines>();
+  const [editingKey, setEditingKey] = useState("");
   const [next, nextAction] = useState<Stage>();
   const target = useRef("");
   const [note, setNote] = useState("");
-  const [receipt, setReceipt] = useState<{ invoice: string; order: string; html?: string }>();
-  const printFrame = useRef<HTMLIFrameElement>(null);
+  const [receipt, setReceipt] = useState<{ invoice: string; order: string }>();
   const [quote, setQuote] = useState<{
     draft: OrderDraft;
     discount: number;
@@ -96,27 +110,54 @@ function App() {
   const store = ws?.boot.store?.name || "";
   const currency = ws?.profile?.currency || ws?.boot.currency || "";
 
+  const scope = JSON.stringify([session?.name, draft?.name || draft?.client_id, draft?.modified]);
+  const inspectedIndex = draft?.lines.findIndex((row) => row.key === inspectedId) ?? -1;
+  const inspected = draft?.lines[inspectedIndex];
+  const selectedSet = new Set(selected);
+  const selectedRows = draft?.lines.filter((row) => selectedSet.has(row.key)) || [];
+  useEffect(() => {
+    setRemoved(undefined);
+    select([]);
+    inspect("");
+  }, [scope]);
+  useEffect(() => {
+    if (!removed) return;
+    const timer = setTimeout(() => setRemoved(undefined), 9000);
+    return () => clearTimeout(timer);
+  }, [removed]);
+  useLayoutEffect(() => {
+    if (!removed || removed.scope !== scope || !open || page !== "pos" || dialog || busy || !permitted.can_checkout) return;
+    function onKey(event: KeyboardEvent) {
+      if (event.key.toLowerCase() !== "z" || !(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey || event.isComposing) return;
+      if (event.target instanceof Element && event.target.closest("input,textarea,select,[contenteditable=true],[role=dialog],dialog")) return;
+      event.preventDefault();
+      undoRemoval();
+    }
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [removed, scope, open, page, dialog, busy, permitted.can_checkout]);
+
   useEffect(() => {
     document.documentElement.lang = lang;
     document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
-    writeJSON(localStorage, userKey + ":language", lang);
+    writeJSON("localStorage", userKey + ":language", lang);
   }, [lang]);
-  useEffect(() => {
-    writeJSON(localStorage, userKey + ":layout", prefs);
+  useLayoutEffect(() => {
+    markLayoutSaved(writeJSON("localStorage", userKey + ":layout", prefs));
   }, [prefs]);
   useEffect(() => {
     if (!notice) return;
     const id = setTimeout(() => inform(""), 4000);
     return () => clearTimeout(id);
   }, [notice]);
-  useEffect(() => {
-    if (ws?.boot.session && draft) writeJSON(sessionStorage, cacheKey(ws), draft);
+  useLayoutEffect(() => {
+    markDraftSaved(!ws?.boot.session || !draft || writeJSON("sessionStorage", cacheKey(ws), draft));
   }, [ws?.boot.session?.name, draft]);
   const start = async (selectedStore?: string, restore = true) => {
     const data = await bootstrap(selectedStore);
     let cart = newDraft(data);
     if (restore && data.boot.session) {
-      const cached = readJSON<OrderDraft>(sessionStorage, cacheKey(data));
+      const cached = readJSON<OrderDraft>("sessionStorage", cacheKey(data));
       if (
         cached?.store === cart.store &&
         Array.isArray(cached.lines) &&
@@ -263,9 +304,55 @@ function App() {
         }
     );
   }
-  function add(line: CartLine) {
-    setLines((lines) => addLine(lines, line));
+  function editable(row: CartLine) {
+    return !!draft && !!open && !!permitted.can_checkout && !guard.current && !row.locked && !draft.guest_checks?.length;
+  }
+  function removeRowsAfterClear() {
+    if (!draft || draft.name || !open || !permitted.can_checkout) return;
+    setRemoved({ scope, rows: draft.lines.map((line, index) => ({line, index})) });
+    setLines(() => []);
+    select([]);
+    inspect("");
     show(null);
+  }
+  function removeRows(rows: CartLine[]) {
+    if (!draft || !rows.length || !rows.every(editable)) return;
+    if (draft.name && rows.length === draft.lines.length) {
+      if (!isSent && permitted.can_cancel_orders) show("clear");
+      else showError(t("This saved order must keep at least one item.", "يجب إبقاء صنف واحد على الأقل في الطلب المحفوظ."));
+      return;
+    }
+    const keys = new Set(rows.map((row) => row.key));
+    setRemoved({ scope, rows: draft.lines.flatMap((line, index) => keys.has(line.key) ? [{ line, index }] : []) });
+    setLines((lines) => lines.filter((row) => !keys.has(row.key)));
+    select((previous) => previous.filter((id) => !keys.has(id)));
+    if (keys.has(inspectedId)) inspect("");
+  }
+  function undoRemoval() {
+    if (!removed || removed.scope !== scope || !removed.rows.every(({line}) => editable(line))) return;
+    setLines((lines) => restoreLines(lines, removed.rows));
+    setRemoved(undefined);
+  }
+  function add(line: CartLine) {
+    if (editingKey) {
+      const current = draft?.lines.find((row) => row.key === editingKey);
+      if (!current || !editable(current)) return;
+      setLines((lines) => lines.map((row) => row.key === editingKey ? {
+        ...line, key:row.key, order_item_name:row.order_item_name, customFields:row.customFields,
+      } : row));
+      setEditingKey("");
+    } else {
+      setLines((lines) => addLine(lines, line));
+    }
+    show(null);
+  }
+  function editOptions(row: CartLine, variant: boolean) {
+    if (!draft || !editable(row)) return;
+    void run(async () => {
+      configure(await getConfig((variant && row.option_parent) || row.product, draft));
+      setEditingKey(row.key);
+      show("product");
+    });
   }
   function useProduct(product: ShellProduct) {
     if (!draft || !open || !ws?.profile) {
@@ -273,6 +360,7 @@ function App() {
       return;
     }
     if (guard.current || catalogReady !== catalogKey || !permitted.can_checkout) return;
+    setEditingKey("");
     const row = product as Product;
     if (row.price == null && !row.has_options) {
       showError(t("This item has no selling price.", "لم يُحدد سعر بيع لهذا الصنف."));
@@ -283,24 +371,17 @@ function App() {
         configure(await getConfig(row.name, draft));
         show("product");
       });
-    } else
-      add(
-        makeLine({ ...row, uom: row.uom || "", has_options: false, options: [], modifier_groups: [] })
-      );
+    } else {
+      const line = makeLine({ ...row, uom: row.uom || "", has_options: false, options: [], modifier_groups: [] });
+      setLines((lines) => addLine(lines, line));
+    }
   }
   function quantity(id: string, qty: number) {
     if (guard.current || !open || !permitted.can_checkout || !Number.isFinite(qty) || qty < 0) return;
     const row = draft?.lines.find((r) => r.key === id);
-    if (!row || row.locked || (row.whole && !Number.isInteger(qty))) return;
-    if (qty === 0 && draft?.name && draft.lines.length === 1) {
-      show("clear");
-      return;
-    }
-    setLines((lines) =>
-      qty === 0
-        ? lines.filter((r) => r.key !== id)
-        : lines.map((r) => (r.key === id ? { ...r, qty } : r))
-    );
+    if (!row || !editable(row) || (row.whole && !Number.isInteger(qty))) return;
+    if (qty === 0) removeRows([row]);
+    else setLines((lines) => lines.map((line) => line.key === id ? { ...line, qty } : line));
   }
   async function resume(name: string) {
     const current = await loadOrder(name);
@@ -496,8 +577,12 @@ function App() {
           amount: row.qty * row.price,
           uom: row.uom,
           barcode: catalogIndex.get(row.product)?.barcodes?.[0],
+          customFields: row.customFields,
+          warehouse: row.warehouse || catalogIndex.get(row.product)?.warehouse,
+          itemCode: row.itemCode || catalogIndex.get(row.product)?.item_code,
+          notes: row.notes,
           whole: row.whole,
-          locked: row.locked || !!draft.guest_checks?.length,
+          locked: row.locked || !!draft.guest_checks?.length || !open || !permitted.can_checkout,
           details: [...row.modifiers.map((m) => m.title), row.notes].filter(Boolean).join(" · "),
         }))}
         totals={{
@@ -508,6 +593,7 @@ function App() {
           payable,
         }}
         note={draft.order_notes}
+        workspaceSaved={layoutSaved && draftSaved}
         sessionLabel={
           session?.status === "Closing"
             ? t("Closing", "جارٍ الإقفال")
@@ -522,6 +608,29 @@ function App() {
         onAction={action}
         onAdd={useProduct}
         onQuantity={quantity}
+        selectedIds={selectedRows.map((row) => row.key)}
+        onSelection={select}
+        inspectedId={inspected?.key}
+        onInspect={(id) => inspect(id)}
+        onCustomField={open && permitted.can_checkout ? (id, field, value) => {
+          if (guard.current || !open || !permitted.can_checkout) return;
+          const lines = draft.lines.map((row) => row.key === id ? { ...row, customFields: { ...row.customFields, [field]: value } } : row);
+          if (draft.name) saveAnnotations(draft.name, lines);
+          setDraft({ ...draft, lines });
+        } : undefined}
+        rowInspector={inspected && <ItemInspector key={inspected.key} line={inspected}
+          product={catalogIndex.get(inspected.product)} parent={catalogIndex.get(inspected.option_parent || "")}
+          lang={lang} currency={currency} editable={editable(inspected)} index={inspectedIndex} count={draft.lines.length}
+          stockUsed={draft.lines.filter((row) => row.product === inspected.product).reduce((sum, row) => sum + row.qty, 0)}
+          close={() => inspect("")} move={(step) => inspect(draft.lines[inspectedIndex + step]?.key || "")}
+          quantity={(qty) => quantity(inspected.key, qty)}
+          note={(notes) => {
+            if (editable(inspected)) setDraft({...draft, lines:draft.lines.map((row) => row.key === inspected.key ? {...row, notes} : row)});
+          }}
+          configure={(variant) => editOptions(inspected, variant)} remove={() => removeRows([inspected])}/>}
+        batchActions={selectedRows.length > 0 && <BatchActions lang={lang} count={selectedRows.length}
+          allowed={selectedRows.every(editable)} busy={busy} clear={() => select([])} remove={() => removeRows(selectedRows)}
+          discount={open && permitted.can_apply_manual_discount && !draft.guest_checks?.length ? () => action("discount") : undefined}/>}
         allowed={{
           discount: permitted.can_apply_manual_discount,
           hold: permitted.can_checkout && permitted.can_view_open_orders,
@@ -562,6 +671,7 @@ function App() {
           <p class="secondary-view">{storeProblem}</p>
         ) : null}
       </Shell>
+      <div class="app-shell dense-register future-register retail-overlays" data-theme={prefs.theme || "night"}>
       {(error || (missing && page === "pos")) && (
         <div class="retail-alert" role="alert">
           <span>{error || missing}</span>
@@ -585,6 +695,8 @@ function App() {
           )}
         </div>
       )}
+      {removed && removed.scope === scope && page === "pos" && !dialog && !busy && open &&
+        <RemovalToast lang={lang} removed={removed} undo={undoRemoval} dismiss={() => setRemoved(undefined)}/>}
       {notice && (
         <div class="toast" role="status">
           <span>
@@ -596,6 +708,7 @@ function App() {
       {dialog === "product" && config && (
         <ProductDialog
           config={config}
+          editing={draft.lines.find((row) => row.key === editingKey)}
           context={draft}
           currency={currency}
           lang={lang}
@@ -626,51 +739,8 @@ function App() {
           }}
         />
       )}
-      {dialog === "receipt" &&
-        receipt &&
-        custom(
-          t("Payment complete", "تم الدفع"),
-          <>
-            <div class="retail-success">
-              <Icon name="checkCircle" size={40} />
-              <strong>{receipt.invoice}</strong>
-            </div>
-            {receipt.html && (
-              <iframe
-                class="activity-receipt"
-                ref={printFrame}
-                title={receipt.invoice}
-                sandbox="allow-same-origin allow-modals"
-                srcDoc={receipt.html}
-              />
-            )}
-            <div class="modal-actions">
-              {permitted.can_reprint_receipts && (
-                <button
-                  class="button secondary"
-                  onClick={() => {
-                    if (receipt.html) printFrame.current?.contentWindow?.print();
-                    else
-                      void run(async () =>
-                        setReceipt({
-                          ...receipt,
-                          html: await rpc<string>("get_pos_invoice_print_html", {
-                            order_name: receipt.order,
-                            invoice_name: receipt.invoice,
-                          }),
-                        })
-                      );
-                  }}
-                >
-                  {receipt.html ? t("Print", "طباعة") : t("View receipt", "عرض الإيصال")}
-                </button>
-              )}
-              <button class="button primary" onClick={close}>
-                {t("New sale", "بيع جديد")}
-              </button>
-            </div>
-          </>
-        )}
+      {dialog === "receipt" && receipt && <ReceiptDialog invoice={receipt.invoice} order={receipt.order}
+        success printable={!!permitted.can_reprint_receipts} onClose={close} t={t}/>}
       {dialog === "customer" && (
         <CustomerDialog
           store={store}
@@ -861,7 +931,12 @@ function App() {
                       }
                       return;
                     }
-                    if (code) await rpc("cancel_order", { order_name: code });
+                    if (!code) {
+                      removeRowsAfterClear();
+                      return;
+                    }
+                    if (!permitted.can_cancel_orders || lockedMeta) return;
+                    await rpc("cancel_order", { order_name: code });
                     reset();
                     await held();
                   })
@@ -916,6 +991,7 @@ function App() {
             </a>
           </>
         )}
+      </div>
     </>
   );
 }

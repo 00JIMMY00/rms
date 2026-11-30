@@ -37,6 +37,10 @@ export interface Profile {
   currency: string;
 }
 export interface Product extends ShellProduct {
+  warehouse?: string;
+  item_code?: string;
+  category_title?: string;
+  price_list?: string;
   must_be_whole_number: boolean;
 }
 export interface Held {
@@ -52,18 +56,19 @@ export interface Workstation {
   held: Held[];
 }
 
-export function readJSON<T>(storage: Storage, key: string): T | undefined {
+export function readJSON<T>(storage: "localStorage" | "sessionStorage", key: string): T | undefined {
   try {
-    return JSON.parse(storage.getItem(key) || "null") ?? undefined;
+    return JSON.parse(window[storage].getItem(key) || "null") ?? undefined;
   } catch {
     return undefined;
   }
 }
-export function writeJSON(storage: Storage, key: string, value: unknown) {
+export function writeJSON(storage: "localStorage" | "sessionStorage", key: string, value: unknown) {
   try {
-    storage.setItem(key, JSON.stringify(value));
+    window[storage].setItem(key, JSON.stringify(value));
+    return true;
   } catch {
-    /* RMS keeps all saved orders. */
+    return false;
   }
 }
 
