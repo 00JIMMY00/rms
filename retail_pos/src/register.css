@@ -1,0 +1,79 @@
+.retail-loading {
+  height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: #f7f9f6;
+  color: #173f34;
+}
+.retail-loading section {
+  max-width: min(440px, 90vw);
+  text-align: center;
+}
+.retail-loading h1 {
+  margin: 8px;
+}
+.retail-alert {
+  position: fixed;
+  bottom: 8px;
+  inset-inline-start: 56px;
+  z-index: 1100;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100vw - 70px);
+  background: #fff6e8;
+  border: 1px solid #e5ba78;
+  border-radius: 7px;
+  box-shadow: 0 3px 10px #44311919;
+  padding: 7px 10px;
+  color: #694516;
+  font-size: 13px;
+}
+.retail-alert button {
+  background: white;
+  border: 1px solid #d9c7aa;
+  border-radius: 4px;
+  color: inherit;
+  cursor: pointer;
+  padding: 2px 7px;
+}
+.retail-choices {
+  max-height: 44dvh;
+  overflow: auto;
+  display: grid;
+  gap: 3px;
+}
+.retail-choices button {
+  background: white;
+  border: 1px solid #dbe4dd;
+  border-radius: 5px;
+  text-align: start;
+  padding: 7px 10px;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  color: inherit;
+  cursor: pointer;
+}
+.retail-choices button:hover {
+  background: #f1f6ef;
+}
+.retail-success {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #246548;
+}
+.settings-toggle-row input {
+  accent-color: #204e3c;
+}
+.modal-body textarea.input {
+  min-height: 80px;
+}
+
+.activity-receipt {
+  width: 100%;
+  height: min(60dvh, 650px);
+  border: 0;
+  background: white;
+}

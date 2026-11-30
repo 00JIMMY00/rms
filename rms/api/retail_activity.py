@@ -1,0 +1,213 @@
+"""Read models for the standalone retail register. Financial writes use RMS workflows."""
+
+from collections import defaultdict
+
+import frappe
+from frappe import _
+from frappe.utils import flt
+
+from rms.api import pos
+from rms.reservation_payments import DEPOSIT_METHOD
+
+
+@frappe.whitelist()
+def invoices(store):
+	"""Enrich only receipts already visible in RMS sales history."""
+	history = pos.get_pos_sales_history(store, limit=100)
+	result = []
+	if history:
+		names = [row["pos_invoice"] for row in history]
+		details = {
+			row.name: row
+			for row in frappe.get_all(
+				"POS Invoice",
+				filters={"name": ["in", names], "docstatus": 1},
+				fields=[
+					"name",
+					"customer_name",
+					"posting_date",
+					"posting_time",
+					"currency",
+					"grand_total",
+					"rounded_total",
+					"outstanding_amount",
+				],
+			)
+		}
+		methods = defaultdict(list)
+		for row in frappe.get_all(
+			"Sales Invoice Payment",
+			filters={"parenttype": "POS Invoice", "parent": ["in", names], "amount": ["!=", 0]},
+			fields=["parent", "mode_of_payment"],
+			order_by="idx asc",
+		):
+			methods[row.parent].append(row.mode_of_payment)
+		for order in history:
+			invoice = details.get(order["pos_invoice"])
+			if invoice:
+				result.append(
+					{
+						"name": invoice.name,
+						"order": order["name"],
+						"party": invoice.customer_name,
+						"date": invoice.posting_date,
+						"time": str(invoice.posting_time or ""),
+						"methods": methods[invoice.name],
+						"status": "unpaid" if flt(invoice.outstanding_amount) > 0 else "paid",
+						"total": invoice.rounded_total
+						if invoice.rounded_total is not None
+						else invoice.grand_total,
+						"outstanding": invoice.outstanding_amount,
+						"currency": invoice.currency,
+					}
+				)
+		for ret in frappe.get_list(
+			"POS Return",
+			filters={"store": store, "source_pos_invoice": ["in", names], "status": "Approved"},
+			fields=[
+				"name",
+				"return_pos_invoice",
+				"source_pos_invoice",
+				"customer",
+				"approved_at",
+				"refund_total",
+			],
+			order_by="approved_at desc",
+			limit_page_length=0,
+		):
+			invoice = details.get(ret.source_pos_invoice)
+			if invoice:
+				result.append(
+					{
+						"name": ret.return_pos_invoice or ret.name,
+						"source": ret.source_pos_invoice,
+						"party": ret.customer,
+						"date": str(ret.approved_at or "")[:10],
+						"time": str(ret.approved_at or "")[11:19],
+						"methods": [],
+						"status": "returned",
+						"total": -flt(ret.refund_total),
+						"currency": invoice.currency,
+					}
+				)
+	return sorted(result, key=lambda row: (str(row["date"]), row["time"].zfill(8)), reverse=True)
+
+
+@frappe.whitelist()
+def till_activity(store):
+	"""Collect cash movements from documents belonging to the caller's open till."""
+	pos.require_pos_role()
+	pos.assert_store_access(store)
+	session = pos.get_user_session(store)
+	if not session or session.status != "Open":
+		frappe.throw(_("Open your cashier session before viewing its payments."))
+	movements = []
+
+	def append(reference, title, date, method, amount):
+		movements.append(
+			{
+				"reference": reference,
+				"title": title,
+				"date": str(date),
+				"method": method,
+				"amount": flt(amount),
+			}
+		)
+
+	if pos.get_pos_capabilities().get("can_view_sales_history"):
+		order_filters = {"store": store, "cashier_session": session.name, "status": "Paid"}
+		for scope, field in (("brand", "restaurant_brand"), ("order_type", "order_type")):
+			values = pos.get_pos_user_scope_values(scope)
+			if values is not None:
+				order_filters[field] = ["in", list(values)]
+		orders = {
+			row.name: row
+			for row in frappe.get_all(
+				"POS Order", filters=order_filters, fields=["name", "customer", "modified"]
+			)
+		}
+		if orders:
+			for row in frappe.get_all(
+				"POS Order Payment",
+				filters={
+					"parenttype": "POS Order",
+					"parent": ["in", list(orders)],
+					"mode_of_payment": ["!=", DEPOSIT_METHOD],
+				},
+				fields=["parent", "mode_of_payment", "amount"],
+			):
+				order = orders[row.parent]
+				append(order.name, order.customer, order.modified, row.mode_of_payment, row.amount)
+	for row in frappe.get_list(
+		"Shift Expense",
+		filters={"store": store, "cashier_session": session.name, "status": "Posted"},
+		fields=["name", "expense_category", "creation", "mode_of_payment", "amount"],
+		limit_page_length=0,
+	):
+		append(row.name, row.expense_category, row.creation, row.mode_of_payment, -row.amount)
+	returns = {}
+	for row in frappe.get_list(
+		"POS Return",
+		filters={"store": store, "cashier_session": session.name, "status": "Approved"},
+		fields=["name", "source_pos_invoice", "customer", "approved_at"],
+		limit_page_length=0,
+	):
+		order = pos.get_pos_order_for_invoice(row.source_pos_invoice, ["restaurant_brand", "order_type"])
+		if (
+			order
+			and pos.is_pos_scope_allowed("brand", order.restaurant_brand)
+			and pos.is_pos_scope_allowed("order_type", order.order_type)
+		):
+			returns[row.name] = row
+	if returns:
+		for row in frappe.get_all(
+			"POS Return Payment",
+			filters={"parenttype": "POS Return", "parent": ["in", list(returns)]},
+			fields=["parent", "mode_of_payment", "amount"],
+		):
+			ret = returns[row.parent]
+			append(ret.name, ret.customer, ret.approved_at, row.mode_of_payment, -row.amount)
+	if pos.get_pos_capabilities().get("can_view_tables"):
+		for row in frappe.get_list(
+			"Reservation Payment",
+			filters={"store": store, "cashier_session": session.name, "kind": ["in", ["Receive", "Refund"]]},
+			fields=["reservation", "creation", "mode_of_payment", "amount", "kind"],
+			limit_page_length=0,
+		):
+			append(
+				row.reservation,
+				row.reservation,
+				row.creation,
+				row.mode_of_payment,
+				row.amount if row.kind == "Receive" else -row.amount,
+			)
+	return {
+		"movements": sorted(movements, key=lambda row: row["date"], reverse=True),
+		"methods": [row.mode_of_payment for row in session.payments],
+		"can_make_payment_entry": bool(frappe.has_permission("Payment Entry", "create")),
+	}
+
+
+@frappe.whitelist()
+def return_context(store, invoice_name):
+	"""Fetch one selected receipt using the same eligibility checks as request_pos_return."""
+	pos.require_pos_role()
+	pos.assert_store_access(store)
+	session = pos.get_user_session(store)
+	if not session or session.status != "Open":
+		frappe.throw(_("Open your Cashier Session before requesting a return."))
+	return {
+		"lines": pos.get_returnable_sale_items(invoice_name, session=session),
+		"refund_methods": frappe.get_all(
+			"POS Payment Method",
+			filters={"parent": session.pos_profile, "parenttype": "POS Profile", "allow_in_returns": 1},
+			fields=["mode_of_payment"],
+			order_by="idx asc",
+		),
+		"action_reasons": frappe.get_all(
+			"POS Action Reason",
+			filters={"enabled": 1, "applies_to": ["in", ["Both", "Return"]]},
+			fields=["name", "reason"],
+			order_by="reason asc",
+		),
+	}

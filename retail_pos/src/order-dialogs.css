@@ -1,0 +1,85 @@
+.order-fields {
+  display: grid;
+  gap: 14px;
+}
+.order-fields label,
+.order-guest-label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+}
+.order-fields fieldset {
+  min-width: 0;
+  border: 1px solid #dce6dc;
+  border-radius: 8px;
+  padding: 8px 12px;
+}
+.order-fields legend {
+  padding-inline: 5px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.order-fields .order-choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+}
+.order-choice small {
+  margin-inline-start: auto;
+}
+.order-fields .discount-options {
+  margin: 0;
+}
+.order-error {
+  margin: 12px 24px;
+  color: #a23d34;
+  font-size: 13px;
+  white-space: pre-line;
+}
+.order-fields .order-error {
+  margin: 0;
+}
+.order-guest-label {
+  margin: 12px 24px;
+}
+.order-checkout-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 8px 24px;
+}
+.order-checkout-tools button {
+  background: transparent;
+  border: 0;
+  color: #42674f;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font-size: 12px;
+}
+.order-payment-methods {
+  flex-wrap: wrap;
+}
+.checkout-modal .complete-sale {
+  margin-bottom: 20px;
+}
+.check-allocation {
+  overflow: auto;
+}
+.check-allocation table {
+  width: 100%;
+  text-align: start;
+  border-spacing: 4px;
+}
+.check-allocation th {
+  font-size: 13px;
+  font-weight: 500;
+  text-align: start;
+  min-width: 70px;
+}
+.check-allocation .input {
+  padding: 6px;
+}
+.payment-total > small {
+  display: block;
+}

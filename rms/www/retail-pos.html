@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="{{ register_language }}" dir="{{ 'rtl' if register_language == 'ar' else 'ltr' }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#163e35">
+  <meta name="csrf-token" content="{{ token | e }}">
+  <title>Shift POS · Arab ERP</title>
+  <link rel="icon" href="/assets/rms/images/rms-mark.svg">
+  {% for file in styles %}<link rel="stylesheet" href="/assets/rms/retail-pos/{{ file | e }}">{% endfor %}
+</head>
+<body>
+  <div id="app" data-user="{{ operator | e }}" data-name="{{ operator_name | e }}"></div>
+  <script type="module" src="/assets/rms/retail-pos/{{ entry | e }}"></script>
+</body>
+</html>

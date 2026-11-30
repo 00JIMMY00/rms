@@ -1,0 +1,48 @@
+{
+  "src/Secondary.tsx": {
+    "file": "assets/Secondary-D1UzeQIb.js",
+    "name": "Secondary",
+    "src": "src/Secondary.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "src/main.tsx"
+    ],
+    "css": [
+      "assets/Secondary-DEIhJkrP.css"
+    ]
+  },
+  "src/assets/arabic-bold.woff": {
+    "file": "assets/arabic-bold-9EdsWQDt.woff",
+    "src": "src/assets/arabic-bold.woff"
+  },
+  "src/assets/arabic-regular.woff": {
+    "file": "assets/arabic-regular-BozOtAto.woff",
+    "src": "src/assets/arabic-regular.woff"
+  },
+  "src/assets/sans-bold.woff": {
+    "file": "assets/sans-bold-C_pB-LU6.woff",
+    "src": "src/assets/sans-bold.woff"
+  },
+  "src/assets/sans-regular.woff": {
+    "file": "assets/sans-regular-CwZzCAmu.woff",
+    "src": "src/assets/sans-regular.woff"
+  },
+  "src/main.tsx": {
+    "file": "assets/main-BId2gVyZ.js",
+    "name": "main",
+    "src": "src/main.tsx",
+    "isEntry": true,
+    "dynamicImports": [
+      "src/Secondary.tsx"
+    ],
+    "css": [
+      "assets/main-D3Rlzpso.css"
+    ],
+    "assets": [
+      "assets/sans-regular-CwZzCAmu.woff",
+      "assets/sans-bold-C_pB-LU6.woff",
+      "assets/arabic-regular-BozOtAto.woff",
+      "assets/arabic-bold-9EdsWQDt.woff"
+    ]
+  }
+}

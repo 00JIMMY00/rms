@@ -19,3 +19,17 @@ bench --site YOUR_SITE install-app arab_streaming
 ```
 
 For first-run pairing, data ownership, POS behavior and the relevant code, see the [RMS operations guide](docs/operations.md).
+
+## Retail register
+
+Open **/retail-pos** on the Frappe site and sign in as an RMS cashier. This standalone Preact register uses the cashier’s assigned store, menu, order types and POS profile. Use the shift indicator to enter opening floats or reconcile the till. The price-list control opens order details. F2 searches or scans, F4 selects a customer, F8 holds an order, and F9 opens checkout.
+
+The production bundle is included in the app. To rebuild it after changing the TypeScript or CSS, run the following from the RMS repository with Node.js 22 and npm.
+
+```sh
+cd retail_pos
+npm ci
+npm run build
+```
+
+Vite writes the versioned assets and manifest into `rms/public/retail-pos`. Ship those files together. The Frappe page reads the manifest and authenticates API requests with the cashier’s existing session.
