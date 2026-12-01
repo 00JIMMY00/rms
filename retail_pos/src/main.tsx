@@ -3,7 +3,7 @@ import { PriceEditor } from "./PriceEditor";
 import { LoyaltyCheckout, type LoyaltyOffer } from "./LoyaltyCheckout";
 import { render, type ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
-import { registerPath, useRegisterRoute } from "./routes";
+import { purchasingList, registerPath, useRegisterRoute } from "./routes";
 import Shell, { type Page, type ShellAction, type ShellProduct } from "./Shell";
 import { rpc } from "./api";
 import { restoreLayoutPreferences } from "./cartLayout";
@@ -597,6 +597,12 @@ function App() {
         }}
         returnMode={draft.receiptlessReturn}
         canUseDocuments={!!permitted.can_use_retail_documents}
+        activePurchasingList={page === "documents" ? purchasingList(route.section) : undefined}
+        onPurchasingList={(list) => {
+          if (busy) return;
+          route.go(registerPath("documents", list));
+          showError("");
+        }}
         canViewInvoices={!!permitted.can_view_sales_history}
         cashier={session?.user_full_name || root.dataset.name || root.dataset.user || ""}
         store={ws.boot.store?.title || ""}
@@ -707,7 +713,7 @@ function App() {
           />
         ) : page === "documents" && store && permitted.can_use_retail_documents ? (
           <Suspense fallback={<p role="status">{t("Loading…", "جارٍ التحميل…")}</p>}>
-            <RetailDocuments key={store} store={store} brand={draft.brand} orderType={draft.order_type} open={open} t={t} route={route}/>
+            <RetailDocuments key={store} store={store} open={open} t={t} route={route}/>
           </Suspense>
         ) : page === "invoices" && !permitted.can_view_sales_history ? (
           <p class="secondary-view">{t("You don’t have access to invoice history.", "ليس لديك صلاحية عرض سجل الفواتير.")}</p>

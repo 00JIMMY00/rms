@@ -14,6 +14,14 @@ export function registerPath(page: Page, ...segments: string[]) {
   return base + paths[page] + segments.map(segment => "/" + encodeURIComponent(segment)).join("");
 }
 
+export type PurchasingList = "invoices" | "material-requests";
+
+export function purchasingList(section: string): PurchasingList {
+  return section === "material-requests" || section === "new-material-request" || section === "from-request"
+    ? "material-requests"
+    : "invoices";
+}
+
 export type Navigate = (target: string, options?: { up?: boolean }) => void;
 
 function decode(segment = "") {

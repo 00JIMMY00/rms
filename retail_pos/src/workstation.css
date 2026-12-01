@@ -234,13 +234,6 @@
   }
 }
 @media (min-width: 1260px) {
-  .app-shell.dense-register.future-register {
-    .sidebar { width: 78px; align-items: center; padding-top: 10px; }
-    .sidebar > .brand-icon { margin-bottom: 12px; }
-    .sidebar nav, .sidebar nav .nav-item { width: 68px; }
-    .sidebar nav .nav-item { height: 54px; gap: 3px; }
-    .sidebar nav .nav-item > span { display: block; font-size: .6875rem; }
-  }
   .app-shell.dense-register.future-register .footer-actions kbd {
     display: inline;
     font-size: .625rem;
@@ -272,8 +265,6 @@
       min-height: 44px;
     }
     .register-search > button { flex: 0 0 44px; }
-    .sidebar { overflow-y: auto; }
-    .sidebar nav .nav-item, .sidebar-bottom button { min-width: 44px; min-height: 44px; }
     .sale-context .layout-launcher { min-width: 44px; }
     .footer-actions button { min-width: 44px; min-height: 44px; }
     .register-footer { height: auto; grid-template-rows: auto auto; }
@@ -399,15 +390,6 @@
     .register-footer .footer-actions button > span { display: none; }
     .register-footer .footer-total { align-items: flex-end; }
     .register-footer .checkout-button { min-width: 116px; width: auto; }
-    .sidebar {
-      height: calc(48px + env(safe-area-inset-bottom));
-      padding-bottom: calc(2px + env(safe-area-inset-bottom));
-      overflow-x: auto;
-    }
-    .sidebar :is(.nav-item, .toolbar-language), .sidebar-bottom :is(.nav-item, .toolbar-language) {
-      min-width: 44px;
-      min-height: 44px;
-    }
-    .main-shell { margin-bottom: calc(48px + env(safe-area-inset-bottom)); }
+
   }
 }

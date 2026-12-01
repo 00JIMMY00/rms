@@ -16,6 +16,8 @@ export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
   );
 }
 const shapes = {
+  sidebarExpand: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16m4-11 3 3-3 3" /></>,
+  sidebarCollapse: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16m7-11-3 3 3 3" /></>,
   star: <path d="m12 3 2.8 5.8 6.4.9-4.6 4.5 1.1 6.4-5.7-3-5.7 3 1.1-6.4-4.6-4.5 6.4-.9Z" />,
   grip: <>{[4,12,20].map(y=><g key={y} fill="currentColor" stroke="none"><circle cx={8} cy={y} r={1.8}/><circle cx={15} cy={y} r={1.8}/></g>)}</>,
   pin: <path d="m15 3 6 6-3 1-4 4-1 4-7-7 4-1 4-4 1-3ZM9 15l-6 6"/>,

@@ -1,7 +1,7 @@
 import { usePurchaseColumns } from "./PurchaseCartColumns";
 import { SupplierPicker, type Supplier } from "./SupplierPicker";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { registerPath, type RegisterRoute } from "./routes";
+import { purchasingList, registerPath, type RegisterRoute } from "./routes";
 import { rpc, transactionId } from "./api";
 import {
   ActivityDialog,
@@ -41,6 +41,7 @@ type Workspace = {
   bank_tenders: string[];
   can_post_purchase?: boolean;
   types: string[];
+  statuses: Record<string, string[]>;
   kind: string;
   rows: Row[];
   create: string[];
@@ -71,6 +72,8 @@ type Line = {
   maxQty?: number;
   amount?: number;
 };
+const blankFilters = { search: "", status: "", from: "", to: "", offset: 0 };
+type RecordFilters = typeof blankFilters;
 const link = (kind: string, name: string) =>
   "/app/" +
   kind.toLowerCase().replaceAll(" ", "-") +
@@ -147,13 +150,11 @@ export default function RetailDocuments({
 }: {
   store: string;
   open: boolean;
-  brand?: string;
-  orderType?: string;
   t: Translate;
   route: RegisterRoute;
 }) {
   const initial = useResource(
-    () => rpc<Workspace>(api + "workspace", { store }),
+    () => rpc<Workspace>(api + "workspace", { store, include_rows: 0 }),
     [store],
   );
   const access = initial.value;
@@ -162,7 +163,8 @@ export default function RetailDocuments({
   const requestedKind = route.section === "new-material-request" ? request
     : route.section === "new-invoice" || route.section === "from-request" ? invoice : "";
   const requestedSource = route.section === "from-request" ? route.name : "";
-  const [lastEditor, rememberEditor] = useState({ kind: requestedKind, source: requestedSource });
+  const [lastEditor, rememberEditor] = useState<{ kind: string; source: string }>();
+  const [recordFilters, setRecordFilters] = useState<Record<string, RecordFilters>>({});
   const [revision, revise] = useState(0);
   const [notice, notify] = useState("");
   useEffect(() => {
@@ -170,12 +172,9 @@ export default function RetailDocuments({
     const timeout = setTimeout(() => notify(""), 6000);
     return () => clearTimeout(timeout);
   }, [notice]);
-  const historyTrigger = useRef<HTMLElement | null>(null);
   useLayoutEffect(() => {
     if (panel) return;
     rememberEditor({ kind: requestedKind, source: requestedSource });
-    historyTrigger.current?.focus();
-    historyTrigger.current = null;
   }, [panel, requestedKind, requestedSource]);
   const beforeReplace = useRef<(() => boolean) | null>(null);
   const initialKind = access?.create.includes(invoice)
@@ -184,7 +183,7 @@ export default function RetailDocuments({
       ? request
       : "";
   const editor = panel ? lastEditor : { kind: requestedKind, source: requestedSource };
-  const current = editor.kind || initialKind;
+  const current = editor ? editor.kind || initialKind : "";
   const editorPath = (kind: string, source?: string) =>
     source ? registerPath("documents", "from-request", source)
       : kind === invoice ? registerPath("documents", "new-invoice")
@@ -193,14 +192,7 @@ export default function RetailDocuments({
     revise(value => value + 1);
     route.go(editorPath(kind, source));
   }
-  function openHistory(kind: string) {
-    const active = document.activeElement;
-    historyTrigger.current = active instanceof HTMLElement ? active : null;
-    route.go(registerPath("documents", kind === invoice ? "invoices" : "material-requests"));
-  }
-  function closeHistory() {
-    route.go(editorPath(lastEditor.kind, lastEditor.source), { up: true });
-  }
+  const listPath = (kind: string) => registerPath("documents", kind === invoice ? "invoices" : "material-requests");
   if (initial.error)
     return <Problem t={t} message={initial.error} retry={initial.reload} />;
   if (!access)
@@ -217,7 +209,7 @@ export default function RetailDocuments({
   }
   return (
     <>
-      <div class="pr-entry" hidden={panel === invoice}>
+      {editor && <div class="pr-entry" hidden={!!panel}>
         {open && access.create.includes(current) ? (
           <PurchaseEditor
             key={current + ":" + editor.source + ":" + revision}
@@ -228,7 +220,9 @@ export default function RetailDocuments({
             t={t}
             beforeReplace={beforeReplace}
             historyOpen={!!panel}
-            openHistory={openHistory}
+            openList={() => route.go(listPath(editor.source ? request : current))}
+            listLabel={editor.source || current === request
+              ? t("Material requests", "طلبات المواد") : t("Purchase invoices", "فواتير الشراء")}
             close={(kind) => replace(kind || initialKind)}
             saved={(name, posted) => {
               notify(
@@ -240,8 +234,12 @@ export default function RetailDocuments({
                   " · " +
                   name,
               );
-              if (editor.source) replace(current);
-              else revise(value => value + 1);
+              if (route.section && location.pathname === editorPath(editor.kind, editor.source)) {
+                rememberEditor(undefined);
+                route.go(registerPath("documents", purchasingList(route.section)), { up: true });
+              } else {
+                revise(value => value + 1);
+              }
             }}
           />
         ) : (
@@ -258,7 +256,7 @@ export default function RetailDocuments({
                   )}
             </p>
             {access.types.map((kind) => (
-              <button class="button secondary" onClick={() => openHistory(kind)}>
+              <button key={kind} class="button secondary" onClick={() => route.go(listPath(kind))}>
                 {kind === invoice
                   ? t("Invoices", "الفواتير")
                   : t("Material requests", "طلبات المواد")}
@@ -266,7 +264,7 @@ export default function RetailDocuments({
             ))}
           </div>
         )}
-      </div>
+      </div>}
       {notice && (
         <div role="status" class="rd-result rh-notice">
           {notice}
@@ -280,13 +278,18 @@ export default function RetailDocuments({
         </div>
       )}
       {panel && (
-        <HistoryPanel
+        <PurchasingRecords
           key={panel}
           store={store}
           kind={panel}
           open={open}
           t={t}
-          close={closeHistory}
+          access={access}
+          revision={revision}
+          filters={recordFilters[panel] || blankFilters}
+          setFilters={(value) => setRecordFilters(previous => ({ ...previous, [panel]: value }))}
+          resume={open && current && editor && access.create.includes(current)
+            ? () => route.go(editorPath(editor.kind, editor.source), { up: true }) : undefined}
           viewing={viewing}
           showInvoice={(name) => route.go(
             name ? registerPath("documents", "invoices", name) : registerPath("documents", "invoices"),
@@ -316,12 +319,39 @@ type HistoryColumn =
   | "schedule_date"
   | "per_received";
 
-function HistoryPanel({
+const historyPageSize = 60;
+
+const statusArabic: Record<string, string> = {
+  Draft: "مسودة",
+  Submitted: "معتمد",
+  Cancelled: "ملغى",
+  Paid: "مدفوع",
+  "Partly Paid": "مدفوع جزئيًا",
+  Unpaid: "غير مدفوع",
+  Overdue: "متأخر السداد",
+  Return: "مرتجع",
+  "Debit Note Issued": "صدر إشعار مدين",
+  "Internal Transfer": "تحويل داخلي",
+  Pending: "قيد الانتظار",
+  Stopped: "متوقف",
+  Ordered: "تم الطلب",
+  "Partially Ordered": "تم الطلب جزئيًا",
+  Received: "تم الاستلام",
+  "Partially Received": "تم الاستلام جزئيًا",
+  Issued: "تم الصرف",
+  Transferred: "تم التحويل",
+};
+
+function PurchasingRecords({
   store,
   kind,
   open,
   t,
-  close,
+  access,
+  revision,
+  filters,
+  setFilters,
+  resume,
   start,
   notify,
   viewing,
@@ -331,45 +361,59 @@ function HistoryPanel({
   kind: string;
   open: boolean;
   t: Translate;
-  close(): void;
+  access: Workspace;
+  revision: number;
+  filters: RecordFilters;
+  setFilters(filters: RecordFilters): void;
+  resume?: () => void;
   start(kind: string, source?: string): void;
   notify(text: string): void;
   viewing: string;
   showInvoice(name: string): void;
 }) {
   const buying = kind === invoice;
-  const [query, filter] = useState(""),
-    [offset, move] = useState(0);
-  const term = useDelayed(query);
+  const { offset } = filters;
+  const term = useDelayed(filters.search.trim());
+  const invalidRange = !!(filters.from && filters.to && filters.from > filters.to);
+  const pendingSearch = term !== filters.search.trim();
+  const filtered = !!(filters.search.trim() || filters.status || filters.from || filters.to);
+  const labelStatus = (status: string) => t(status, statusArabic[status] || status);
+  function changeFilters(change: Partial<RecordFilters>) {
+    setFilters({ ...filters, offset: 0, ...change });
+  }
   const history = useResource(
-    () =>
-      rpc<Workspace>(api + "workspace", {
+    () => invalidRange || pendingSearch
+      ? Promise.resolve(undefined)
+      : rpc<Workspace>(api + "workspace", {
         store,
         kind,
         search: term,
         start: offset,
+        status: filters.status,
+        from_date: filters.from,
+        to_date: filters.to,
       }),
-    [store, kind, term, offset],
+    [store, kind, term, offset, filters.status, filters.from, filters.to, invalidRange, pendingSearch, revision],
   );
-  const data = history.value;
+  const data = pendingSearch || invalidRange ? undefined : history.value;
   const all: HistoryColumn[] = buying
     ? [
         "name",
         "party",
-        "amount",
-        "outstanding_amount",
         "status",
         "date",
+        "amount",
+        "outstanding_amount",
         "bill_no",
       ]
     : [
         "name",
-        "party",
-        "amount",
-        "per_received",
         "status",
         "date",
         "schedule_date",
+        "party",
+        "amount",
+        "per_received",
       ];
   const labels: Record<HistoryColumn, string> = {
     name: buying
@@ -379,7 +423,7 @@ function HistoryPanel({
     amount: buying ? t("Amount", "المبلغ") : t("Quantity", "الكمية"),
     outstanding_amount: t("Outstanding", "المتبقي"),
     status: t("Status", "الحالة"),
-    date: t("Date", "التاريخ"),
+    date: buying ? t("Invoice date", "تاريخ الفاتورة") : t("Request date", "تاريخ الطلب"),
     bill_no: t("Supplier invoice no.", "رقم فاتورة المورد"),
     schedule_date: t("Required by", "مطلوب بحلول"),
     per_received: t("Received", "المستلم"),
@@ -394,25 +438,24 @@ function HistoryPanel({
       const saved = JSON.parse(localStorage.getItem(storageKey) || "null");
       if (Array.isArray(saved)) {
         const valid = all.filter((c) => saved.includes(c));
-        if (valid.length) return valid;
+        if (valid.length) return all.filter((c) => c === "name" || valid.includes(c));
       }
     } catch {}
-    return all.slice(0, 5);
+    return all.slice(0, 6);
   });
   function toggle(col: HistoryColumn) {
     const next = all.filter((c) =>
       c === col ? !columns.includes(c) : columns.includes(c),
     );
-    if (!next.length) return;
     setColumns(next);
     try {
       localStorage.setItem(storageKey, JSON.stringify(next));
     } catch {}
   }
-  const listBack = useRef<HTMLButtonElement>(null);
-  const invoiceTrigger = useRef<HTMLButtonElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const invoiceTrigger = useRef<HTMLAnchorElement>(null);
   useLayoutEffect(() => {
-    if (buying && !viewing) (invoiceTrigger.current?.isConnected ? invoiceTrigger.current : listBack.current)?.focus();
+    if (!viewing) (invoiceTrigger.current?.isConnected ? invoiceTrigger.current : heading.current)?.focus();
   }, [viewing]);
   const [posting, post] = useState<Row>(),
     [draftPayments, setDraftPayments] = useState<Payment[]>([]);
@@ -460,16 +503,24 @@ function HistoryPanel({
     }
   }
   function cell(col: HistoryColumn, row: Row) {
-    if (col === "name" && buying) return row.name;
     if (col === "name")
-      return (
-        <a href={link(kind, row.name)} target="_blank" rel="noopener">
-          {row.name} ↗
+      return buying ? (
+        <a class="rh-record rh-invoice-link" href={registerPath("documents", "invoices", row.name)} onClick={(event) => {
+          if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+          event.preventDefault();
+          invoiceTrigger.current = event.currentTarget;
+          showInvoice(row.name);
+        }}>
+          <bdi>{row.name}</bdi><Icon name="chevronRight" size={15} />
+        </a>
+      ) : (
+        <a class="rh-record" href={link(kind, row.name)} target="_blank" rel="noopener">
+          <bdi>{row.name}</bdi> ↗
         </a>
       );
     if (col === "status")
       return (
-        <span class={"rd-status status-" + row.docstatus}>{row.status}</span>
+        <span class={"rd-status status-" + row.docstatus}>{labelStatus(row.status)}</span>
       );
     if (col === "amount")
       return buying
@@ -490,25 +541,50 @@ function HistoryPanel({
   const title = buying
     ? t("Purchase invoices", "فواتير الشراء")
     : t("Material requests", "طلبات المواد");
+  const addLabel = buying ? t("Add Purchase Invoice", "إضافة فاتورة شراء") : t("Add Material Request", "إضافة طلب مواد");
+  function canConvert(row: Row) {
+    return open && !buying && row.docstatus === 1 && Number(row.per_received || 0) < 100
+      && !["Stopped", "Cancelled", "Closed", "On Hold", "Received"].includes(row.status)
+      && data?.targets.includes(invoice);
+  }
+  const showActions = data?.rows.some(row =>
+    (row.docstatus === 0 && ((buying && data.can_write) || (open && data.can_submit))) || canConvert(row),
+  );
   const list = (
-    <section class="rh-history">
+    <section class="rh-history" aria-label={title}>
       <div class="rh-tools">
-        <label class="rd-search">
-          <Icon name="search" size={16} />
-          <input
-            type="search"
-            value={query}
-            aria-label={t("Search documents", "بحث المستندات")}
-            placeholder={
-              buying
+        <label class="rh-filter rh-search">
+          {t("Search", "بحث")}
+          <span class="rd-search">
+            <Icon name="search" size={16} />
+            <input
+              type="search"
+              value={filters.search}
+              placeholder={buying
                 ? t("Invoice, supplier, or reference", "الفاتورة أو المورد أو المرجع")
-                : t("Request or requester", "الطلب أو مقدم الطلب")
-            }
-            onInput={(e) => {
-              filter(e.currentTarget.value);
-              move(0);
-            }}
-          />
+                : t("Request or requester", "الطلب أو مقدم الطلب")}
+              onInput={(e) => changeFilters({ search: e.currentTarget.value })}
+            />
+          </span>
+        </label>
+        <label class="rh-filter">
+          {labels.status}
+          <select aria-label={labels.status} value={filters.status} onChange={(e) => changeFilters({ status: e.currentTarget.value })}>
+            <option value="">{t("All statuses", "جميع الحالات")}</option>
+            {access.statuses[kind]?.map(status => (
+              <option key={status} value={status}>{labelStatus(status)}</option>
+            ))}
+          </select>
+        </label>
+        <label class="rh-filter">
+          {t("From date", "من تاريخ")}
+          <input type="date" value={filters.from} onInput={(e) => changeFilters({ from: e.currentTarget.value })} />
+        </label>
+        <label class="rh-filter">
+          {t("To date", "إلى تاريخ")}
+          <input type="date" value={filters.to} aria-invalid={invalidRange || undefined}
+            aria-describedby={invalidRange ? "purchasing-date-error" : undefined}
+            onInput={(e) => changeFilters({ to: e.currentTarget.value })} />
         </label>
         <details class="rh-columns">
           <summary>
@@ -521,7 +597,7 @@ function HistoryPanel({
                 <input
                   type="checkbox"
                   checked={columns.includes(c)}
-                  disabled={columns.length === 1 && columns[0] === c}
+                  disabled={c === "name"}
                   onChange={() => toggle(c)}
                 />
                 {labels[c]}
@@ -529,84 +605,64 @@ function HistoryPanel({
             ))}
           </div>
         </details>
-        {open && data?.create.includes(kind) && (
-          <button class="button primary" onClick={() => start(kind)}>
-            <Icon name="plus" size={15} />
-            {buying
-              ? t("New purchase", "شراء جديد")
-              : t("Request items", "طلب أصناف")}
+        {filtered && (
+          <button type="button" class="rh-clear" onClick={() => setFilters(blankFilters)}>
+            {t("Clear filters", "مسح عوامل التصفية")}
           </button>
         )}
       </div>
-      {history.error ? (
+      {invalidRange ? (
+        <p class="rh-filter-error" id="purchasing-date-error" role="alert">
+          {t("The end date must be on or after the start date.", "يجب أن يكون تاريخ الانتهاء في تاريخ البدء أو بعده.")}
+        </p>
+      ) : history.error && !pendingSearch ? (
         <Problem t={t} message={history.error} retry={history.reload} />
       ) : !data ? (
         <p class="rh-empty" role="status">
           {t("Loading…", "جارٍ التحميل…")}
         </p>
       ) : !data.rows.length ? (
-        <p class="rh-empty">
-          {t("No matching documents", "لا توجد مستندات مطابقة")}
+        <p class="rh-empty" role="status">
+          {filtered ? t("No records match these filters.", "لا توجد سجلات تطابق عوامل التصفية.")
+            : buying ? t("No purchase invoices yet.", "لا توجد فواتير شراء بعد.")
+            : t("No material requests yet.", "لا توجد طلبات مواد بعد.")}
         </p>
       ) : (
-        <div class="rh-scroll">
+        <div class="rh-scroll" role="region" aria-label={title} tabIndex={0}>
           <table>
             <thead>
               <tr>
                 {columns.map((c) => (
-                  <th key={c}>{labels[c]}</th>
+                  <th key={c} scope="col">{labels[c]}</th>
                 ))}
-                {(open || buying) && <th>{t("Actions", "إجراءات")}</th>}
+                {showActions && <th scope="col">{t("Actions", "إجراءات")}</th>}
               </tr>
             </thead>
             <tbody>
               {data.rows.map((row) => (
-                <tr key={row.name}>
+                <tr key={row.name} class={buying ? "rh-invoice-row" : undefined}>
                   {columns.map((c) => (
                     <td key={c}>{cell(c, row)}</td>
                   ))}
-                  {(open || buying) && (
+                  {showActions && (
                     <td>
-                      {buying && (
-                        <button class="pi-row-action" type="button" onClick={(event) => {
-                          invoiceTrigger.current = event.currentTarget;
-                          showInvoice(row.name);
-                        }}>
-                          {row.docstatus === 0 ? t("Open draft", "فتح المسودة") : t("View invoice", "عرض الفاتورة")}
-                          <Icon name="chevronRight" size={16} />
-                        </button>
-                      )}
-                      {buying && row.docstatus === 0 && data.can_write && (
-                        <a class="button secondary" href={link(invoice, row.name)} target="_blank" rel="noopener">
-                          <Icon name="edit" size={15} />{t("Edit draft in ERPNext", "تعديل المسودة في ERPNext")}
-                        </a>
-                      )}
-                      {open && row.docstatus === 0 && data.can_submit && (
-                        <button
-                          class="button secondary"
-                          onClick={() => review(row)}
-                        >
-                          {t("Submit draft", "اعتماد المسودة")}
-                        </button>
-                      )}
-                      {!buying &&
-                        row.docstatus === 1 &&
-                        Number(row.per_received || 0) < 100 &&
-                        ![
-                          "Stopped",
-                          "Cancelled",
-                          "Closed",
-                          "On Hold",
-                          "Received",
-                        ].includes(row.status) &&
-                        data.targets.includes(invoice) && (
-                          <button
-                            class="button secondary"
-                            onClick={() => start(invoice, row.name)}
-                          >
+                      <div class="rh-actions">
+                        {buying && row.docstatus === 0 && data.can_write && (
+                          <a class="button secondary" href={link(invoice, row.name)} target="_blank" rel="noopener">
+                            <Icon name="edit" size={15} />{t("Edit draft in ERPNext", "تعديل المسودة في ERPNext")}
+                          </a>
+                        )}
+                        {open && row.docstatus === 0 && data.can_submit && (
+                          <button type="button" class="button secondary" onClick={() => review(row)}>
+                            {t("Submit draft", "اعتماد المسودة")}
+                          </button>
+                        )}
+                        {canConvert(row) && (
+                          <button type="button" class="button secondary" onClick={() => start(invoice, row.name)}>
                             {t("Create invoice", "إنشاء فاتورة")}
                           </button>
                         )}
+                      </div>
                     </td>
                   )}
                 </tr>
@@ -615,25 +671,20 @@ function HistoryPanel({
           </table>
         </div>
       )}
-      {(offset > 0 || data?.has_more) && (
+      {data && (data.rows.length > 0 || offset > 0) && (
         <footer>
-          <button
-            class="button secondary"
-            disabled={offset === 0}
-            onClick={() => move(Math.max(0, offset - 60))}
-          >
-            {t("Previous", "السابق")}
-          </button>
-          <span>
-            {offset + 1}–{offset + (data?.rows.length || 0)}
+          <span role="status">
+            {data.rows.length ? <bdi>{offset + 1}–{offset + data.rows.length}</bdi> : 0} {t("records", "سجل")}
           </span>
-          <button
-            class="button secondary"
-            disabled={!data?.has_more}
-            onClick={() => move(offset + 60)}
-          >
-            {t("Next", "التالي")}
-          </button>
+          {(offset > 0 || data.has_more) && <div class="rh-actions">
+            <button class="button secondary" disabled={offset === 0}
+              onClick={() => changeFilters({ offset: Math.max(0, offset - historyPageSize) })}>
+              {t("Previous", "السابق")}
+            </button>
+            <button class="button secondary" disabled={!data.has_more} onClick={() => changeFilters({ offset: offset + historyPageSize })}>
+              {t("Next", "التالي")}
+            </button>
+          </div>}
         </footer>
       )}
     </section>
@@ -685,29 +736,38 @@ function HistoryPanel({
       </div>
     </ActivityDialog>
   );
-  if (!buying) {
-    return <ActivityDialog title={title} close={close} busy={busy}>{list}{confirmation}</ActivityDialog>;
-  }
   return (
     <>
       <section class="pi-screen pi-history" aria-labelledby="purchase-history-title" hidden={!!viewing}>
         <div class="pi-inner">
-          <button type="button" class="pi-back" ref={listBack} onClick={close}>
-            <Icon name="arrowLeft" size={18} />{t("Back to purchasing", "العودة إلى المشتريات")}
-          </button>
-          <div class="pi-heading">
-            <div class="pi-heading-icon"><Icon name="receipt" size={25} /></div>
-            <h1 id="purchase-history-title">{title}</h1>
-          </div>
+          <header class="pi-heading">
+            <div class="pi-title">
+              <div class="pi-heading-icon"><Icon name={buying ? "receipt" : "list"} size={24} /></div>
+              <div>
+                <h1 id="purchase-history-title" ref={heading} tabIndex={-1}>{title}</h1>
+                <small dir="auto">{store}</small>
+              </div>
+            </div>
+            {open && (access.create.includes(kind) || resume) && (
+              <div class="rh-heading-actions">
+                {resume && <button type="button" class="button secondary" onClick={resume}>
+                  {t("Resume entry", "متابعة الإدخال")}
+                </button>}
+                {access.create.includes(kind) && <button type="button" class="button primary" onClick={() => start(kind)}>
+                  <Icon name="plus" size={16} />{addLabel}
+                </button>}
+              </div>
+            )}
+          </header>
           {list}
         </div>
       </section>
-      {viewing && data && (
+      {viewing && (
         <PurchaseEditor
           key={viewing}
           store={store}
           kind={invoice}
-          workspace={data}
+          workspace={access}
           readOnlyInvoice={viewing}
           close={() => showInvoice("")}
           t={t}
@@ -844,7 +904,8 @@ function PurchaseEditor({
   t,
   close,
   saved,
-  openHistory,
+  openList,
+  listLabel,
   historyOpen,
   beforeReplace,
   readOnlyInvoice,
@@ -854,7 +915,8 @@ function PurchaseEditor({
   source?: string;
   workspace: Workspace;
   t: Translate;
-  openHistory?(kind: string): void;
+  openList?(): void;
+  listLabel?: string;
   historyOpen?: boolean;
   beforeReplace?: { current: (() => boolean) | null };
   close(target?: string): void;
@@ -1084,6 +1146,7 @@ function PurchaseEditor({
     }
   }
   function confirmReplace() {
+    if (busy) return false;
     if (
       (lines.length || supplier || reference || paid) &&
       !window.confirm(
@@ -1096,7 +1159,11 @@ function PurchaseEditor({
       return false;
     return true;
   }
-  if (beforeReplace) beforeReplace.current = confirmReplace;
+  useLayoutEffect(() => {
+    if (!beforeReplace) return;
+    beforeReplace.current = confirmReplace;
+    return () => { beforeReplace.current = null; };
+  });
   function leave(target?: string) {
     if (confirmReplace()) close(target);
   }
@@ -1148,13 +1215,16 @@ function PurchaseEditor({
   return (
     <section
       class={readOnly ? "pr-register pr-readonly" : "pr-register"}
-      aria-label={t("Purchasing register", "كاشير المشتريات")}
+      aria-label={readOnly ? t("Purchase invoice", "فاتورة الشراء") : t("Purchasing register", "كاشير المشتريات")}
     >
       <form ref={form} class="pr-form" onSubmit={(e) => e.preventDefault()}>
         <header class="pr-toolbar">
           <div class="pr-identity">
             <span class="pr-emblem"><Icon name="package" size={23} /></span>
-            <div><h1>{t("Purchasing", "المشتريات")}</h1><small dir="auto">{store}</small></div>
+            <div>
+              <h1>{readOnly ? t("Purchase invoice", "فاتورة الشراء") : t("Purchasing", "المشتريات")}</h1>
+              <small dir="auto">{store}</small>
+            </div>
           </div>
           {readOnly && (
             <button type="button" class="pr-history-btn pr-back" ref={backButton} onClick={() => close()}>
@@ -1187,26 +1257,15 @@ function PurchaseEditor({
               {t("Material request", "طلب مواد")} · {source}
             </span>
           )}
-          {!readOnly && workspace.types.includes(invoice) && (
+          {openList && (
             <button
               type="button"
               disabled={busy}
-              class="pr-history-btn"
-              onClick={() => openHistory?.(invoice)}
+              class="pr-history-btn pr-back"
+              ref={backButton}
+              onClick={openList}
             >
-              <Icon name="receipt" size={16} />
-              {t("Invoices", "الفواتير")}
-            </button>
-          )}
-          {!readOnly && workspace.types.includes(request) && (
-            <button
-              type="button"
-              disabled={busy}
-              class="pr-history-btn"
-              onClick={() => openHistory?.(request)}
-            >
-              <Icon name="list" size={16} />
-              {t("Material requests", "طلبات المواد")}
+              <Icon name="arrowLeft" size={16} />{listLabel}
             </button>
           )}
           {readOnly ? (
@@ -1224,12 +1283,14 @@ function PurchaseEditor({
           <div class="pr-cart">
             <div class="pr-document-head">
               <h2><Icon name={buying ? "receipt" : "list"} size={18} />
-                {buying ? t("Purchase invoice", "فاتورة شراء") : t("Material request", "طلب مواد")}
+                {readOnly ? <bdi>{readOnlyInvoice}</bdi>
+                  : buying ? t("Purchase invoice", "فاتورة شراء") : t("Material request", "طلب مواد")}
               </h2>
               {readOnly ? (
                 <div class="pr-saved-status">
-                  <bdi>{readOnlyInvoice}</bdi>
-                  {savedInvoice && <span class={"rd-status status-" + savedInvoice.docstatus}>{savedInvoice.status}</span>}
+                  {savedInvoice && <span class={"rd-status status-" + savedInvoice.docstatus}>
+                    {t(savedInvoice.status, statusArabic[savedInvoice.status] || savedInvoice.status)}
+                  </span>}
                   <span class="pr-view-label"><Icon name="locked" size={14} />{t("Read only", "للقراءة فقط")}</span>
                 </div>
               ) : <label class="pr-mode">

@@ -13,7 +13,9 @@ import { heightFor, layoutFor, withLayout, type CartLayout, type SavedView } fro
 import "./reference.css";
 import "./future.css";
 import "./workstation.css";
+import "./sidebar.css";
 import {Commands, type Command} from "./Commands";
+import { registerPath, type PurchasingList } from "./routes";
 
 export type Page = "pos" | "invoices" | "payments" | "settings" | "documents";
 export type ShellAction =
@@ -80,6 +82,8 @@ export interface ShellProps {
   page: Page;
   onPage(page: Page): void;
   canUseDocuments?: boolean;
+  activePurchasingList?: PurchasingList;
+  onPurchasingList(list: PurchasingList): void;
   canViewInvoices?: boolean;
   cashier: string;
   store: string;
@@ -131,7 +135,11 @@ const pageLinks = [
   ["pos", "store", "Point of sale", "نقطة البيع"],
   ["invoices", "receipt", "Invoices", "الفواتير"],
   ["payments", "wallet", "Payments", "المدفوعات"],
-  ["documents", "list", "Purchasing", "المشتريات"],
+] as const;
+
+const purchasingLinks = [
+  ["invoices", "receipt", "Purchase Invoice", "فاتورة الشراء"],
+  ["material-requests", "list", "Material Request", "طلب المواد"],
 ] as const;
 
 function Sidebar({ p, t }: { p: ShellProps; t: Translate }) {
@@ -143,6 +151,19 @@ function Sidebar({ p, t }: { p: ShellProps; t: Translate }) {
     .join("")
     .toUpperCase();
   const [fullscreenError, setFullscreenError] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [purchasingExpanded, setPurchasingExpanded] = useState(false);
+  const wide = expanded || purchasingExpanded;
+  const sidebarToggle = useRef<HTMLButtonElement>(null);
+  const purchasingToggle = useRef<HTMLButtonElement>(null);
+  function collapse() {
+    setExpanded(false);
+    setPurchasingExpanded(false);
+  }
+  function openPage(page: Page) {
+    collapse();
+    p.onPage(page);
+  }
   async function fullscreen() {
     try {
       if (document.fullscreenElement) await document.exitFullscreen();
@@ -151,86 +172,187 @@ function Sidebar({ p, t }: { p: ShellProps; t: Translate }) {
       setFullscreenError(true);
     }
   }
+  const toggleLabel = wide
+    ? t("Collapse sidebar", "طي الشريط الجانبي")
+    : t("Expand sidebar", "توسيع الشريط الجانبي");
   return (
-    <aside class="sidebar">
-      <button
-        class="brand-icon"
-        aria-label={t("Point of sale", "نقطة البيع")}
-        title="Shift POS · Arab ERP"
-        onClick={() => p.onPage("pos")}
-      >
-        <svg viewBox="0 0 40 40" aria-hidden="true">
-          <path d="M11 9h24l-5 8H6zm-1 14h24l-5 8H5z" />
-        </svg>
-      </button>
-      <nav>
-        {pageLinks.filter(([page]) => page !== "documents" || p.canUseDocuments).map(([page, icon, en, ar]) => (
-          <button
-            key={page}
-            disabled={page === "invoices" && p.canViewInvoices === false}
-            class={"nav-item " + (p.page === page ? "active" : "")}
-            title={t(en, ar)}
-            aria-label={t(en, ar)}
-            aria-current={p.page === page ? "page" : undefined}
-            onClick={() => p.onPage(page)}
-          >
-            <Icon name={icon} size={21} />
-            <span>{t(en, ar)}</span>
-          </button>
-        ))}
-      </nav>
-      <div class="sidebar-bottom">
+    <>
+      {wide && (
         <button
-          class="toolbar-language"
-          aria-label={t("Switch to Arabic", "Switch to English")}
-          title={t("العربية", "English")}
-          onClick={p.onLanguage}
-        >
-          {t("ع", "EN")}
-        </button>
-        <button
-          class="nav-item"
-          title={t("Fullscreen", "ملء الشاشة")}
-          aria-label={t("Toggle fullscreen", "ملء الشاشة")}
-          onClick={fullscreen}
-        >
-          <Icon name="fullscreen" size={18} />
-        </button>
-        <button
-          class="nav-item"
-          title={t("Keyboard shortcuts", "اختصارات الكيبورد")}
-          aria-label={t("Keyboard shortcuts", "اختصارات الكيبورد")}
-          onClick={() => p.onAction("help")}
-        >
-          <Icon name="keyboard" size={19} />
-        </button>
-        <button
-          class={"nav-item " + (p.page === "settings" ? "active" : "")}
-          title={t("Settings", "الإعدادات")}
-          aria-label={t("Settings", "الإعدادات")}
-          onClick={() => p.onPage("settings")}
-        >
-          <Icon name="settings" size={20} />
-        </button>
-        <button
-          class="avatar"
-          title={[p.cashier, p.store].filter(Boolean).join(" · ")}
-          aria-label={t("Cashier profile", "ملف الكاشير")}
-          onClick={() => p.onAction("profile")}
-        >
-          {initials || <Icon name="user" size={14} />}
-        </button>
-      </div>
-      {fullscreenError && (
-        <button
-          class="toast"
-          role="status"
-          onClick={() => setFullscreenError(false)}
-        >
-          {t("Fullscreen unavailable", "ملء الشاشة غير متاح")}
-        </button>
+          type="button"
+          tabIndex={-1}
+          class="register-sidebar-backdrop"
+          aria-hidden="true"
+          onPointerDown={(event) => event.preventDefault()}
+          onClick={() => {
+            collapse();
+            sidebarToggle.current?.focus();
+          }}
+        />
       )}
-    </aside>
+      <aside
+        class="sidebar register-sidebar"
+        data-expanded={wide ? "true" : undefined}
+        onBlur={(event) => {
+          if (
+            wide && event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)
+            && window.matchMedia("(max-width: 650px)").matches
+          ) collapse();
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== "Escape" || !wide) return;
+          event.stopPropagation();
+          collapse();
+          sidebarToggle.current?.focus();
+        }}
+      >
+        <div class="register-sidebar-heading">
+          {wide && (
+            <button type="button" class="register-sidebar-brand" onClick={() => openPage("pos")}>
+              <svg viewBox="0 0 40 40" aria-hidden="true">
+                <path d="M11 9h24l-5 8H6zm-1 14h24l-5 8H5z" />
+              </svg>
+              <span>Shift POS</span>
+            </button>
+          )}
+          <button
+            type="button"
+            ref={sidebarToggle}
+            class="register-sidebar-toggle"
+            title={toggleLabel}
+            aria-label={toggleLabel}
+            aria-expanded={wide}
+            aria-controls="register-sidebar-content"
+            onClick={() => wide ? collapse() : setExpanded(true)}
+          >
+            <Icon name={wide ? "sidebarCollapse" : "sidebarExpand"} size={21} />
+          </button>
+        </div>
+        <div class="register-sidebar-content" id="register-sidebar-content">
+          <nav aria-label={t("Register navigation", "التنقل في نقطة البيع")}>
+            <ul class="register-nav-tree">
+              {pageLinks.map(([page, icon, en, ar]) => (
+                <li key={page}>
+                  <button
+                    type="button"
+                    disabled={page === "invoices" && p.canViewInvoices === false}
+                    class={"register-nav-item" + (p.page === page ? " active" : "")}
+                    title={t(en, ar)}
+                    aria-label={t(en, ar)}
+                    aria-current={p.page === page ? "page" : undefined}
+                    onClick={() => openPage(page)}
+                  >
+                    <Icon name={icon} size={20} />
+                    <span>{t(en, ar)}</span>
+                  </button>
+                </li>
+              ))}
+              {p.canUseDocuments && (
+                <li>
+                  <button
+                    type="button"
+                    ref={purchasingToggle}
+                    class={"register-nav-item register-nav-parent" + (p.page === "documents" ? " active" : "")}
+                    title={t("Purchasing", "المشتريات")}
+                    aria-label={t("Purchasing", "المشتريات")}
+                    aria-expanded={purchasingExpanded}
+                    aria-controls="purchasing-links"
+                    onClick={() => setPurchasingExpanded(!purchasingExpanded)}
+                  >
+                    <Icon name="package" size={20} />
+                    <span>{t("Purchasing", "المشتريات")}</span>
+                    <Icon name={purchasingExpanded ? "chevronDown" : "chevronRight"} size={15} />
+                  </button>
+                  <ul class="register-nav-children" id="purchasing-links" hidden={!purchasingExpanded}>
+                    {purchasingLinks.map(([list, icon, en, ar]) => (
+                      <li key={list}>
+                        <a
+                          class="register-nav-item"
+                          href={registerPath("documents", list)}
+                          aria-current={p.activePurchasingList === list ? "location" : undefined}
+                          onClick={(event) => {
+                            if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+                            event.preventDefault();
+                            collapse();
+                            purchasingToggle.current?.focus();
+                            p.onPurchasingList(list);
+                          }}
+                        >
+                          <Icon name={icon} size={17} />
+                          <span>{t(en, ar)}</span>
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                </li>
+              )}
+            </ul>
+          </nav>
+          <div class="register-sidebar-tools">
+            <button
+              type="button"
+              class={"register-nav-item" + (p.page === "settings" ? " active" : "")}
+              title={t("Settings", "الإعدادات")}
+              aria-label={t("Settings", "الإعدادات")}
+              aria-current={p.page === "settings" ? "page" : undefined}
+              onClick={() => openPage("settings")}
+            >
+              <Icon name="settings" size={20} />
+              <span>{t("Settings", "الإعدادات")}</span>
+            </button>
+            <button
+              type="button"
+              class="register-nav-item"
+              aria-label={t("Switch to Arabic", "Switch to English")}
+              title={t("Switch to Arabic", "Switch to English")}
+              onClick={p.onLanguage}
+            >
+              <Icon name="globe" size={19} />
+              <span>{t("العربية", "English")}</span>
+            </button>
+            <button
+              type="button"
+              class="register-nav-item"
+              title={t("Fullscreen", "ملء الشاشة")}
+              aria-label={t("Toggle fullscreen", "ملء الشاشة")}
+              onClick={fullscreen}
+            >
+              <Icon name="fullscreen" size={18} />
+              <span>{t("Fullscreen", "ملء الشاشة")}</span>
+            </button>
+            <button
+              type="button"
+              class="register-nav-item"
+              title={t("Keyboard shortcuts", "اختصارات الكيبورد")}
+              aria-label={t("Keyboard shortcuts", "اختصارات الكيبورد")}
+              onClick={() => { collapse(); p.onAction("help"); }}
+            >
+              <Icon name="keyboard" size={19} />
+              <span>{t("Keyboard shortcuts", "اختصارات الكيبورد")}</span>
+            </button>
+            <button
+              type="button"
+              class="register-nav-item register-sidebar-profile"
+              title={[p.cashier, p.store].filter(Boolean).join(" · ")}
+              aria-label={t("Cashier profile", "ملف الكاشير")}
+              onClick={() => { collapse(); p.onAction("profile"); }}
+            >
+              <span class="register-sidebar-avatar">{initials || <Icon name="user" size={15} />}</span>
+              <span class="register-sidebar-profile-name" dir="auto">{p.cashier || t("Profile", "الملف الشخصي")}</span>
+            </button>
+          </div>
+        </div>
+        {fullscreenError && (
+          <button
+            class="toast"
+            role="status"
+            onClick={() => setFullscreenError(false)}
+          >
+            {t("Fullscreen unavailable", "ملء الشاشة غير متاح")}
+          </button>
+        )}
+      </aside>
+    </>
   );
 }
 
@@ -1061,7 +1183,7 @@ export default function Shell(p: ShellProps) {
       )
         return;
       // The purchasing register handles its own search and checkout shortcuts.
-      if (p.page === "documents" && document.querySelector(".pr-register")) return;
+      if (p.page === "documents" && document.querySelector(".pr-entry:not([hidden]) .pr-register, .pr-readonly")) return;
       if (
         (event.ctrlKey || event.metaKey) &&
         (event.key.toLowerCase() === "k" || (event.shiftKey && event.key.toLowerCase() === "l"))

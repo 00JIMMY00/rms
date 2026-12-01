@@ -1,4 +1,4 @@
-/* Purchasing list and invoice details fill the work area beside the POS navigation. */
+/* Purchasing lists fill the work area beside the POS navigation. */
 .pr-entry:not([hidden]) {
   display: contents;
 }
@@ -23,43 +23,19 @@
 .pi-screen :is(h1, h2, p, dl, dd) {
   margin: 0;
 }
-.pi-screen :is(.pi-back, .pi-row-action) {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 44px;
-  padding: 8px 12px;
-  border: 1px solid var(--fx-line);
-  border-radius: 7px;
-  background: var(--fx-elevated);
-  color: var(--fx-text);
-  font: inherit;
-  font-weight: 650;
-  text-decoration: none;
-  cursor: pointer;
-}
-.pi-screen :is(.pi-back, .pi-row-action) {
-  background: transparent;
-  color: var(--fx-accent);
-}
-.pi-screen :is(.pi-back, .pi-row-action):hover {
-  color: var(--fx-accent);
-  background: var(--fx-accent-soft);
-  border-color: var(--fx-accent);
-}
-.pi-screen :is(.pi-back, .pi-row-action):active {
-  filter: brightness(.9);
-}
-[dir="rtl"] .pi-screen :is(.pi-back, .pi-row-action) svg {
-  transform: scaleX(-1);
-}
-/* Preserve the invoice list. Opened rows use the shared Purchasing register. */
-.pi-history .pi-inner > .pi-heading { margin-block: 14px 18px; }
-.pi-heading {
+.pi-heading,
+.pi-title {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
+}
+.pi-heading {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-block-end: 16px;
+}
+.pi-title small {
+  color: var(--fx-muted);
 }
 .pi-heading-icon {
   display: grid;
@@ -73,16 +49,6 @@
   color: var(--fx-accent);
 }
 .pi-heading h1 { font-size: clamp(1.2rem, 2.3vw, 1.9rem); }
-.pi-history .rh-history {
-  max-height: none;
-  border: 1px solid var(--fx-line);
-  border-radius: 10px;
-  background: var(--fx-panel);
-}
-.pi-history .rh-scroll :is(th, td) { padding: 10px 12px; }
-.pi-history .rh-scroll tr:nth-child(even) td { background: var(--fx-row-alt); }
-.pi-history .rh-scroll tr td:last-child { text-align: end; }
-.pi-history .rh-scroll tr td:last-child > * + * { margin-inline-start: 6px; }
 
 .pr-readonly .pr-saved-status, .pr-view-label {
   display: flex;
@@ -91,7 +57,6 @@
   align-items: center;
   font-size: .85rem;
 }
-.pr-saved-status > bdi { font-weight: 700; }
 .pr-view-label { color: var(--fx-muted); }
 [dir="rtl"] .pr-back svg { transform: scaleX(-1); }
 .pr-readonly .pr-details input { cursor: text; }
@@ -106,17 +71,6 @@
 .pr-view-message { padding: 12px; color: var(--fx-muted); }
 .pr-screen-filtered { display: none; }
 @media (max-width: 600px) {
-  .pi-history .rh-scroll tr > :last-child {
-    position: sticky;
-    inset-inline-end: 0;
-    background: var(--fx-panel);
-    border-inline-start: 1px solid var(--fx-line);
-  }
-  .pi-history .rh-scroll tr > th:last-child { background: var(--fx-elevated); }
-  .pi-history .rh-scroll tr td:last-child > * + * {
-    margin: 4px 0 0;
-  }
-  .pi-history .rh-scroll tr td:last-child > * { display: flex; min-width: max-content; }
   .pr-readonly .pr-document-head { flex-wrap: wrap; justify-content: flex-start; gap: 4px 10px; }
   .pr-readonly .pr-saved-status { font-size: .8rem; }
 }

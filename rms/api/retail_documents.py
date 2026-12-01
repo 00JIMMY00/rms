@@ -183,7 +183,7 @@ def apply_invoice_details(invoice, details, session):
 
 
 @frappe.whitelist()
-def workspace(store, kind=None, search="", start=0):
+def workspace(store, kind=None, search="", start=0, status="", from_date=None, to_date=None, include_rows=1):
 	pos.require_pos_action("can_use_retail_documents")
 	context = store_context(store)
 	types = [dt for dt in REGISTER_TYPES if frappe.has_permission(dt, "read")]
@@ -192,12 +192,28 @@ def workspace(store, kind=None, search="", start=0):
 		frappe.throw(_("Document access denied."), frappe.PermissionError)
 	rows = []
 	has_more = False
-	if kind:
+	if kind and cint(include_rows):
 		request = kind == "Material Request"
 		party = "owner" if request else "supplier"
+		date_field = "transaction_date" if request else "posting_date"
+		filters = {"rms_document_store": store, "company": context.company}
+		if status:
+			filters["status"] = cstr(status)[:140]
+		first = getdate(from_date) if from_date else None
+		last = getdate(to_date) if to_date else None
+		if (from_date and first is None) or (to_date and last is None):
+			frappe.throw(_("Enter a valid date range."))
+		if first and last:
+			if first > last:
+				frappe.throw(_("The end date must be on or after the start date."))
+			filters[date_field] = ["between", [first, last]]
+		elif first:
+			filters[date_field] = [">=", first]
+		elif last:
+			filters[date_field] = ["<=", last]
 		rows = frappe.get_list(
 			kind,
-			filters={"rms_document_store": store, "company": context.company},
+			filters=filters,
 			or_filters={k: ["like", f"%{cstr(search)[:100]}%"] for k in (("name", party) if request else ("name", party, "bill_no"))} if search else None,
 			fields=["name", "status", "docstatus", "modified", party + " as party"]
 			+ (
@@ -240,6 +256,7 @@ def workspace(store, kind=None, search="", start=0):
 		kind=kind,
 		rows=rows,
 		has_more=has_more,
+		statuses={dt: list(filter(None, frappe.get_meta(dt).get_field("status").options.splitlines())) for dt in types},
 		can_create_supplier=bool(frappe.has_permission("Supplier", "create")),
 		can_submit=bool(kind and frappe.has_permission(kind, "submit")),
 		can_write=bool(kind and frappe.has_permission(kind, "write")),
