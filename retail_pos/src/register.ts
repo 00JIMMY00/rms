@@ -29,6 +29,7 @@ export interface Boot {
   };
 }
 export interface Profile {
+  allow_partial_payment?: boolean;
   pos_profile: string;
   customer: string;
   payments: PaymentMethod[];
@@ -78,7 +79,7 @@ export async function bootstrap(store?: string): Promise<Workstation> {
   const [profile, held] = await Promise.allSettled([
     rpc<Profile>("get_pos_context", { store: boot.store.name }),
     boot.session && boot.permissions.can_view_open_orders
-      ? rpc<Held[]>("get_open_orders", { session_name: boot.session.name })
+      ? rpc<Held[]>("rms.api.retail_invoice.held", { session_name: boot.session.name })
       : Promise.resolve([]),
   ]);
   return {

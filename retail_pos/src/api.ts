@@ -37,3 +37,16 @@ export async function rpc<T>(method: string, args: Record<string, unknown> = {})
   }
   return body.message as T;
 }
+
+// Keep the identifier across a lost response or a tab reload. Only explicit online submissions use it.
+export function transactionId(scope: string, args: object) {
+  const key = "rms:transaction:" + scope + ":" + JSON.stringify(args);
+  let id = sessionStorage.getItem(key);
+  if (!id) {
+    id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+      byte.toString(16).padStart(2, "0")
+    ).join("");
+    sessionStorage.setItem(key, id);
+  }
+  return { id, completed: () => sessionStorage.removeItem(key) };
+}

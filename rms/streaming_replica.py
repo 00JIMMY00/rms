@@ -210,8 +210,8 @@ def validate_return(doc, store):
 	source_items = {row.name: row for row in source.items}
 	seen = set()
 	require(
-		bool(doc.items and doc.payments),
-		"Return items and refund payments are required.",
+		bool(doc.items and (doc.payments or doc.receivable_reduction or doc.customer_credit)),
+		"The return must include items and its settlement amounts.",
 	)
 	for row in doc.items:
 		require(
@@ -229,7 +229,9 @@ def validate_return(doc, store):
 		money(row.rate, original.rate)
 	for row in doc.payments:
 		number(row.amount, positive=True)
-	money(sum(flt(row.amount) for row in doc.payments), doc.refund_total)
+	debt, credit_amount = number(doc.receivable_reduction), number(doc.customer_credit)
+	require(debt >= 0 and credit_amount >= 0, "Return settlement amounts must be non-negative.")
+	money(sum(flt(row.amount) for row in doc.payments) + debt + credit_amount, doc.refund_total)
 	if doc.status == "Approved":
 		credit = linked("POS Invoice", doc.return_pos_invoice)
 		same(credit.docstatus, 1)

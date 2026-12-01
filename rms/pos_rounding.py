@@ -71,7 +71,12 @@ def apply_pos_brand_rounding(doc, method=None):
 	adjustment_precision = _currency_precision(doc, "rounding_adjustment")
 	base_precision = _currency_precision(doc, "base_rounded_total")
 	base_adjustment_precision = _currency_precision(doc, "base_rounding_adjustment")
-	if method == "No Rounding":
+	prior = getattr(getattr(doc, "flags", None), "rms_return_rounding", None)
+	if prior and doc.is_return:
+		unrounded, refunded, maximum = (Decimal(str(value)) for value in prior)
+		cumulative = round_pos_payable(unrounded + abs(Decimal(str(doc.grand_total))), method)
+		rounded_total = -max(Decimal(0), min(maximum, cumulative) - refunded)
+	if method == "No Rounding" and (not prior or rounded_total == Decimal(str(doc.grand_total))):
 		doc.disable_rounded_total = 1
 		doc.rounded_total = float(_at_precision(doc.grand_total, rounded_precision))
 		doc.rounding_adjustment = 0

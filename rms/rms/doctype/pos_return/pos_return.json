@@ -21,6 +21,11 @@
     "rms_items_section",
     "items",
     "rms_refund_section",
+    "return_outcome",
+    "receivable_reduction",
+    "customer_credit",
+    "request_id",
+    "request_hash",
     "payments",
     "refund_total",
     "rms_audit_section",
@@ -146,11 +151,45 @@
       "label": "Refund payments"
     },
     {
+      "fieldname": "return_outcome",
+      "label": "Return outcome",
+      "fieldtype": "Select",
+      "options": "Refund\nCustomer Credit",
+      "default": "Refund",
+      "read_only": 1
+    },
+    {
+      "fieldname": "receivable_reduction",
+      "label": "Receivable reduction",
+      "fieldtype": "Currency",
+      "read_only": 1
+    },
+    {
+      "fieldname": "customer_credit",
+      "label": "Customer credit issued",
+      "fieldtype": "Currency",
+      "read_only": 1
+    },
+    {
+      "fieldname": "request_id",
+      "label": "Request ID",
+      "fieldtype": "Data",
+      "hidden": 1,
+      "read_only": 1,
+      "unique": 1
+    },
+    {
+      "fieldname": "request_hash",
+      "label": "Request fingerprint",
+      "fieldtype": "Data",
+      "hidden": 1,
+      "read_only": 1
+    },
+    {
       "fieldname": "payments",
       "fieldtype": "Table",
       "label": "Refund Payments",
       "options": "POS Return Payment",
-      "reqd": 1,
       "description": "Add rows here. Open a row to see all its settings.",
       "read_only_depends_on": "eval:!doc.__islocal"
     },

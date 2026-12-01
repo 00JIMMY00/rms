@@ -158,128 +158,7 @@ export function Settings({
   );
 }
 
-type Customer = { name: string; customer_name: string; mobile_no?: string };
-export function CustomerDialog({
-  lang,
-  store,
-  onPick,
-  onClose,
-}: {
-  lang: Lang;
-  store: string;
-  onPick: (c: Customer) => void;
-  onClose: () => void;
-}) {
-  const t = translate(lang);
-  const [query, search] = useState("");
-  const [rows, setRows] = useState<Customer[]>([]);
-  const [adding, add] = useState(false);
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [error, showError] = useState("");
-  const [busy, working] = useState(false);
-  useEffect(() => {
-    let current = true;
-    const timer = setTimeout(() => {
-      rpc<Customer[]>("get_customers", { search: query, limit: 50 })
-        .then((result) => {
-          if (current) {
-            setRows(result);
-            showError("");
-          }
-        })
-        .catch((e) => {
-          if (current) showError(e.message);
-        });
-    }, 140);
-    return () => {
-      current = false;
-      clearTimeout(timer);
-    };
-  }, [query]);
-  return (
-    <OrderModal
-      title={adding ? t("New customer", "عميل جديد") : t("Choose customer", "اختيار العميل")}
-      onClose={onClose}
-      busy={busy}
-    >
-      <div class="modal-body order-fields">
-        {adding ? (
-          <form
-            class="order-fields"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (busy) return;
-              working(true);
-              showError("");
-              try {
-                onPick(
-                  await rpc<Customer>("create_customer", {
-                    customer_name: name.trim(),
-                    mobile_no: phone.trim(),
-                    store,
-                  })
-                );
-              } catch (e) {
-                showError(String(e));
-              } finally {
-                working(false);
-              }
-            }}
-          >
-            <label>
-              {t("Customer name", "اسم العميل")}
-              <input
-                class="input"
-                required
-                value={name}
-                onInput={(e) => setName(e.currentTarget.value)}
-              />
-            </label>
-            <label>
-              {t("Mobile number", "رقم الهاتف")}
-              <input
-                class="input"
-                type="tel"
-                required
-                value={phone}
-                onInput={(e) => setPhone(e.currentTarget.value)}
-              />
-            </label>
-            <button class="button primary" disabled={busy}>
-              {t("Save customer", "حفظ العميل")}
-            </button>
-          </form>
-        ) : (
-          <>
-            <input
-              class="input"
-              data-autofocus
-              placeholder={t("Name or phone number", "الاسم أو رقم الهاتف")}
-              aria-label={t("Search customers", "بحث العملاء")}
-              value={query}
-              onInput={(e) => search(e.currentTarget.value)}
-            />
-            <div class="retail-choices">
-              {rows.map((c) => (
-                <button onClick={() => onPick(c)}>
-                  <strong>{c.customer_name}</strong>
-                  <small>{c.mobile_no || c.name}</small>
-                </button>
-              ))}
-            </div>
-            <button class="button secondary" onClick={() => add(true)}>
-              {t("New customer", "عميل جديد")}
-            </button>
-          </>
-        )}
-        {error && <p role="alert">{error}</p>}
-      </div>
-    </OrderModal>
-  );
-}
-
-type Balance = { method: string; expected: number; actual?: number };
+type Balance = { method: string; opening?: number; expected: number; actual?: number };
 export function SessionDialog({
   ws,
   lang,
@@ -392,7 +271,8 @@ export function SessionDialog({
           </p>
         )}
         {methods.map((method) => {
-          const expected = rows.find((r) => r.method === method)?.expected;
+          const balance = rows.find((r) => r.method === method);
+          const expected = balance?.expected;
           return (
             <label>
               {method}
@@ -408,6 +288,9 @@ export function SessionDialog({
               />
               {expected != null && (
                 <small>
+                  {balance?.opening != null && <>
+                    {t("Opening", "رصيد الافتتاح")} {balance.opening.toFixed(2)} · {t("Net movement", "صافي الحركة")} {(expected - balance.opening).toFixed(2)} ·{" "}
+                  </>}
                   {t("Expected", "المتوقع")} {expected} {profile?.currency}
                   {counts[method] &&
                     " · " +
@@ -422,8 +305,8 @@ export function SessionDialog({
         {dirty && session && (
           <p role="alert">
             {t(
-              "Hold or clear the current cart before closing the shift.",
-              "علّق السلة أو أفرغها قبل إغلاق الوردية."
+              "Finish or clear the current cart before closing the shift.",
+              "أكمل السلة أو أفرغها قبل إغلاق الوردية."
             )}
           </p>
         )}

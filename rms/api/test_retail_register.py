@@ -99,6 +99,14 @@ class TestRegisterSettlement(unittest.TestCase):
 		)
 		self.pay.assert_not_called()
 
+	def test_checkout_confirms_pending_lines_only_on_submission(self):
+		self.order["items"] = [frappe._dict(qty=1, sent_to_kitchen=0)]
+		self.order.confirm = Mock()
+		with patch.object(retail_register, "validate_register_tenders"):
+			retail_register.settle("Order", self.order.modified, [{"mode_of_payment": "Cash", "amount": 10}])
+		self.order.confirm.assert_called_once_with()
+		self.pay.assert_called_once()
+
 
 class TestRegisterTenderValidation(unittest.TestCase):
 	def check(self, payments, deposit=0):

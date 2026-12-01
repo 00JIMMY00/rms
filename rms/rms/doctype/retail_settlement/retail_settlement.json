@@ -1,0 +1,101 @@
+{
+  "doctype": "DocType",
+  "name": "Retail Settlement",
+  "module": "RMS",
+  "autoname": "field:request_id",
+  "engine": "InnoDB",
+  "field_order": [
+    "request_id",
+    "fingerprint",
+    "store",
+    "cashier_session",
+    "customer",
+    "source_type",
+    "source_name",
+    "mode_of_payment",
+    "currency",
+    "amount",
+    "allocations"
+  ],
+  "fields": [
+    {
+      "fieldname": "request_id",
+      "label": "Request ID",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "fingerprint",
+      "label": "Request fingerprint",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "store",
+      "label": "Store",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Store"
+    },
+    {
+      "fieldname": "cashier_session",
+      "label": "Cashier Session",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Cashier Session"
+    },
+    {
+      "fieldname": "customer",
+      "label": "Customer",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Customer"
+    },
+    {
+      "fieldname": "source_type",
+      "label": "Settlement source",
+      "fieldtype": "Select",
+      "read_only": 1,
+      "options": "Receipt\nPayment Entry\nSales Invoice\nTill Deposit\nTill Expense"
+    },
+    {
+      "fieldname": "source_name",
+      "label": "Source document",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "mode_of_payment",
+      "label": "Mode of Payment",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Mode of Payment"
+    },
+    {
+      "fieldname": "currency",
+      "label": "Currency",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Currency"
+    },
+    {
+      "fieldname": "amount",
+      "label": "Amount",
+      "fieldtype": "Currency",
+      "read_only": 1,
+      "options": "currency"
+    },
+    {
+      "fieldname": "allocations",
+      "label": "Invoice allocations",
+      "fieldtype": "Long Text",
+      "read_only": 1
+    }
+  ],
+  "permissions": [
+    {
+      "role": "System Manager",
+      "read": 1
+    }
+  ]
+}

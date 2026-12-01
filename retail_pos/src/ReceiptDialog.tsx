@@ -29,6 +29,8 @@ interface Receipt {
   change: number;
   cash_change: boolean;
   outstanding: number;
+  due_date?: string;
+  at_sale?: number;
   payments: { mode_of_payment: string; amount: number }[];
 }
 const format = new Intl.NumberFormat("en-EG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -103,7 +105,7 @@ export function ReceiptDialog({
   }
   return (
     <OrderModal
-      title={success ? t("Payment complete", "تم الدفع بنجاح") : t("Invoice details", "تفاصيل الفاتورة")}
+      title={success ? t("Sale recorded", "تم تسجيل البيع") : t("Invoice details", "تفاصيل الفاتورة")}
       subtitle={success ? t("Ready for your next customer.", "جاهز لعميلك التالي.") : invoice}
       className="receipt-modal"
       onClose={onClose}
@@ -185,6 +187,34 @@ export function ReceiptDialog({
                 </b>
               </div>
             ))}
+            {!!details.at_sale && (
+              <>
+                <div>
+                  <span>{t("On account at checkout", "على الحساب عند البيع")}</span>
+                  <b>
+                    {format(details.at_sale)} {details.currency}
+                  </b>
+                </div>
+                <div>
+                  <span>{t("Settled to date", "المسدد حتى الآن")}</span>
+                  <b>
+                    {format(details.total - details.outstanding)} {details.currency}
+                  </b>
+                </div>
+                <div>
+                  <span>{t("Current balance", "الرصيد الحالي")}</span>
+                  <b>
+                    {format(details.outstanding)} {details.currency}
+                  </b>
+                </div>
+                {details.outstanding > 0 && (
+                  <div>
+                    <span>{t("Due date", "تاريخ الاستحقاق")}</span>
+                    <span>{details.due_date}</span>
+                  </div>
+                )}
+              </>
+            )}
             {details.change > 0 && (
               <>
                 <div>
@@ -208,7 +238,11 @@ export function ReceiptDialog({
           </div>
           <div class="receipt-footer">
             <span>
-              {details.outstanding > 0 ? t("Unpaid", "غير مسددة") : t("Paid", "مدفوعة")}
+              {details.outstanding > 0 && details.outstanding < details.total
+                ? t("Partially settled", "مسددة جزئيا")
+                : details.outstanding > 0
+                  ? t("Unpaid", "غير مسددة")
+                  : t("Paid", "مدفوعة")}
               {details.payments.length > 0 &&
                 " · " + details.payments.map((row) => row.mode_of_payment).join(" + ")}
             </span>

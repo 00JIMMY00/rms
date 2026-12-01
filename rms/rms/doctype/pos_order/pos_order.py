@@ -178,7 +178,350 @@ def calculate_discount_amount(subtotal, tax_total, discount_type, discount_value
 	return flt(min(max(amount, 0), max(base, 0)), 2)
 
 
-class POSOrder(Document):
+def brand_menu_categories(brand):
+	categories = set()
+	menus = frappe.get_all(
+		"Brand Menu Assignment",
+		filters={"parent": brand, "parenttype": "Restaurant Brand"},
+		pluck="store_menu",
+	)
+	for menu in menus:
+		if not frappe.db.get_value("Store Menu", menu, "enabled"):
+			continue
+		root_categories = frappe.get_all(
+			"Store Menu Category",
+			filters={"parent": menu, "parenttype": "Store Menu"},
+			pluck="product_category",
+		)
+		for root in root_categories:
+			bounds = frappe.db.get_value("Product Category", root, ["lft", "rgt"], as_dict=True)
+			if not bounds:
+				continue
+			for child in frappe.get_all(
+				"Product Category",
+				filters={"lft": [">=", bounds.lft], "rgt": ["<=", bounds.rgt], "enabled": 1},
+				pluck="name",
+			):
+				categories.add(child)
+	return categories
+
+
+class SalePricing:
+	def resolve_items(self, rows=None):
+		if not self.items and (self.status in ("Confirmed", "In Preparation", "Ready") or not self.dining_table):
+			frappe.throw(_("Add at least one product before confirming an order."))
+
+		allowed_payment_methods = set(
+			frappe.get_all(
+				"POS Payment Method",
+				filters={"parent": frappe.db.get_value("Cashier Session", self.cashier_session, "pos_profile"), "parenttype": "POS Profile"},
+				pluck="mode_of_payment",
+			)
+		)
+		rows = list(rows) if rows is not None else list(self.items)
+		previous = self.get_doc_before_save()
+		previous_rows = {row.name: row for row in previous.items} if previous else {}
+		modifier_group_settings = {}
+		row_ids = {row.name for row in rows}
+		subtotal = sum(flt(row.amount) for row in self.items if row.name not in row_ids)
+		for row in rows:
+			product = frappe.get_doc("Selling Product", row.selling_product)
+			if not product.enabled or product.has_options:
+				frappe.throw(_("Choose an enabled sellable product, not an Options parent."))
+			if row.option_parent:
+				parent = frappe.get_doc("Selling Product", row.option_parent)
+				if not parent.has_options or not option_tree_contains(parent.name, row.selling_product):
+					frappe.throw(_("Selected option product does not belong to the Option Parent."))
+			if product.product_category not in self.get_brand_menu_categories():
+				frappe.throw(_("Product {0} is not available on a Menu for this Brand.").format(product.title))
+			if not row.qty or not math.isfinite(row.qty) or row.qty <= 0:
+				frappe.throw(_("Product quantities must be greater than zero."))
+			if frappe.db.get_value("UOM", row.uom, "must_be_whole_number") and row.qty % 1:
+				frappe.throw(_("Unit {0} does not allow fractional quantities.").format(row.uom))
+
+			blocked_store_rows = [item for item in product.store_availability if item.store == self.store]
+			if product.store_availability and not blocked_store_rows:
+				frappe.throw(_("Product {0} is not enabled for this Store.").format(product.title))
+			if any(
+				item.store == self.store and item.order_type == self.order_type
+				for item in product.store_order_type_exclusions
+			):
+				frappe.throw(_("Product {0} is disabled for this Order Type.").format(product.title))
+
+			price = product.resolve_price(self.store, self.order_type, self.restaurant_brand)
+			row.item = product.item
+			row.selling_price = price["selling_price"]
+			row.price_list = price["price_list"]
+			row.uom = product.uom
+			defaults = product.get_effective_defaults(self.store)
+			row.warehouse = defaults["warehouse"]
+			if product.with_recipe and not row.warehouse:
+				frappe.throw(_("Set a Warehouse default before selling a product with a Recipe."))
+			if defaults["preparation_areas"]:
+				row.preparation_area = row.preparation_area or defaults["preparation_areas"][0]
+			self.build_recipe_snapshot(row, product, defaults["warehouse"])
+
+			modifier_rows = []
+			seen_modifiers = set()
+			modifiers = parse_json_rows(row.modifiers)
+			for group in product.modifier_groups:
+				if group.modifier_group not in modifier_group_settings:
+					modifier_group_settings[group.modifier_group] = frappe.db.get_value(
+						"Modifier Group", group.modifier_group,
+						["allow_multiple_selections", "min_selections", "max_selections", "enabled"], as_dict=True,
+					) or frappe._dict()
+			single_selection_groups = {
+				group.modifier_group for group in product.modifier_groups
+				if not allows_multiple_selections(modifier_group_settings[group.modifier_group], group)
+			}
+			minimum_selections = {
+				group.modifier_group: get_minimum_selections(group, modifier_group_settings[group.modifier_group].min_selections)
+				for group in product.modifier_groups
+				if modifier_group_settings[group.modifier_group].enabled
+			}
+			maximum_selections = {
+				group.modifier_group: get_maximum_selections(modifier_group_settings[group.modifier_group], group)
+				for group in product.modifier_groups
+				if modifier_group_settings[group.modifier_group].enabled
+			}
+			if modifier_choices_unchanged(previous_rows.get(row.name), row, modifiers):
+				minimum_selections = {}
+				maximum_selections = {}
+			validate_modifier_group_selection(modifiers, single_selection_groups, minimum_selections, maximum_selections)
+			for modifier_row in modifiers:
+				key = (modifier_row.modifier_group, modifier_row.modifier_product)
+				if key in seen_modifiers:
+					frappe.throw(_("A modifier can only be selected once per Modifier Group."))
+				seen_modifiers.add(key)
+				if modifier_row.modifier_group not in {
+					item.modifier_group for item in product.modifier_groups
+				}:
+					frappe.throw(_("Modifier Group is not configured for this product."))
+				if not modifier_group_settings[modifier_row.modifier_group].enabled:
+					frappe.throw(_("The selected Modifier Group is disabled."))
+				option = next(
+					(
+						item
+						for item in product.modifier_options
+						if item.modifier_group == modifier_row.modifier_group
+						and item.modifier_product == modifier_row.modifier_product
+					),
+					None,
+				)
+				if not option:
+					frappe.throw(_("The selected modifier is not configured for this product."))
+				modifier_product = frappe.get_doc("Selling Product", modifier_row.modifier_product)
+				if not modifier_product.enabled or not modifier_product.is_modifier:
+					frappe.throw(_("Modifier must be an enabled product marked Is Modifier."))
+				modifier_availability = [entry for entry in modifier_product.store_availability if entry.store == self.store]
+				if modifier_product.store_availability and not modifier_availability:
+					frappe.throw(_("Modifier {0} is not enabled for this Store.").format(modifier_product.title))
+				if any(
+					entry.store == self.store and entry.order_type == self.order_type
+					for entry in modifier_product.store_order_type_exclusions
+				):
+					frappe.throw(_("Modifier {0} is disabled for this Order Type.").format(modifier_product.title))
+				modifier_row.qty = flt(modifier_row.qty or 1)
+				if not math.isfinite(modifier_row.qty) or modifier_row.qty <= 0:
+					frappe.throw(_("Modifier quantities must be greater than zero."))
+				modifier_row.selling_price = option.selling_price or 0
+				modifier_row.item = modifier_product.item
+				modifier_defaults = modifier_product.get_effective_defaults(self.store)
+				modifier_row.warehouse = modifier_defaults["warehouse"]
+				if modifier_product.with_recipe:
+					if not modifier_row.warehouse:
+						frappe.throw(_("Set a Warehouse default before using recipe Modifier {0}.").format(modifier_product.title))
+					self.append_modifier_recipe(row, modifier_product, modifier_row.qty, modifier_row.warehouse)
+				elif modifier_product.maintain_stock and not modifier_row.warehouse:
+					frappe.throw(_("Set a Warehouse default before using stock Modifier {0}.").format(modifier_product.title))
+				modifier_rows.append(modifier_row)
+			row.modifiers = serialize_json_rows(modifiers)
+
+			row.amount = calculate_order_item_amount(row.qty, row.selling_price, modifier_rows)
+			subtotal += row.amount
+
+		from rms.reservation_payments import DEPOSIT_METHOD, applied_to_order
+		deposit_total = sum(flt(p.amount) for p in self.payments if p.mode_of_payment == DEPOSIT_METHOD)
+		if deposit_total and (self.status != "Paid" or abs(deposit_total - applied_to_order(self.name)) > .01):
+			frappe.throw(_("Reservation deposit payments must match the recorded deposit applications."))
+		for payment in self.payments:
+			if payment.mode_of_payment not in allowed_payment_methods and payment.mode_of_payment != DEPOSIT_METHOD:
+				frappe.throw(_("Payment Method {0} is not enabled on this POS Profile.").format(payment.mode_of_payment))
+
+		self.subtotal = subtotal
+		normal_tax_total, normal_grand_total = self.calculate_tax_preview()
+		self.validate_discount(subtotal, normal_tax_total, normal_grand_total)
+		self.discount_amount = calculate_discount_amount(
+			subtotal, normal_tax_total, self.discount_type or "Percentage", self.discount_value or 0,
+			self.discount_scope or "Net Total", normal_grand_total,
+		)
+		self.tax_total, self.grand_total = self.calculate_tax_preview(apply_discount=True)
+
+	def validate_discount(self, subtotal, tax_total, grand_total):
+		value = flt(self.discount_value or 0)
+		if value < 0:
+			frappe.throw(_("Discount value cannot be negative."))
+		if value == 0:
+			self.discount_amount = 0
+			return
+		if self.discount_type not in ("Percentage", "Amount"):
+			frappe.throw(_("Choose Percentage or Amount for the discount."))
+		if self.discount_scope not in ("Net Total", "Grand Total"):
+			frappe.throw(_("Choose whether the discount applies to Net Total or Grand Total."))
+		if not (self.discount_reason or "").strip():
+			frappe.throw(_("Enter a reason for the discount."))
+		if self.discount_type == "Percentage" and value > 100:
+			frappe.throw(_("Discount percentage cannot exceed 100%."))
+		base = flt(subtotal) if self.discount_scope == "Net Total" else flt(grand_total)
+		effective_percent = value if self.discount_type == "Percentage" else (value / base * 100 if base else 0)
+		actor = frappe.session.user
+		roles = set(frappe.get_roles(actor))
+		pos_user = frappe.db.get_value("POS User", {"user": actor, "enabled": 1},
+			["can_apply_manual_discount", "max_manual_discount_percent"], as_dict=True)
+		if pos_user and not pos_user.can_apply_manual_discount:
+			frappe.throw(_("Your POS User permissions do not allow manual discounts."), frappe.PermissionError)
+		if self.flags.get("discount_approval_authorized"):
+			return
+		if not pos_user and roles & {"System Manager", "POS Manager"}:
+			return
+		limit = flt(pos_user.max_manual_discount_percent if pos_user else 0)
+		if effective_percent > limit:
+			frappe.throw(_("This POS User is limited to a {0}% discount. Ask a POS Manager to apply a higher discount.").format(limit))
+
+	def get_brand_menu_categories(self):
+		return brand_menu_categories(self.restaurant_brand)
+
+	def build_recipe_snapshot(self, order_row, product, warehouse):
+		components = get_recipe_components(product, order_row.qty, warehouse, self.order_type)
+		for component in components:
+			component["source_selling_product"] = product.name
+		order_row.recipe_snapshot = serialize_json_rows(components)
+
+	def append_modifier_recipe(self, order_row, product, modifier_qty, warehouse):
+		components = parse_json_rows(order_row.recipe_snapshot)
+		modifier_components = get_recipe_components(product, flt(order_row.qty) * flt(modifier_qty), warehouse, self.order_type)
+		for component in modifier_components:
+			component["source_selling_product"] = product.name
+		components.extend(modifier_components)
+		order_row.recipe_snapshot = serialize_json_rows(components)
+
+	def calculate_tax_preview(self, apply_discount=False, guest_check=None, discount_order=None, return_details=False, return_invoice=False):
+		"""Use ERPNext's invoice calculator so preview and checkout share tax rules."""
+		from frappe.utils import nowdate
+
+		store_company = frappe.db.get_value("Store", self.store, "company")
+		session = frappe.get_doc("Cashier Session", self.cashier_session)
+		profile = frappe.get_doc("POS Profile", session.pos_profile)
+		invoice = frappe.new_doc("POS Invoice")
+		invoice.company = store_company
+		invoice.customer = self.customer or profile.customer
+		invoice.pos_profile = profile.name
+		invoice.is_pos = 1
+		invoice.posting_date = nowdate()
+		invoice.selling_price_list = profile.selling_price_list
+		invoice.taxes_and_charges = self.sales_taxes_and_charges_template
+		line_rates = []
+		allocations = None
+		if guest_check:
+			items = frappe.parse_json(guest_check.items_json or "[]") if isinstance(guest_check.items_json, str) else guest_check.items_json
+			allocations = ({item["name"]: flt(item.get("qty"), 6) if item.get("qty") is not None else None
+				for item in items or [] if isinstance(item, dict) and item.get("name")}
+				| {item: None for item in items or [] if isinstance(item, str)})
+		for row in self.items:
+			active_qty = get_active_order_item_qty(row.qty, row.cancelled_qty)
+			if allocations is not None:
+				if row.name not in allocations:
+					continue
+				allocated_qty = allocations[row.name]
+				if allocated_qty is not None:
+					active_qty = min(active_qty, allocated_qty)
+			if not active_qty:
+				continue
+			invoice_row = invoice.append("items", {
+				"item_code": row.item,
+				"qty": active_qty,
+				"uom": row.uom,
+				"stock_uom": frappe.db.get_value("Item", row.item, "stock_uom"),
+				"rate": row.selling_price,
+				"price_list_rate": row.selling_price,
+				"warehouse": row.warehouse if frappe.db.get_value("Item", row.item, "is_stock_item") else None,
+			})
+			line_rates.append((invoice_row, flt(row.selling_price), invoice_row.warehouse))
+			for modifier in parse_json_rows(row.modifiers):
+				modifier_product = frappe.get_doc("Selling Product", modifier.modifier_product)
+				modifier_invoice_row = invoice.append("items", {
+					"item_code": modifier_product.item,
+					"qty": active_qty * flt(modifier.qty),
+					"uom": modifier_product.uom,
+					"stock_uom": frappe.db.get_value("Item", modifier_product.item, "stock_uom"),
+					"rate": modifier.selling_price,
+					"price_list_rate": modifier.selling_price,
+					"warehouse": modifier.warehouse if modifier_product.maintain_stock else None,
+				})
+				line_rates.append((modifier_invoice_row, flt(modifier.selling_price), modifier_invoice_row.warehouse))
+
+		actor = frappe.session.user
+		try:
+			# Cashiers can calculate their authorized order without direct access to
+			# ERPNext accounting masters used by POS Invoice.set_missing_values.
+			frappe.set_user("Administrator")
+			with prevent_pos_item_price_autoinsert(invoice):
+				invoice.set_missing_values()
+				apply_order_tax_template(invoice, self.sales_taxes_and_charges_template)
+				if apply_discount:
+					apply_order_discount(invoice, discount_order or self)
+				for invoice_row, rate, warehouse in line_rates:
+					invoice_row.rate = rate
+					invoice_row.price_list_rate = rate
+					if warehouse:
+						invoice_row.warehouse = warehouse
+				invoice.calculate_taxes_and_totals()
+				if return_invoice:
+					return invoice
+				if return_details:
+					return {"subtotal": flt(invoice.total), "tax_total": flt(invoice.total_taxes_and_charges),
+						"grand_total": flt(invoice.grand_total)}
+				return flt(invoice.total_taxes_and_charges), flt(invoice.grand_total)
+		finally:
+			frappe.set_user(actor)
+
+	def validate_stock_available(self, rows=None):
+		requested = {}
+		for row in rows or self.items:
+			product = frappe.get_doc("Selling Product", row.selling_product)
+			if product.with_recipe:
+				for component in parse_json_rows(row.recipe_snapshot):
+					requested[(component.item, component.warehouse)] = (
+						requested.get((component.item, component.warehouse), 0) + flt(component.qty)
+					)
+			elif product.maintain_stock:
+				if not row.warehouse:
+					frappe.throw(_("Set a Warehouse default before selling stock products."))
+				requested[(row.item, row.warehouse)] = requested.get((row.item, row.warehouse), 0) + flt(row.qty)
+			for modifier in parse_json_rows(row.modifiers):
+				modifier_product = frappe.get_doc("Selling Product", modifier.modifier_product)
+				if modifier_product.maintain_stock and not modifier_product.with_recipe:
+					if not modifier.warehouse:
+						frappe.throw(_("Set a Warehouse default before selling stock Modifier {0}.").format(modifier_product.title))
+					key = (modifier.item, modifier.warehouse)
+					requested[key] = requested.get(key, 0) + flt(row.qty) * flt(modifier.qty)
+
+		for (item_code, warehouse), required_qty in requested.items():
+			if is_negative_stock_allowed(item_code=item_code):
+				continue
+			bin_row = frappe.db.get_value(
+				"Bin", {"item_code": item_code, "warehouse": warehouse}, ["actual_qty", "reserved_qty"], as_dict=True
+			)
+			available_qty = (flt(bin_row.actual_qty) - flt(bin_row.reserved_qty)) if bin_row else 0
+			if available_qty < required_qty:
+				frappe.throw(
+					_("Not enough stock for Item {0} in Warehouse {1}. Required {2}; available {3}.").format(
+						item_code, warehouse, required_qty, available_qty
+					)
+				)
+
+
+class POSOrder(SalePricing, Document):
 	def autoname(self):
 		from rms.order_naming import next_pos_order_name
 
@@ -536,311 +879,9 @@ class POSOrder(Document):
 		if self.check_label and len(self.check_label) > 60:
 			frappe.throw(_("Check label cannot exceed 60 characters."))
 
-	def resolve_items(self, rows=None):
-		if not self.items and (self.status in ("Confirmed", "In Preparation", "Ready") or not self.dining_table):
-			frappe.throw(_("Add at least one product before confirming an order."))
-
-		allowed_payment_methods = set(
-			frappe.get_all(
-				"POS Payment Method",
-				filters={"parent": frappe.db.get_value("Cashier Session", self.cashier_session, "pos_profile"), "parenttype": "POS Profile"},
-				pluck="mode_of_payment",
-			)
-		)
-		rows = list(rows) if rows is not None else list(self.items)
-		previous = self.get_doc_before_save()
-		previous_rows = {row.name: row for row in previous.items} if previous else {}
-		modifier_group_settings = {}
-		row_ids = {row.name for row in rows}
-		subtotal = sum(flt(row.amount) for row in self.items if row.name not in row_ids)
-		for row in rows:
-			product = frappe.get_doc("Selling Product", row.selling_product)
-			if not product.enabled or product.has_options:
-				frappe.throw(_("Choose an enabled sellable product, not an Options parent."))
-			if row.option_parent:
-				parent = frappe.get_doc("Selling Product", row.option_parent)
-				if not parent.has_options or not option_tree_contains(parent.name, row.selling_product):
-					frappe.throw(_("Selected option product does not belong to the Option Parent."))
-			if product.product_category not in self.get_brand_menu_categories():
-				frappe.throw(_("Product {0} is not available on a Menu for this Brand.").format(product.title))
-			if not row.qty or not math.isfinite(row.qty) or row.qty <= 0:
-				frappe.throw(_("Product quantities must be greater than zero."))
-			if frappe.db.get_value("UOM", row.uom, "must_be_whole_number") and row.qty % 1:
-				frappe.throw(_("Unit {0} does not allow fractional quantities.").format(row.uom))
-
-			blocked_store_rows = [item for item in product.store_availability if item.store == self.store]
-			if product.store_availability and not blocked_store_rows:
-				frappe.throw(_("Product {0} is not enabled for this Store.").format(product.title))
-			if any(
-				item.store == self.store and item.order_type == self.order_type
-				for item in product.store_order_type_exclusions
-			):
-				frappe.throw(_("Product {0} is disabled for this Order Type.").format(product.title))
-
-			price = product.resolve_price(self.store, self.order_type, self.restaurant_brand)
-			row.item = product.item
-			row.selling_price = price["selling_price"]
-			row.price_list = price["price_list"]
-			row.uom = product.uom
-			defaults = product.get_effective_defaults(self.store)
-			row.warehouse = defaults["warehouse"]
-			if product.with_recipe and not row.warehouse:
-				frappe.throw(_("Set a Warehouse default before selling a product with a Recipe."))
-			if defaults["preparation_areas"]:
-				row.preparation_area = row.preparation_area or defaults["preparation_areas"][0]
-			self.build_recipe_snapshot(row, product, defaults["warehouse"])
-
-			modifier_rows = []
-			seen_modifiers = set()
-			modifiers = parse_json_rows(row.modifiers)
-			for group in product.modifier_groups:
-				if group.modifier_group not in modifier_group_settings:
-					modifier_group_settings[group.modifier_group] = frappe.db.get_value(
-						"Modifier Group", group.modifier_group,
-						["allow_multiple_selections", "min_selections", "max_selections", "enabled"], as_dict=True,
-					) or frappe._dict()
-			single_selection_groups = {
-				group.modifier_group for group in product.modifier_groups
-				if not allows_multiple_selections(modifier_group_settings[group.modifier_group], group)
-			}
-			minimum_selections = {
-				group.modifier_group: get_minimum_selections(group, modifier_group_settings[group.modifier_group].min_selections)
-				for group in product.modifier_groups
-				if modifier_group_settings[group.modifier_group].enabled
-			}
-			maximum_selections = {
-				group.modifier_group: get_maximum_selections(modifier_group_settings[group.modifier_group], group)
-				for group in product.modifier_groups
-				if modifier_group_settings[group.modifier_group].enabled
-			}
-			if modifier_choices_unchanged(previous_rows.get(row.name), row, modifiers):
-				minimum_selections = {}
-				maximum_selections = {}
-			validate_modifier_group_selection(modifiers, single_selection_groups, minimum_selections, maximum_selections)
-			for modifier_row in modifiers:
-				key = (modifier_row.modifier_group, modifier_row.modifier_product)
-				if key in seen_modifiers:
-					frappe.throw(_("A modifier can only be selected once per Modifier Group."))
-				seen_modifiers.add(key)
-				if modifier_row.modifier_group not in {
-					item.modifier_group for item in product.modifier_groups
-				}:
-					frappe.throw(_("Modifier Group is not configured for this product."))
-				if not modifier_group_settings[modifier_row.modifier_group].enabled:
-					frappe.throw(_("The selected Modifier Group is disabled."))
-				option = next(
-					(
-						item
-						for item in product.modifier_options
-						if item.modifier_group == modifier_row.modifier_group
-						and item.modifier_product == modifier_row.modifier_product
-					),
-					None,
-				)
-				if not option:
-					frappe.throw(_("The selected modifier is not configured for this product."))
-				modifier_product = frappe.get_doc("Selling Product", modifier_row.modifier_product)
-				if not modifier_product.enabled or not modifier_product.is_modifier:
-					frappe.throw(_("Modifier must be an enabled product marked Is Modifier."))
-				modifier_availability = [entry for entry in modifier_product.store_availability if entry.store == self.store]
-				if modifier_product.store_availability and not modifier_availability:
-					frappe.throw(_("Modifier {0} is not enabled for this Store.").format(modifier_product.title))
-				if any(
-					entry.store == self.store and entry.order_type == self.order_type
-					for entry in modifier_product.store_order_type_exclusions
-				):
-					frappe.throw(_("Modifier {0} is disabled for this Order Type.").format(modifier_product.title))
-				modifier_row.qty = flt(modifier_row.qty or 1)
-				if not math.isfinite(modifier_row.qty) or modifier_row.qty <= 0:
-					frappe.throw(_("Modifier quantities must be greater than zero."))
-				modifier_row.selling_price = option.selling_price or 0
-				modifier_row.item = modifier_product.item
-				modifier_defaults = modifier_product.get_effective_defaults(self.store)
-				modifier_row.warehouse = modifier_defaults["warehouse"]
-				if modifier_product.with_recipe:
-					if not modifier_row.warehouse:
-						frappe.throw(_("Set a Warehouse default before using recipe Modifier {0}.").format(modifier_product.title))
-					self.append_modifier_recipe(row, modifier_product, modifier_row.qty, modifier_row.warehouse)
-				elif modifier_product.maintain_stock and not modifier_row.warehouse:
-					frappe.throw(_("Set a Warehouse default before using stock Modifier {0}.").format(modifier_product.title))
-				modifier_rows.append(modifier_row)
-			row.modifiers = serialize_json_rows(modifiers)
-
-			row.amount = calculate_order_item_amount(row.qty, row.selling_price, modifier_rows)
-			subtotal += row.amount
-
-		from rms.reservation_payments import DEPOSIT_METHOD, applied_to_order
-		deposit_total = sum(flt(p.amount) for p in self.payments if p.mode_of_payment == DEPOSIT_METHOD)
-		if deposit_total and (self.status != "Paid" or abs(deposit_total - applied_to_order(self.name)) > .01):
-			frappe.throw(_("Reservation deposit payments must match the recorded deposit applications."))
-		for payment in self.payments:
-			if payment.mode_of_payment not in allowed_payment_methods and payment.mode_of_payment != DEPOSIT_METHOD:
-				frappe.throw(_("Payment Method {0} is not enabled on this POS Profile.").format(payment.mode_of_payment))
-
-		self.subtotal = subtotal
-		normal_tax_total, normal_grand_total = self.calculate_tax_preview()
-		self.validate_discount(subtotal, normal_tax_total, normal_grand_total)
-		self.discount_amount = calculate_discount_amount(
-			subtotal, normal_tax_total, self.discount_type or "Percentage", self.discount_value or 0,
-			self.discount_scope or "Net Total", normal_grand_total,
-		)
-		self.tax_total, self.grand_total = self.calculate_tax_preview(apply_discount=True)
-
-	def validate_discount(self, subtotal, tax_total, grand_total):
-		value = flt(self.discount_value or 0)
-		if value < 0:
-			frappe.throw(_("Discount value cannot be negative."))
-		if value == 0:
-			self.discount_amount = 0
-			return
-		if self.discount_type not in ("Percentage", "Amount"):
-			frappe.throw(_("Choose Percentage or Amount for the discount."))
-		if self.discount_scope not in ("Net Total", "Grand Total"):
-			frappe.throw(_("Choose whether the discount applies to Net Total or Grand Total."))
-		if not (self.discount_reason or "").strip():
-			frappe.throw(_("Enter a reason for the discount."))
-		if self.discount_type == "Percentage" and value > 100:
-			frappe.throw(_("Discount percentage cannot exceed 100%."))
-		base = flt(subtotal) if self.discount_scope == "Net Total" else flt(grand_total)
-		effective_percent = value if self.discount_type == "Percentage" else (value / base * 100 if base else 0)
-		actor = frappe.session.user
-		roles = set(frappe.get_roles(actor))
-		pos_user = frappe.db.get_value("POS User", {"user": actor, "enabled": 1},
-			["can_apply_manual_discount", "max_manual_discount_percent"], as_dict=True)
-		if pos_user and not pos_user.can_apply_manual_discount:
-			frappe.throw(_("Your POS User permissions do not allow manual discounts."), frappe.PermissionError)
-		if self.flags.get("discount_approval_authorized"):
-			return
-		if not pos_user and roles & {"System Manager", "POS Manager"}:
-			return
-		limit = flt(pos_user.max_manual_discount_percent if pos_user else 0)
-		if effective_percent > limit:
-			frappe.throw(_("This POS User is limited to a {0}% discount. Ask a POS Manager to apply a higher discount.").format(limit))
-
-	def get_brand_menu_categories(self):
-		categories = set()
-		menus = frappe.get_all(
-			"Brand Menu Assignment",
-			filters={"parent": self.restaurant_brand, "parenttype": "Restaurant Brand"},
-			pluck="store_menu",
-		)
-		for menu in menus:
-			if not frappe.db.get_value("Store Menu", menu, "enabled"):
-				continue
-			root_categories = frappe.get_all(
-				"Store Menu Category",
-				filters={"parent": menu, "parenttype": "Store Menu"},
-				pluck="product_category",
-			)
-			for root in root_categories:
-				bounds = frappe.db.get_value("Product Category", root, ["lft", "rgt"], as_dict=True)
-				if not bounds:
-					continue
-				for child in frappe.get_all(
-					"Product Category",
-					filters={"lft": [">=", bounds.lft], "rgt": ["<=", bounds.rgt], "enabled": 1},
-					pluck="name",
-				):
-					categories.add(child)
-		return categories
-
-	def build_recipe_snapshot(self, order_row, product, warehouse):
-		components = get_recipe_components(product, order_row.qty, warehouse, self.order_type)
-		for component in components:
-			component["source_selling_product"] = product.name
-		order_row.recipe_snapshot = serialize_json_rows(components)
-
-	def append_modifier_recipe(self, order_row, product, modifier_qty, warehouse):
-		components = parse_json_rows(order_row.recipe_snapshot)
-		modifier_components = get_recipe_components(product, flt(order_row.qty) * flt(modifier_qty), warehouse, self.order_type)
-		for component in modifier_components:
-			component["source_selling_product"] = product.name
-		components.extend(modifier_components)
-		order_row.recipe_snapshot = serialize_json_rows(components)
-
-	def calculate_tax_preview(self, apply_discount=False, guest_check=None, discount_order=None, return_details=False):
-		"""Use ERPNext's invoice calculator so preview and checkout share tax rules."""
-		from frappe.utils import nowdate
-
-		store_company = frappe.db.get_value("Store", self.store, "company")
-		session = frappe.get_doc("Cashier Session", self.cashier_session)
-		profile = frappe.get_doc("POS Profile", session.pos_profile)
-		invoice = frappe.new_doc("POS Invoice")
-		invoice.company = store_company
-		invoice.customer = self.customer or profile.customer
-		invoice.pos_profile = profile.name
-		invoice.is_pos = 1
-		invoice.posting_date = nowdate()
-		invoice.selling_price_list = profile.selling_price_list
-		invoice.taxes_and_charges = self.sales_taxes_and_charges_template
-		line_rates = []
-		allocations = None
-		if guest_check:
-			items = frappe.parse_json(guest_check.items_json or "[]") if isinstance(guest_check.items_json, str) else guest_check.items_json
-			allocations = ({item["name"]: flt(item.get("qty"), 6) if item.get("qty") is not None else None
-				for item in items or [] if isinstance(item, dict) and item.get("name")}
-				| {item: None for item in items or [] if isinstance(item, str)})
-		for row in self.items:
-			active_qty = get_active_order_item_qty(row.qty, row.cancelled_qty)
-			if allocations is not None:
-				if row.name not in allocations:
-					continue
-				allocated_qty = allocations[row.name]
-				if allocated_qty is not None:
-					active_qty = min(active_qty, allocated_qty)
-			if not active_qty:
-				continue
-			invoice_row = invoice.append("items", {
-				"item_code": row.item,
-				"qty": active_qty,
-				"uom": row.uom,
-				"stock_uom": frappe.db.get_value("Item", row.item, "stock_uom"),
-				"rate": row.selling_price,
-				"price_list_rate": row.selling_price,
-				"warehouse": row.warehouse if frappe.db.get_value("Item", row.item, "is_stock_item") else None,
-			})
-			line_rates.append((invoice_row, flt(row.selling_price), invoice_row.warehouse))
-			for modifier in parse_json_rows(row.modifiers):
-				modifier_product = frappe.get_doc("Selling Product", modifier.modifier_product)
-				modifier_invoice_row = invoice.append("items", {
-					"item_code": modifier_product.item,
-					"qty": active_qty * flt(modifier.qty),
-					"uom": modifier_product.uom,
-					"stock_uom": frappe.db.get_value("Item", modifier_product.item, "stock_uom"),
-					"rate": modifier.selling_price,
-					"price_list_rate": modifier.selling_price,
-					"warehouse": modifier.warehouse if modifier_product.maintain_stock else None,
-				})
-				line_rates.append((modifier_invoice_row, flt(modifier.selling_price), modifier_invoice_row.warehouse))
-
-		actor = frappe.session.user
-		try:
-			# Cashiers can calculate their authorized order without direct access to
-			# ERPNext accounting masters used by POS Invoice.set_missing_values.
-			frappe.set_user("Administrator")
-			with prevent_pos_item_price_autoinsert(invoice):
-				invoice.set_missing_values()
-				apply_order_tax_template(invoice, self.sales_taxes_and_charges_template)
-				if apply_discount:
-					apply_order_discount(invoice, discount_order or self)
-				for invoice_row, rate, warehouse in line_rates:
-					invoice_row.rate = rate
-					invoice_row.price_list_rate = rate
-					if warehouse:
-						invoice_row.warehouse = warehouse
-				invoice.calculate_taxes_and_totals()
-				if return_details:
-					return {"subtotal": flt(invoice.total), "tax_total": flt(invoice.total_taxes_and_charges),
-						"grand_total": flt(invoice.grand_total)}
-				return flt(invoice.total_taxes_and_charges), flt(invoice.grand_total)
-		finally:
-			frappe.set_user(actor)
-
 	def validate_payment_state(self):
 		if self.status != "Paid":
 			return
-		if not self.payments:
-			frappe.throw(_("Add at least one payment before marking the order Paid."))
 		paid_total = sum(flt(row.amount) for row in self.payments)
 		guest_invoice_names = [row.pos_invoice for row in (self.guest_checks or [])
 			if row.status == "Paid" and row.pos_invoice]
@@ -848,7 +889,11 @@ class POSOrder(Document):
 			expected_total = sum(flt(frappe.db.get_value("POS Invoice", name, "rounded_total"))
 				for name in guest_invoice_names)
 		elif self.pos_invoice:
-			expected_total = flt(frappe.db.get_value("POS Invoice", self.pos_invoice, "rounded_total"))
+			invoice = frappe.db.get_value("POS Invoice", self.pos_invoice,
+				["rounded_total", "outstanding_amount", "docstatus", "customer"], as_dict=True)
+			if not invoice or invoice.docstatus != 1 or (invoice.outstanding_amount and invoice.customer != self.customer):
+				frappe.throw(_("Choose the submitted invoice for this customer."))
+			expected_total = flt(invoice.rounded_total) - flt(invoice.outstanding_amount)
 		else:
 			from rms.pos_rounding import round_pos_payable
 			rounding_method = frappe.db.get_value("Restaurant Brand", self.restaurant_brand, "pos_rounding_method") or "Nearest"
@@ -881,41 +926,6 @@ class POSOrder(Document):
 		self.save(ignore_permissions=True)
 		self.create_kitchen_tickets(pending_rows)
 		return self
-
-	def validate_stock_available(self, rows=None):
-		requested = {}
-		for row in rows or self.items:
-			product = frappe.get_doc("Selling Product", row.selling_product)
-			if product.with_recipe:
-				for component in parse_json_rows(row.recipe_snapshot):
-					requested[(component.item, component.warehouse)] = (
-						requested.get((component.item, component.warehouse), 0) + flt(component.qty)
-					)
-			elif product.maintain_stock:
-				if not row.warehouse:
-					frappe.throw(_("Set a Warehouse default before selling stock products."))
-				requested[(row.item, row.warehouse)] = requested.get((row.item, row.warehouse), 0) + flt(row.qty)
-			for modifier in parse_json_rows(row.modifiers):
-				modifier_product = frappe.get_doc("Selling Product", modifier.modifier_product)
-				if modifier_product.maintain_stock and not modifier_product.with_recipe:
-					if not modifier.warehouse:
-						frappe.throw(_("Set a Warehouse default before selling stock Modifier {0}.").format(modifier_product.title))
-					key = (modifier.item, modifier.warehouse)
-					requested[key] = requested.get(key, 0) + flt(row.qty) * flt(modifier.qty)
-
-		for (item_code, warehouse), required_qty in requested.items():
-			if is_negative_stock_allowed(item_code=item_code):
-				continue
-			bin_row = frappe.db.get_value(
-				"Bin", {"item_code": item_code, "warehouse": warehouse}, ["actual_qty", "reserved_qty"], as_dict=True
-			)
-			available_qty = (flt(bin_row.actual_qty) - flt(bin_row.reserved_qty)) if bin_row else 0
-			if available_qty < required_qty:
-				frappe.throw(
-					_("Not enough stock for Item {0} in Warehouse {1}. Required {2}; available {3}.").format(
-						item_code, warehouse, required_qty, available_qty
-					)
-				)
 
 	def create_kitchen_tickets(self, rows=None):
 		rows_by_area = {}

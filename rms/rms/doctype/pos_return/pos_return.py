@@ -46,7 +46,7 @@ class POSReturn(Document):
 			return
 		previous = self.get_doc_before_save()
 		locked_fields = ("status", "store", "cashier_session", "source_pos_invoice", "is_waste", "action_reason", "reason",
-			"refund_total", "return_pos_invoice", "stock_entry", "waste_stock_entry", "comment", "approval_challenge")
+			"return_outcome", "request_id", "request_hash", "receivable_reduction", "customer_credit", "refund_total", "return_pos_invoice", "stock_entry", "waste_stock_entry", "comment", "approval_challenge")
 		if any(previous.get(field) != self.get(field) for field in locked_fields) or previous.items != self.items or previous.payments != self.payments:
 			frappe.throw(_("A submitted POS Return request cannot be edited."))
 
@@ -64,8 +64,8 @@ class POSReturn(Document):
 		if not source or source.docstatus != 1 or source.is_return:
 			frappe.throw(_("Choose a submitted, non-return POS Invoice from this Store."))
 		self.customer = source.customer
-		if not self.items or not self.payments:
-			frappe.throw(_("Add returned items and refund payments."))
+		if not self.items:
+			frappe.throw(_("Add at least one returned item."))
 		seen_items = set()
 		self.refund_total = 0
 		for row in self.items:
@@ -87,25 +87,47 @@ class POSReturn(Document):
 			payment_total += flt(payment.amount)
 		invoice = self.build_return_invoice()
 		self.refund_total = get_return_refund_total(invoice)
-		if abs(payment_total - self.refund_total) > 0.01:
-			frappe.throw(_("Refund payments must equal the ERPNext credit note total of {0}.").format(self.refund_total))
+		from rms.api.retail_credit import money, refundable_tenders, return_split
+		source_doc = frappe.get_doc("POS Invoice", self.source_pos_invoice)
+		profile = frappe.get_doc("POS Profile", session.pos_profile)
+		plan = return_split(source_doc, profile, self.refund_total, self.return_outcome or "Refund")
+		previous_value = frappe.db.sql("""select coalesce(sum(refund_total),0) from `tabPOS Return`
+			where source_pos_invoice=%s and name!=%s and status in ('Approved','Pending Approval')""",
+			(self.source_pos_invoice, self.name or ""))[0][0]
+		if flt(flt(previous_value) + self.refund_total, 2) > get_return_refund_total(source_doc):
+			frappe.throw(_("The cumulative return value exceeds the original sale."))
+		if not self.is_new() and (flt(self.receivable_reduction) != plan["receivable_reduction"] or flt(self.customer_credit) != plan["customer_credit"]):
+			frappe.throw(_("The customer's balance changed. Review the return before approving."))
+		self.receivable_reduction = plan["receivable_reduction"]
+		self.customer_credit = plan["customer_credit"]
+		if self.payments:
+			available = refundable_tenders(source_doc, profile, self.name)
+			if any(money(row.amount) > available.get(row.mode_of_payment, 0) for row in self.payments):
+				frappe.throw(_("Refund payments exceed the amount collected on this payment method."))
+		if flt(payment_total, 2) != plan["refund_payment"]:
+			frappe.throw(_("Refund tenders must equal the amount after reducing the unpaid balance."))
 
 	def validate_return_line(self, row):
 		source_line = frappe.db.get_value("POS Invoice Item", row.source_pos_invoice_item,
 			["parent", "item_code", "qty", "rate", "warehouse", "uom", "rms_pos_order_item"], as_dict=True)
 		if not source_line or source_line.parent != self.source_pos_invoice:
 			frappe.throw(_("Each return line must belong to the source POS Invoice."))
-		if not source_line.rms_pos_order_item:
-			frappe.throw(_("This POS Invoice line has no RMS POS Order Item reference and cannot be returned through this workflow."))
-		order_item = frappe.db.get_value("POS Order Item", source_line.rms_pos_order_item,
-			["parent", "item", "warehouse", "modifiers"], as_dict=True)
-		order = frappe.db.get_value("POS Order", order_item.parent if order_item else None,
-			["status", "store"], as_dict=True) if order_item else None
-		if not order or order.status != "Paid" or order.store != self.store:
-			frappe.throw(_("Return line must belong to a paid RMS order in this Store."))
-		modifier_items = {row.get("item") for row in parse_json_rows(order_item.modifiers)}
-		if order_item.item != source_line.item_code and source_line.item_code not in modifier_items:
-			frappe.throw(_("Source Item must match the product or one of its saved modifiers."))
+		direct_session = None if source_line.rms_pos_order_item else frappe.db.get_value("POS Invoice",source_line.parent,"rms_retail_session")
+		if direct_session:
+			if frappe.db.get_value("Cashier Session",direct_session,"store") != self.store:
+				frappe.throw(_("Return items must belong to this store."))
+		else:
+			if not source_line.rms_pos_order_item:
+				frappe.throw(_("This POS Invoice line has no RMS POS Order Item reference and cannot be returned through this workflow."))
+			order_item = frappe.db.get_value("POS Order Item", source_line.rms_pos_order_item,
+				["parent", "item", "warehouse", "modifiers"], as_dict=True)
+			order = frappe.db.get_value("POS Order", order_item.parent if order_item else None,
+				["status", "store"], as_dict=True) if order_item else None
+			if not order or order.status != "Paid" or order.store != self.store:
+				frappe.throw(_("Return line must belong to a paid RMS order in this Store."))
+			modifier_items = {row.get("item") for row in parse_json_rows(order_item.modifiers)}
+			if order_item.item != source_line.item_code and source_line.item_code not in modifier_items:
+				frappe.throw(_("Source Item must match the product or one of its saved modifiers."))
 		if flt(row.qty) <= 0:
 			frappe.throw(_("Return quantities must be greater than zero."))
 		if frappe.db.get_value("UOM", source_line.uom, "must_be_whole_number") and flt(row.qty) % 1:
@@ -115,7 +137,7 @@ class POSReturn(Document):
 		row.pos_order_item = source_line.rms_pos_order_item
 		row.rate = flt(source_line.rate)
 		row.amount = flt(row.qty) * flt(row.rate)
-		row.warehouse = order_item.warehouse
+		row.warehouse = source_line.warehouse if direct_session else order_item.warehouse
 		reserved = self.get_reserved_qty(row.source_pos_invoice_item, exclude_return=self.name)
 		if flt(row.qty) > flt(source_line.qty) - reserved:
 			frappe.throw(_("Return quantity exceeds the sold quantity remaining after pending and approved returns."))
@@ -149,6 +171,8 @@ class POSReturn(Document):
 		source_amount = sum(abs(flt(row.amount)) for row in source.items)
 		selected_amount = sum(abs(flt(row.amount)) for row in invoice.items)
 		actual_ratio = selected_amount / source_amount if source_amount else 0
+		if source.discount_amount and not source.additional_discount_percentage:
+			invoice.discount_amount = -flt(abs(source.discount_amount) * actual_ratio, invoice.precision("discount_amount"))
 		for tax in invoice.taxes:
 			if tax.charge_type == "Actual":
 				source_tax = next((row for row in source.taxes if row.idx == tax.idx), None)
@@ -158,10 +182,19 @@ class POSReturn(Document):
 		invoice.set("payments", [])
 		rounding_method = self.get_source_rounding_method()
 		invoice.flags.rms_pos_rounding_method = rounding_method
+		if source.docstatus == 1:
+			# Round the cumulative returned value once, then subtract earlier credit notes.
+			previous = frappe.db.sql("""select sum(abs(grand_total)), sum(abs(coalesce(rounded_total, grand_total)))
+				from `tabPOS Invoice` where is_return=1 and docstatus=1 and return_against=%s""", source.name)[0]
+			if previous[0] is not None:
+				invoice.flags.rms_return_rounding = (previous[0], previous[1], get_return_refund_total(source))
 		invoice.calculate_taxes_and_totals()
 		return normalize_return_rounding(invoice, rounding_method)
 
 	def get_source_rounding_method(self):
+		brand = frappe.db.get_value("POS Invoice",self.source_pos_invoice,"rms_retail_brand")
+		if brand:
+			return frappe.get_cached_value("Restaurant Brand",brand,"pos_rounding_method") or "Nearest"
 		order_name = frappe.db.get_value("POS Order", {"pos_invoice": self.source_pos_invoice}, "name")
 		if not order_name:
 			order_name = frappe.db.get_value("POS Order Guest Check", {
@@ -212,6 +245,15 @@ class POSReturn(Document):
 			if returned.is_waste and not include_waste:
 				continue
 			source_line = frappe.get_doc("POS Invoice Item", returned.source_pos_invoice_item)
+			if not returned.pos_order_item and frappe.db.get_value("POS Invoice",self.source_pos_invoice,"rms_retail_session"):
+				components = parse_json_rows(source_line.rms_retail_components)
+				for c in components:
+					items.append(dict(item=c.item, qty=c.qty*returned.qty/source_line.qty, uom=c.uom,
+						warehouse=c.warehouse, expense_account=source_line.expense_account, basic_rate=c.cost))
+				if frappe.get_cached_value("Item",source_line.item_code,"is_stock_item"):
+					items.append(dict(item=source_line.item_code,qty=returned.qty*source_line.conversion_factor,
+						uom=source_line.stock_uom,warehouse=source_line.warehouse,expense_account=source_line.expense_account))
+				continue
 			order_item = frappe.get_doc("POS Order Item", returned.pos_order_item)
 			product_name = frappe.db.get_value("Selling Product", {"item": source_line.item_code}, "name")
 			if not product_name:

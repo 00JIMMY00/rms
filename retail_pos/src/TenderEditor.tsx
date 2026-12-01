@@ -43,6 +43,7 @@ export function TenderEditor({
   error,
   t,
   onPay,
+  allowCredit,
 }: {
   methods: PaymentMethod[];
   due: number;
@@ -55,8 +56,11 @@ export function TenderEditor({
   busy: boolean;
   error: string;
   t: Translate;
-  onPay: (amounts: TenderAmount[]) => void;
+  allowCredit?: boolean;
+  onPay: (amounts: TenderAmount[], creditDueDate?: string) => void;
 }) {
+  const [credit, setCredit] = useState(false);
+  const [dueDate, setDueDate] = useState("");
   const cents = Math.round(due * 100);
   const defaultMethod = (methods.find((m) => m.default) || methods[0])?.mode_of_payment || "";
   const first = methods.find((m) => m.type === "Cash")?.mode_of_payment || defaultMethod;
@@ -77,13 +81,13 @@ export function TenderEditor({
     isCash(name)
       ? "banknote"
       : methods.find((m) => m.mode_of_payment === name)?.type === "Bank"
-      ? "creditcard"
-      : "wallet";
+        ? "creditcard"
+        : "wallet";
   const label = (name: string) =>
     name === "Cash" ? t("Cash", "نقدي") : name === "Card" ? t("Card", "بطاقة") : name;
   const received = isSplit
     ? rows
-    : [{ id: 0, method: single, amount: isCash(single) ? cash : inputValue(cents) }];
+    : [{ id: 0, method: single, amount: isCash(single) || credit ? cash : inputValue(cents) }];
   const invalidAmount = t(
     "Enter a valid amount with up to two decimals.",
     "أدخل مبلغًا صحيحًا بحد أقصى منزلتين عشريتين."
@@ -108,10 +112,15 @@ export function TenderEditor({
       "Non-cash payments cannot exceed the invoice total. Reduce a payment amount.",
       "مجموع الدفعات غير النقدية أكبر من الفاتورة. قلّل المبلغ."
     );
-  else if (!validation && remaining > 0)
+  else if (!validation && remaining > 0 && !credit)
     validation = t(
       "The full invoice amount must be covered before confirming.",
       "أكمل المبلغ المتبقي قبل تأكيد الدفع."
+    );
+  if (credit && (!dueDate || !remaining))
+    validation = t(
+      "Enter the due date and an amount below the invoice total.",
+      "أدخل تاريخ الاستحقاق ومبلغًا أقل من إجمالي الفاتورة."
     );
   if (!methods.length)
     validation = t("Configure a payment method for this cashier.", "أضف طريقة دفع للكاشير.");
@@ -137,7 +146,8 @@ export function TenderEditor({
       Array.from(totals, ([mode_of_payment, value]) => ({
         mode_of_payment,
         amount: value / 100,
-      })).filter((row) => row.amount > 0)
+      })).filter((row) => row.amount > 0),
+      credit ? dueDate : undefined
     );
   }
   return (
@@ -201,6 +211,32 @@ export function TenderEditor({
             </button>
           )}
         </div>
+        {allowCredit && cents > 0 && (
+          <div class="order-fields order-guest-label">
+            <label class="order-choice">
+              <input
+                type="checkbox"
+                checked={credit}
+                disabled={busy}
+                onChange={(e) => setCredit(e.currentTarget.checked)}
+              />
+              {t("Leave a balance on account", "ترك رصيد آجل على العميل")}
+            </label>
+            {credit && (
+              <label>
+                {t("Due date", "تاريخ الاستحقاق")}
+                <input
+                  class="input"
+                  type="date"
+                  required
+                  value={dueDate}
+                  disabled={busy}
+                  onInput={(e) => setDueDate(e.currentTarget.value)}
+                />
+              </label>
+            )}
+          </div>
+        )}
         {isSplit ? (
           <div class="checkout-split-editor">
             <div class="checkout-split-heading">
@@ -308,10 +344,12 @@ export function TenderEditor({
               )}
             </p>
           </div>
-        ) : isCash(single) ? (
+        ) : isCash(single) || credit ? (
           <div class="checkout-cash-entry">
             <label class="checkout-field-label" for="retail-cash">
-              {t("Cash received", "النقدية المستلمة")}
+              {isCash(single)
+                ? t("Cash received", "النقدية المستلمة")
+                : t("Amount received", "المبلغ المستلم")}
             </label>
             <div class={`checkout-cash-input ${errors[0] ? "has-error" : ""}`}>
               <input
@@ -382,7 +420,9 @@ export function TenderEditor({
             validation ||
             (disabled
               ? t("Review the discount before confirming.", "راجع الخصم قبل تأكيد الدفع.")
-              : t("Fully covered. Ready to confirm.", "المبلغ مكتمل. جاهز للتأكيد."))}
+              : credit
+                ? t("The remaining balance will be due on ", "يستحق الرصيد المتبقي في ") + dueDate
+                : t("Fully covered. Ready to confirm.", "المبلغ مكتمل. جاهز للتأكيد."))}
         </div>
       </div>
       <div class="checkout-confirm-area">
@@ -390,7 +430,7 @@ export function TenderEditor({
           <Icon name="check" size={19} />
           <span>{busy ? t("Saving…", "جارٍ الحفظ…") : t("Confirm payment", "تأكيد الدفع")}</span>
           <strong dir="ltr">
-            {display(cents)} {currency}
+            {display(credit ? sum : cents)} {currency}
           </strong>
         </button>
       </div>

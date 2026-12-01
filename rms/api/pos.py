@@ -454,9 +454,9 @@ def get_order_types(store_name):
 
 
 def get_menu_category_ids(brand_name):
-	order = frappe.new_doc("POS Order")
-	order.restaurant_brand = brand_name
-	return sorted(order.get_brand_menu_categories())
+	from rms.rms.doctype.pos_order.pos_order import brand_menu_categories
+
+	return sorted(brand_menu_categories(brand_name))
 
 
 @frappe.whitelist()
@@ -469,6 +469,7 @@ def get_pos_context(store):
 	profile = frappe.get_doc("POS Profile", profile_name)
 	return {
 		"pos_profile": profile.name,
+		"allow_partial_payment": bool(profile.allow_partial_payment),
 		"customer": profile.customer,
 		"selling_price_list": profile.selling_price_list,
 		"payments": [{"mode_of_payment": row.mode_of_payment, "default": row.default,
@@ -1333,7 +1334,7 @@ def open_session(store, opening_amounts=None):
 @frappe.whitelist()
 def close_session(session_name, actual_amounts=None):
 	require_pos_role()
-	doc = frappe.get_doc("Cashier Session", session_name)
+	doc = frappe.get_doc("Cashier Session", session_name, for_update=True)
 	assert_store_access(doc.store)
 	if doc.user != frappe.session.user:
 		frappe.throw(_("This Cashier Session belongs to another User."), frappe.PermissionError)
@@ -1341,11 +1342,17 @@ def close_session(session_name, actual_amounts=None):
 		actual_amounts,
 		[row.mode_of_payment for row in doc.payments],
 	)
-	if doc.status == "Open":
-		doc.begin_closing()
-	for row in doc.payments:
-		row.actual_amount = actual_amounts[row.mode_of_payment]
-	doc.save(ignore_permissions=True)
+	if doc.pos_closing_entry:
+		if any(flt(row.actual_amount) != actual_amounts[row.mode_of_payment] for row in doc.payments):
+			frappe.throw(_("The tender counts for this closing entry have already been recorded."))
+		if doc.status == "Closed":
+			return {"name": doc.name, "status": doc.status, "pos_closing_entry": doc.pos_closing_entry, "closed_at": doc.closed_at}
+	else:
+		if doc.status == "Open":
+			doc.begin_closing()
+		for row in doc.payments:
+			row.actual_amount = actual_amounts[row.mode_of_payment]
+		doc.save(ignore_permissions=True)
 
 	if not doc.pos_closing_entry:
 		from erpnext.accounts.doctype.pos_closing_entry.pos_closing_entry import make_closing_entry_from_opening
@@ -1355,6 +1362,8 @@ def close_session(session_name, actual_amounts=None):
 		try:
 			frappe.set_user("Administrator")
 			closing = make_closing_entry_from_opening(opening)
+			from rms.api.retail_credit import include_preposted_sales_in_closing
+			include_preposted_sales_in_closing(closing, doc.name)
 		finally:
 			frappe.set_user(actor)
 		closing.posting_date = nowdate()
@@ -1374,8 +1383,12 @@ def close_session(session_name, actual_amounts=None):
 		closing.insert(ignore_permissions=True)
 		doc.pos_closing_entry = closing.name
 		doc.save(ignore_permissions=True)
-		# Keep a recoverable standard Closing Entry before ERPNext runs invoice consolidation.
+		# ERPNext rolls back its transaction on merge failure. Preserve the
+		# counts and linked draft, then lock again before attempting submission.
 		frappe.db.commit()
+		doc = frappe.get_doc("Cashier Session", session_name, for_update=True)
+	closing = frappe.get_doc("POS Closing Entry", doc.pos_closing_entry, for_update=True)
+	if closing.docstatus == 0:
 		closing.flags.ignore_permissions = True
 		try:
 			actor = frappe.session.user
@@ -1388,19 +1401,19 @@ def close_session(session_name, actual_amounts=None):
 			closing.reload()
 			if closing.status != "Failed":
 				raise
-	else:
-		closing = frappe.get_doc("POS Closing Entry", doc.pos_closing_entry)
-		if closing.status == "Failed":
-			try:
-				closing.retry()
-			except Exception:
-				closing.reload()
-				if closing.status != "Failed":
-					raise
+	elif closing.status == "Failed":
+		try:
+			closing.retry()
+		except Exception:
 			closing.reload()
+			if closing.status != "Failed":
+				raise
+		closing.reload()
 
 	if closing.status == "Submitted" and frappe.db.get_value("POS Opening Entry", doc.pos_opening_entry, "status") == "Closed":
-		doc.finish_closing()
+		doc = frappe.get_doc("Cashier Session", session_name, for_update=True)
+		if doc.status != "Closed":
+			doc.finish_closing()
 	else:
 		return {"name": doc.name, "status": "Closing", "pos_closing_entry": closing.name,
 			"closing_status": closing.status, "message": _("Invoice consolidation is still processing or needs attention.")}
@@ -1654,6 +1667,15 @@ def get_pos_sales_history(store, limit=50):
 @frappe.whitelist()
 def get_pos_invoice_print_html(order_name, invoice_name=None):
 	require_pos_action("can_reprint_receipts")
+	if order_name == invoice_name:
+		from rms.api.retail_invoice import read_receipt
+		invoice, _session = read_receipt(invoice_name)
+		actor = frappe.session.user
+		try:
+			frappe.set_user("Administrator")
+			return frappe.get_print("POS Invoice", invoice.name, print_format="Standard", no_letterhead=1)
+		finally:
+			frappe.set_user(actor)
 	order = frappe.get_doc("POS Order", order_name, for_update=True)
 	assert_store_access(order.store)
 	require_order_scope(order)
@@ -2693,7 +2715,6 @@ def preview_order_discount(order_name, discount_type="Percentage", discount_valu
 	doc = frappe.get_doc("POS Order", order_name, for_update=True)
 	assert_store_access(doc.store)
 	require_order_scope(doc)
-	assert_items_confirmed(doc)
 	if doc.cashier_session != frappe.db.get_value("Cashier Session", {"user": frappe.session.user, "status": "Open", "store": doc.store}, "name"):
 		frappe.throw(_("This order does not belong to your open Cashier Session."), frappe.PermissionError)
 	store = frappe.get_doc("Store", doc.store)
@@ -2824,7 +2845,7 @@ def validate_payment_change(payment_rows, expected_total):
 	"""Accept over-tender on any payment method and return the change due."""
 	paid_total = sum(flt(row.get("amount")) for row in payment_rows)
 	change_amount = max(0, paid_total - flt(expected_total))
-	if paid_total + 0.01 < flt(expected_total):
+	if flt(paid_total, 2) < flt(expected_total, 2):
 		frappe.throw(_("Payment amounts must cover the displayed Grand Total."))
 	return paid_total, change_amount
 
@@ -3053,16 +3074,20 @@ def pay_guest_check(order_name, guest_check_name, payments, discount_type=None, 
 
 
 @frappe.whitelist()
-def save_guest_check_allocations(order_name, guest_checks):
+def save_guest_check_allocations(order_name, guest_checks, confirm_version=None):
 	require_pos_action("can_checkout")
 	order = frappe.get_doc("POS Order", order_name, for_update=True)
 	assert_store_access(order.store)
 	require_order_scope(order)
+	if order.cashier_session and frappe.db.get_value("Cashier Session", order.cashier_session, "user") != frappe.session.user:
+		frappe.throw(_("This order belongs to another Cashier Session."), frappe.PermissionError)
+	if confirm_version and has_unconfirmed_items(order):
+		if frappe.utils.get_datetime(confirm_version) != frappe.utils.get_datetime(order.modified):
+			frappe.throw(_("The order changed. Reopen checkout before splitting."))
+		order.confirm()
 	assert_items_confirmed(order)
 	if order.status not in ("Confirmed", "In Preparation", "Ready"):
 		frappe.throw(_("Confirm the order before splitting it by items."))
-	if order.cashier_session and frappe.db.get_value("Cashier Session", order.cashier_session, "user") != frappe.session.user:
-		frappe.throw(_("This order belongs to another Cashier Session."), frappe.PermissionError)
 	if order.pos_invoice:
 		frappe.throw(_("This order has already been paid."))
 	checks = frappe.parse_json(guest_checks) if isinstance(guest_checks, str) else guest_checks
@@ -3215,7 +3240,7 @@ def clear_guest_check_allocations(order_name):
 
 @frappe.whitelist()
 def pay_order(order_name, payments, guest_breakdown=None, discount_type=None, discount_value=None, discount_reason=None,
-		discount_approval_code=None, discount_approval_approver=None, guest_check_name=None, deposit_amount=0):
+		discount_approval_code=None, discount_approval_approver=None, guest_check_name=None, deposit_amount=0, credit_due_date=None):
 	require_pos_action("can_checkout")
 	doc = frappe.get_doc("POS Order", order_name, for_update=True)
 	assert_store_access(doc.store)
@@ -3337,8 +3362,14 @@ def pay_order(order_name, payments, guest_breakdown=None, discount_type=None, di
 		guest_rows if not guest_check_name else [], allowed_methods, allow_zero=payable_total <= 0.005)
 	if guest_rows:
 		payment_rows = [{"mode_of_payment": method, "amount": amount} for method, amount in payment_totals.items()]
+	credit_balance = 0
+	if credit_due_date:
+		from rms.api.retail_credit import validate_credit_sale
+		if guest_rows or guest_check or doc.guest_checks:
+			frappe.throw(_("Use an individual customer invoice for an on-account sale."))
+		credit_balance = validate_credit_sale(doc, payment_rows, cash_due, credit_due_date)
 	payment_rows = ensure_payment_rows_for_total(
-		payment_rows, [row.mode_of_payment for row in allowed_payment_rows], cash_due)
+		payment_rows, [row.mode_of_payment for row in allowed_payment_rows], cash_due - credit_balance)
 	seen_methods = set()
 	for payment in payment_rows:
 		method = payment.get("mode_of_payment")
@@ -3346,7 +3377,7 @@ def pay_order(order_name, payments, guest_breakdown=None, discount_type=None, di
 			frappe.throw(_("Choose each payment method once from this cashier session."))
 		seen_methods.add(method)
 		amount = flt(payment.get("amount"))
-		if amount < 0 or (amount <= 0 and cash_due > 0.005):
+		if amount < 0 or (amount <= 0 and cash_due - credit_balance > 0.005):
 			frappe.throw(_("Payment amounts must be greater than zero."))
 	split_mode = guest_rows[0]["split_mode"] if guest_rows else None
 	guest_item_allocations = get_guest_check_item_allocations(guest_check) if guest_check else None
@@ -3361,7 +3392,7 @@ def pay_order(order_name, payments, guest_breakdown=None, discount_type=None, di
 			parse_json_rows(item.modifiers), item.cancelled_qty) for item in active_item_rows}
 	if guest_rows:
 		validate_guest_item_allocations(guest_rows, active_items, expected_grand_total, item_amounts)
-	paid_total, change_amount = validate_payment_change(payment_rows, cash_due)
+	paid_total, change_amount = validate_payment_change(payment_rows, cash_due - credit_balance)
 	if discount_value is not None:
 		if discount_approval_code and discount_approval_approver:
 			if guest_check:
@@ -3393,6 +3424,9 @@ def pay_order(order_name, payments, guest_breakdown=None, discount_type=None, di
 	invoice.pos_profile = profile.name
 	invoice.is_pos = 1
 	invoice.posting_date = nowdate()
+	if credit_due_date:
+		invoice.due_date = credit_due_date
+		invoice.outstanding_amount = credit_balance
 	invoice.selling_price_list = price_list
 	invoice.taxes_and_charges = doc.sales_taxes_and_charges_template
 	invoice.account_for_change_amount = profile.account_for_change_amount
@@ -3508,6 +3542,12 @@ def pay_order(order_name, payments, guest_breakdown=None, discount_type=None, di
 			for invoice_row in invoice.items:
 				frappe.db.set_value("POS Invoice Item", invoice_row.name, "owner", actor, update_modified=False)
 			invoice.submit()
+			if credit_balance:
+				from rms.api.retail_credit import post_individual_invoice
+				sale = post_individual_invoice(invoice)
+				if (sale.party_account_currency != invoice.currency or flt(sale.outstanding_amount, 2) != credit_balance
+						or str(sale.due_date) != str(credit_due_date)):
+					frappe.throw(_("The posted receivable differs from the checkout balance or due date."))
 			if deposit_used:
 				apply_deposit(deposit_bookings, deposit_used, doc, invoice, session)
 			if guest_check and flt(guest_check.discount_amount) > 0 and guest_check.discount_reason:
@@ -3556,7 +3596,7 @@ def pay_order(order_name, payments, guest_breakdown=None, discount_type=None, di
 			payment_rows = allocate_change_to_order_payments(payment_rows, change_amount, cash_methods)
 		for payment in payment_rows:
 			doc.append("payments", {"mode_of_payment": payment.get("mode_of_payment"), "amount": payment.get("amount")})
-		if not doc.payments and flt(doc.grand_total) <= 0.005:
+		if not doc.payments and flt(doc.grand_total) <= 0.005 and payment_rows:
 			doc.append("payments", {"mode_of_payment": payment_rows[0].get("mode_of_payment"), "amount": 0})
 		doc.status = "Paid"
 	doc.flags.ignore_permissions = True
@@ -3649,15 +3689,16 @@ def get_returnable_sale_items(invoice_name, session=None):
 		fields=["name", "item_code", "qty", "rate", "amount", "warehouse", "uom", "rms_pos_order_item"], order_by="idx asc")
 	result = []
 	for row in rows:
-		if not row.rms_pos_order_item:
-			continue
-		order_item = frappe.db.get_value("POS Order Item", row.rms_pos_order_item,
-			["parent", "item", "modifiers"], as_dict=True)
-		if not order_item:
-			continue
-		modifier_items = {item.get("item") for item in parse_json_rows(order_item.modifiers)}
-		if order_item.item != row.item_code and row.item_code not in modifier_items:
-			continue
+		if not order.get("direct"):
+			if not row.rms_pos_order_item:
+				continue
+			order_item = frappe.db.get_value("POS Order Item", row.rms_pos_order_item,
+				["parent", "item", "modifiers"], as_dict=True)
+			if not order_item:
+				continue
+			modifier_items = {item.get("item") for item in parse_json_rows(order_item.modifiers)}
+			if order_item.item != row.item_code and row.item_code not in modifier_items:
+				continue
 		reserved = POSReturn.get_reserved_qty(row.name)
 		remaining = flt(row.qty) - reserved
 		if remaining > 0:
@@ -3669,6 +3710,12 @@ def get_returnable_sale_items(invoice_name, session=None):
 
 
 def get_pos_order_for_invoice(invoice_name, fields=None):
+	direct = frappe.db.get_value("POS Invoice", invoice_name,
+		["rms_retail_session","rms_retail_brand","rms_retail_type","docstatus"], as_dict=True)
+	if direct and direct.rms_retail_session:
+		return frappe._dict(store=frappe.db.get_value("Cashier Session",direct.rms_retail_session,"store"),
+			status="Paid" if direct.docstatus==1 else "Draft", restaurant_brand=direct.rms_retail_brand,
+			order_type=direct.rms_retail_type, direct=True)
 	order_name = frappe.db.get_value("POS Order", {"pos_invoice": invoice_name}, "name")
 	if not order_name:
 		order_name = frappe.db.get_value("POS Order Guest Check", {"pos_invoice": invoice_name, "status": "Paid"}, "parent")
@@ -3679,7 +3726,8 @@ def get_pos_order_for_invoice(invoice_name, fields=None):
 
 @frappe.whitelist(methods=["POST"])
 def request_pos_return(source_pos_invoice, items, payments, action_reason=None,
-		approval_approver=None, approval_password=None, approval_code=None, comment="", approval_request_only=False):
+		approval_approver=None, approval_password=None, approval_code=None, comment="", approval_request_only=False,
+		return_outcome="Refund", request_id=None, expected_reduction=None):
 	require_pos_role()
 	from rms.pos_operation_approval import clean_comment, make_context, authorize
 	from rms.rms.doctype.pos_return.pos_return import POSReturn
@@ -3696,6 +3744,15 @@ def request_pos_return(source_pos_invoice, items, payments, action_reason=None,
 	assert_store_access(session.store)
 	frappe.db.sql("select name from `tabPOS Invoice` where name = %s for update", source_pos_invoice)
 	source = frappe.get_doc("POS Invoice", source_pos_invoice)
+	from rms.api.retail_credit import operation_id, fingerprint
+	key = operation_id(request_id) if request_id else None
+	signature = fingerprint([source.name, items, payments, action_reason, comment, return_outcome, expected_reduction])
+	if key:
+		prior = frappe.db.get_value("POS Return", {"request_id": key}, ["name", "owner", "store", "request_hash", "status", "return_pos_invoice"], as_dict=True, for_update=True)
+		if prior:
+			if prior.owner != frappe.session.user or prior.store != session.store or prior.request_hash != signature:
+				frappe.throw(_("This return ID belongs to another request."))
+			return {"name": prior.name, "status": prior.status, "return_pos_invoice": prior.return_pos_invoice}
 	allowed_lines = {row.name: row for row in get_returnable_sale_items(source_pos_invoice, session=session)}
 	if not allowed_lines:
 		frappe.throw(_("This POS Invoice has no returnable items for this Store."))
@@ -3703,6 +3760,9 @@ def request_pos_return(source_pos_invoice, items, payments, action_reason=None,
 	if len(waste_flags) > 1:
 		frappe.throw(_("Mark the entire return as waste or non-waste."))
 	ret = frappe.new_doc("POS Return")
+	ret.return_outcome = return_outcome
+	ret.request_id = key
+	ret.request_hash = signature
 	ret.store = session.store
 	ret.cashier_session = session.name
 	ret.source_pos_invoice = source.name
@@ -3719,12 +3779,18 @@ def request_pos_return(source_pos_invoice, items, payments, action_reason=None,
 	for payment in payments:
 		ret.append("payments", {"mode_of_payment": payment.get("mode_of_payment"), "amount": flt(payment.get("amount"))})
 	ret.validate_request()
+	if expected_reduction is not None:
+		from rms.api.retail_credit import money
+		if money(expected_reduction) != money(ret.receivable_reduction):
+			frappe.throw(_("The customer's unpaid balance changed. Preview this return again."))
 	context = make_context("Return", source.name, session.store, {
 		"items": sorted([{"source_pos_invoice_item": row.source_pos_invoice_item, "qty": flt(row.qty), "is_waste": ret.is_waste,
 			"title": frappe.get_cached_value("Item", row.item_code, "item_name") or row.item_code,
 			"reserved_qty": POSReturn.get_reserved_qty(row.source_pos_invoice_item)} for row in ret.items], key=lambda row: row["source_pos_invoice_item"]),
 		"payments": sorted([{"mode_of_payment": row.mode_of_payment, "amount": flt(row.amount)} for row in ret.payments], key=lambda row: row["mode_of_payment"]),
 		"action_reason": action_reason, "is_waste": ret.is_waste, "comment": comment,
+		**({"return_outcome": return_outcome} if return_outcome != "Refund" else {}),
+		**({"receivable_reduction": ret.receivable_reduction} if ret.receivable_reduction else {}),
 	}, source.modified, session.name)
 	if approval_request_only:
 		return {"operation_context": context}
@@ -3766,7 +3832,7 @@ def verify_pos_return_manager_password(store, approver, password):
 
 
 @frappe.whitelist(methods=["POST"])
-def preview_pos_return(source_pos_invoice, items, action_reason=None):
+def preview_pos_return(source_pos_invoice, items, action_reason=None, return_outcome="Refund", preferred_method=None):
 	require_pos_role()
 	items = frappe.parse_json(items or "[]")
 	if not isinstance(items, list) or not items:
@@ -3801,8 +3867,14 @@ def preview_pos_return(source_pos_invoice, items, action_reason=None):
 		ret.validate_return_line(row)
 	invoice = ret.build_return_invoice()
 	from rms.rms.doctype.pos_return.pos_return import get_return_refund_total
-	return {"refund_total": get_return_refund_total(invoice),
-		"currency": invoice.currency}
+	from rms.api.retail_credit import return_split
+	total = get_return_refund_total(invoice)
+	from rms.api.retail_credit import plan_refund, refundable_tenders
+	source = frappe.get_doc("POS Invoice", source_pos_invoice)
+	profile = frappe.get_doc("POS Profile", session.pos_profile)
+	plan = return_split(source, profile, total, return_outcome)
+	plan["payments"] = plan_refund(refundable_tenders(source, profile), plan["refund_payment"], preferred_method) if plan["refund_payment"] else []
+	return {"refund_total": total, "currency": invoice.currency, **plan}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -3835,7 +3907,7 @@ def _approve_pos_return_document(ret, manager):
 			"stock_entry": ret.stock_entry, "waste_stock_entry": ret.waste_stock_entry, "refund_total": ret.refund_total}
 	if ret.status != "Pending Approval":
 		frappe.throw(_("Only a return Pending Approval can be approved."))
-	session = frappe.get_doc("Cashier Session", ret.cashier_session)
+	session = frappe.get_doc("Cashier Session", ret.cashier_session, for_update=True)
 	if session.status != "Open":
 		frappe.throw(_("The cashier session must remain Open through return approval."))
 	frappe.db.sql("select name from `tabPOS Invoice` where name = %s for update", ret.source_pos_invoice)
@@ -3856,6 +3928,16 @@ def _approve_pos_return_document(ret, manager):
 			"account": get_bank_cash_account(payment.mode_of_payment, invoice.company).get("account"),
 			"type": frappe.db.get_value("Mode of Payment", payment.mode_of_payment, "type"),
 		})
+	if ret.receivable_reduction or ret.customer_credit:
+		invoice.flags.rms_account_return = True
+		if not invoice.payments:
+			# ERPNext requires a tender row even when the credit note moves no money.
+			method = next((m.mode_of_payment for m in profile.payments if m.default), None)
+			method = method or next((m.mode_of_payment for m in profile.payments), None)
+			if not method:
+				frappe.throw(_("Configure a payment method on the POS Profile."))
+			invoice.append("payments", {"mode_of_payment": method, "amount": 0,
+				"account": get_bank_cash_account(method, invoice.company).get("account")})
 	refund_amount = sum(flt(row.amount) for row in ret.payments)
 	invoice.paid_amount = -refund_amount
 	invoice.base_paid_amount = -refund_amount * flt(invoice.conversion_rate or 1)
@@ -3870,8 +3952,8 @@ def _approve_pos_return_document(ret, manager):
 		with allow_rms_cashier_session_pos_invoice(invoice, session, session.user), prevent_pos_item_price_autoinsert(invoice):
 			invoice.flags.ignore_permissions = True
 			invoice.insert(ignore_permissions=True)
-			invoice.owner = manager
-			frappe.db.set_value("POS Invoice", invoice.name, "owner", manager, update_modified=False)
+			invoice.owner = session.user
+			frappe.db.set_value("POS Invoice", invoice.name, "owner", session.user, update_modified=False)
 			invoice.submit()
 		company = frappe.db.get_value("Store", ret.store, "company")
 		stock_items = ret.build_stock_receipt_items(include_waste=True) if ret.is_waste else ret.build_stock_receipt_items()
@@ -3893,6 +3975,13 @@ def _approve_pos_return_document(ret, manager):
 	ret.approved_at = now_datetime()
 	ret.flags.allow_workflow_update = True
 	ret.save(ignore_permissions=True)
+	if ret.receivable_reduction or ret.customer_credit:
+		from rms.api.retail_credit import post_return_balance
+		try:
+			frappe.set_user("Administrator")
+			post_return_balance(ret, invoice)
+		finally:
+			frappe.set_user(actor)
 	return {"name": ret.name, "status": ret.status, "return_pos_invoice": invoice.name,
 		"stock_entry": stock_entry, "waste_stock_entry": waste_stock_entry, "refund_total": ret.refund_total}
 

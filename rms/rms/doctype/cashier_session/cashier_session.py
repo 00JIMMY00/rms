@@ -141,7 +141,10 @@ class CashierSession(Document):
 		paid_orders = frappe.get_all(
 			"POS Order", filters={"cashier_session": self.name, "status": "Paid"}, pluck="name"
 		)
+		from rms.api.retail_invoice import tenders
 		paid_by_method = {}
+		for row in tenders(self.name):
+			paid_by_method[row.mode_of_payment] = paid_by_method.get(row.mode_of_payment, 0) + row.amount
 		if paid_orders:
 			for payment in frappe.get_all(
 				"POS Order Payment",
@@ -151,6 +154,9 @@ class CashierSession(Document):
 				paid_by_method[payment.mode_of_payment] = (
 					paid_by_method.get(payment.mode_of_payment, 0) + (payment.amount or 0)
 				)
+		from rms.api.retail_credit import shift_receipts
+		for receipt in shift_receipts(self.name):
+			paid_by_method[receipt.mode_of_payment] = paid_by_method.get(receipt.mode_of_payment, 0) + receipt.amount
 		refunds = frappe.get_all("POS Return Payment", filters={
 			"parenttype": "POS Return", "parent": ["in", frappe.get_all("POS Return", filters={
 				"cashier_session": self.name, "status": "Approved", "docstatus": ["<", 2]
@@ -178,6 +184,28 @@ class CashierSession(Document):
 				if self.status in ("Closing", "Closed") and row.actual_amount is not None else 0
 			)
 
+	def validate_no_open_orders(self):
+		filters = {"cashier_session": self.name, "status": ["not in", ["Paid", "Cancelled"]]}
+		if not frappe.db.exists("POS Order", filters):
+			return
+		# The retired retail register left order-only carts behind. Its creation
+		# receipt identifies them even when the same till also serves a restaurant.
+		blocking = frappe.db.sql("""
+			select o.name from `tabPOS Order` o
+			where o.cashier_session = %s and o.status not in ('Paid', 'Cancelled')
+			and (not exists (
+				select 1 from `tabIntegration Request` r where r.reference_doctype = 'POS Order'
+				and r.reference_docname = o.name and r.integration_request_service = 'RMS Retail POS'
+				and r.status = 'Completed'
+			) or coalesce(o.pos_invoice, '') != '' or coalesce(o.table_reservation, '') != ''
+			or exists (select 1 from `tabPOS Order Payment` p where p.parent = o.name and p.amount != 0)
+			or exists (select 1 from `tabPOS Order Guest Check` g where g.parent = o.name
+				and (g.status = 'Paid' or coalesce(g.pos_invoice, '') != '')))
+			order by o.name limit 1
+		""", self.name)
+		if blocking:
+			frappe.throw(_("Finish or cancel order {0} before closing the shift.").format(blocking[0][0]))
+
 	def validate_status_change(self):
 		previous = self.get_doc_before_save()
 		if not previous:
@@ -201,14 +229,7 @@ class CashierSession(Document):
 				frappe.throw(_("The ERPNext POS Closing Entry must be successfully submitted before closing the session."))
 			if any(row.actual_amount is None for row in self.payments):
 				frappe.throw(_("Enter an Actual Amount for every payment method before closing."))
-			if frappe.db.exists(
-				"POS Order",
-				{
-					"cashier_session": self.name,
-					"status": ["not in", ["Paid", "Cancelled"]],
-				},
-			):
-				frappe.throw(_("Finish or cancel every open order before closing the session."))
+			self.validate_no_open_orders()
 			if frappe.db.exists("POS Return", {"cashier_session": self.name, "status": "Pending Approval", "docstatus": ["<", 2]}):
 				frappe.throw(_("Approve or reject every pending POS Return before closing the session."))
 			if frappe.db.exists("Shift Expense", {"cashier_session": self.name, "status": "Pending Approval"}):
@@ -221,14 +242,9 @@ class CashierSession(Document):
 		self.reload()
 		if self.status != "Open":
 			frappe.throw(_("Only an Open session can begin closing."))
-		if frappe.db.exists(
-			"POS Order",
-			{
-				"cashier_session": self.name,
-				"status": ["not in", ["Paid", "Cancelled"]],
-			},
-		):
-			frappe.throw(_("Finish or cancel all orders before beginning session close."))
+		if frappe.db.exists("POS Invoice", {"rms_retail_session": self.name, "docstatus": 0}):
+			frappe.throw(_("Finish or discard held retail invoices before closing."))
+		self.validate_no_open_orders()
 		if frappe.db.exists("POS Return", {"cashier_session": self.name, "status": "Pending Approval", "docstatus": ["<", 2]}):
 			frappe.throw(_("Approve or reject every pending POS Return before beginning session close."))
 		if frappe.db.exists("Shift Expense", {"cashier_session": self.name, "status": "Pending Approval"}):

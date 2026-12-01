@@ -27,8 +27,8 @@ export type ShellAction =
   | "clear"
   | "pay"
   | "session"
-  | "barcode"
-  | "confirm";
+  | "returnMode"
+  | "barcode";
 export interface Choice {
   name: string;
   title: string;
@@ -72,6 +72,7 @@ export interface Preferences {
   showCatalog: boolean;
 }
 export interface ShellProps {
+  returnMode?: boolean;
   lang: "ar" | "en";
   onLanguage(): void;
   page: Page;
@@ -232,7 +233,7 @@ function Cart({p,t,format,openStudio}: {
   const amount = (value: number | null) =>
     value === null ? "—" : format(value);
   return (
-    <section class="sale-panel">
+    <section class={p.returnMode ? "sale-panel refund-cart" : "sale-panel"}>
       {p.batchActions}
       <DynamicCart p={p} format={format} openStudio={openStudio}/>
       <div class="register-footer">
@@ -264,24 +265,16 @@ function Cart({p,t,format,openStudio}: {
           </button>
           <button
             disabled={!p.lines.length || disabled("hold")}
-            title={t("Hold order · F8", "تعليق الطلب · F8")}
+            title={t("Hold invoice · F8", "تعليق الفاتورة · F8")}
             onClick={() => p.onAction("hold")}
           >
             <Icon name="hold" size={16} />
             <span>{t("Hold", "تعليق")}</span>
           </button>
-          <button
-            class="shell-confirm"
-            disabled={!p.lines.length || disabled("confirm")}
-            title={t(
-              "Confirm and send for preparation",
-              "تأكيد وإرسال للتجهيز"
-            )}
-            aria-label={t("Send for preparation", "إرسال للتجهيز")}
-            onClick={() => p.onAction("confirm")}
-          >
-            <Icon name="utensils" size={16} />
-          </button>
+          {p.allowed?.returnMode && <button aria-pressed={!!p.returnMode} class={p.returnMode ? "tool-active" : ""}
+            disabled={p.busy} title={t("Return without invoice", "إرجاع بدون فاتورة")} onClick={() => p.onAction("returnMode")}>
+            <Icon name="return" size={16}/><span>{p.returnMode ? t("Exit return", "إنهاء وضع الإرجاع") : t("Return", "إرجاع")}</span>
+          </button>}
           <button
             class="footer-clear"
             disabled={!p.lines.length || disabled("clear")}
@@ -319,7 +312,7 @@ function Cart({p,t,format,openStudio}: {
         >
           <span>
             <Icon name="creditcard" size={19} />
-            {t("Charge", "تحصيل")}
+            {p.returnMode ? t("Review return", "مراجعة المرتجع") : t("Charge", "تحصيل")}
           </span>
           <b dir="ltr">{format(p.totals.payable)}</b>
           <kbd>F9</kbd>
@@ -661,7 +654,7 @@ function Register({
     },
   ];
   for (const [action, label, description, icon, shortcut] of [
-    ["new", t("New order", "طلب جديد"), t("Start a fresh cart", "افتح سلة جديدة"), "plus", ""],
+    ["new", t("New sale", "بيع جديد"), t("Start a fresh cart", "افتح سلة جديدة"), "plus", ""],
     [
       "discount",
       t("Apply order discount", "خصم الفاتورة"),
@@ -774,7 +767,7 @@ function Register({
           >
             {!p.orders.some((order) => order.name === p.order) && (
               <option value={p.order}>
-                {p.order || t("New order", "طلب جديد")}
+                {p.returnMode ? t("Return without invoice", "إرجاع بدون فاتورة") : p.order || t("New sale", "بيع جديد")}
               </option>
             )}
             {p.orders.map((order) => (
@@ -787,8 +780,8 @@ function Register({
         <button
           class="toolbar-new"
           disabled={!allowed("new")}
-          title={t("New order", "طلب جديد")}
-          aria-label={t("New order", "طلب جديد")}
+          title={t("New sale", "بيع جديد")}
+          aria-label={t("New sale", "بيع جديد")}
           onClick={() => p.onAction("new")}
         >
           <Icon name="plus" size={17} />

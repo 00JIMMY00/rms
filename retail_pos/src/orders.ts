@@ -79,6 +79,7 @@ export interface GuestCheck {
 export interface OrderDraft extends OrderContext {
   customer: string;
   client_id?: string;
+  receiptlessReturn?: boolean;
   lines: CartLine[];
   name?: string;
   modified?: string;
@@ -161,28 +162,6 @@ export function addLine(lines: CartLine[], line: CartLine) {
   );
 }
 
-type OrderItem = {
-  name: string;
-  selling_product: string;
-  title: string;
-  selling_price: number;
-  warehouse?: string;
-  item?: string;
-  price_list?: string;
-  qty: number;
-  cancelled_qty: number;
-  notes: string;
-  uom: string;
-  must_be_whole_number: boolean;
-  sent_to_kitchen: number;
-  option_parent?: string;
-  modifiers: Modifier[];
-};
-type ServerOrder = Omit<OrderDraft, "lines" | "brand"> & {
-  restaurant_brand: string;
-  items: OrderItem[];
-};
-
 // Register annotations follow a saved line within this browser tab only.
 function annotationKey(order: string) {
   return "rms-retail:" + document.getElementById("app")?.dataset.user + ":annotations:" + order;
@@ -191,14 +170,14 @@ function annotationKey(order: string) {
 export function saveAnnotations(order: string, lines: CartLine[]) {
   try {
     const entries = lines.filter(
-      (line) => line.order_item_name && Object.keys(line.customFields || {}).length
+      (line) => line.key && Object.keys(line.customFields || {}).length
     );
     const key = annotationKey(order);
     if (entries.length)
       sessionStorage.setItem(
         key,
         JSON.stringify(
-          Object.fromEntries(entries.map((line) => [line.order_item_name, line.customFields]))
+          Object.fromEntries(entries.map((line) => [line.key, line.customFields]))
         )
       );
     else sessionStorage.removeItem(key);
@@ -207,150 +186,12 @@ export function saveAnnotations(order: string, lines: CartLine[]) {
   }
 }
 
-function loadAnnotations(order: string): Record<string, CartLine["customFields"]> {
+export function loadAnnotations(order: string): Record<string, CartLine["customFields"]> {
   try {
     return JSON.parse(sessionStorage.getItem(annotationKey(order)) || "{}") || {};
   } catch {
     return {};
   }
-}
-
-export async function loadOrder(name: string): Promise<OrderDraft> {
-  const { items, restaurant_brand, ...order } = await rpc<ServerOrder>("get_order", {
-    order_name: name,
-  });
-  const annotations = loadAnnotations(name);
-  const lines = items
-    .map((row) => ({
-      key: row.name,
-      itemCode: row.item,
-      warehouse: row.warehouse,
-      priceList: row.price_list,
-      customFields: annotations[row.name],
-      order_item_name: row.name,
-      product: row.selling_product,
-      title: row.title || row.selling_product,
-      qty: Number((Number(row.qty) - Number(row.cancelled_qty || 0)).toFixed(6)),
-      notes: row.notes,
-      uom: row.uom,
-      whole: !!row.must_be_whole_number,
-      locked: !!row.sent_to_kitchen,
-      option_parent: row.option_parent,
-      price: Number(row.selling_price) + modifierPrice(row.modifiers || []),
-      modifiers: row.modifiers || [],
-    }))
-    .filter((line) => line.qty > 0);
-  return { ...order, lines, brand: restaurant_brand };
-}
-
-interface SaveResult {
-  name: string;
-  conflict?: boolean;
-  modified: string;
-  status: string;
-  grand_total: number;
-  subtotal: number;
-  tax_total: number;
-  appended_items: { client_key: string; name: string }[];
-  guest_checks: GuestCheck[];
-}
-
-export class OrderConflict extends Error {
-  constructor(public readonly orderName: string) {
-    super("This order has changed. Reopen it from the order list before continuing.");
-    this.name = "OrderConflict";
-  }
-}
-
-export async function saveOrder(draft: OrderDraft): Promise<OrderDraft> {
-  if (
-    !draft.lines.length ||
-    draft.lines.some(
-      (row) => !Number.isFinite(row.qty) || row.qty <= 0 || (row.whole && !Number.isInteger(row.qty))
-    )
-  )
-    throw new Error("Review the order quantities before saving.");
-  const sent = ["Confirmed", "In Preparation", "Ready"].includes(draft.status || "");
-  const hasChecks = !!draft.guest_checks?.length;
-  const pending = draft.lines.filter(
-    (row) => !sent || (!row.locked && (!hasChecks || !row.order_item_name))
-  );
-  if (!draft.name && !draft.client_id)
-    throw new Error("Start a new order to obtain a register request ID.");
-  const result = await rpc<SaveResult>(
-    draft.name ? "save_order" : "rms.api.retail_register.create_order",
-    {
-      ...(draft.name ? {} : { request_id: draft.client_id }),
-      order_data: JSON.stringify({
-        store: draft.store,
-        restaurant_brand: draft.brand,
-        order_type: draft.order_type,
-        customer: draft.customer,
-        name: draft.name,
-        expected_modified: draft.modified,
-        dining_table: draft.dining_table,
-        dining_area: draft.dining_area,
-        external_reference: draft.external_reference,
-        order_notes: draft.order_notes || "",
-        discount_type: draft.discount_type,
-        discount_value: draft.discount_value,
-        discount_reason: draft.discount_reason,
-        discount_scope: draft.discount_scope,
-        edit_pending_items: sent && !hasChecks,
-        items: pending.map((row) => ({
-          client_key: row.key,
-          order_item_name: row.order_item_name,
-          selling_product: row.product,
-          option_parent: row.option_parent,
-          qty: row.qty,
-          notes: row.notes,
-          modifiers: row.modifiers,
-        })),
-      }),
-    }
-  );
-  if (result.conflict) throw new OrderConflict(result.name);
-  const names = new Map(result.appended_items.map((row) => [row.client_key, row.name]));
-  const saved = {
-    ...draft,
-    name: result.name,
-    status: result.status,
-    modified: result.modified,
-    grand_total: result.grand_total,
-    tax_total: result.tax_total,
-    subtotal: result.subtotal,
-    guest_checks: result.guest_checks,
-    lines: draft.lines.map((row) => ({
-      ...row,
-      order_item_name: names.get(row.key) || row.order_item_name,
-    })),
-  };
-  saveAnnotations(result.name, saved.lines);
-  return saved;
-}
-
-export async function confirmOrder(
-  draft: OrderDraft,
-  onSaved: (draft: OrderDraft) => void
-): Promise<OrderDraft> {
-  let saved = draft;
-  if (!draft.name || draft.lines.some((line) => !line.locked)) {
-    saved = await saveOrder(draft);
-    onSaved(saved);
-    await rpc("confirm_order", { order_name: saved.name });
-    // Confirmation committed even if the subsequent read loses its connection.
-    onSaved({
-      ...saved,
-      status: "Confirmed",
-      lines: saved.lines.map((row) => ({ ...row, locked: true })),
-    });
-  }
-  const current = await loadOrder(saved.name!);
-  const updated = { ...current, pendingDiscount: draft.pendingDiscount };
-  onSaved(updated);
-  if (["Paid", "Cancelled"].includes(updated.status || ""))
-    throw new Error(`Order ${updated.name} is ${updated.status}.`);
-  return updated;
 }
 
 export function roundPayable(value: number, method?: string) {

@@ -10,32 +10,43 @@ from rms.api import pos
 @frappe.whitelist()
 def get_receipt(order_name, invoice_name):
 	pos.require_pos_role()
-	order = frappe.get_doc("POS Order", order_name)
-	pos.assert_store_access(order.store)
-	pos.require_order_scope(order)
-	session = pos.get_user_session(order.store)
-	current_checkout = (
-		session and session.name == order.cashier_session and pos.get_pos_capabilities().get("can_checkout")
-	)
-	if not current_checkout:
-		pos.require_pos_action("can_view_sales_history")
-		user = frappe.session.user
-		owned = frappe.db.get_value("Cashier Session", order.cashier_session, "user") == user
-		history_scope = pos.get_pos_sales_history_filters(
-			order.store, user, frappe.get_roles(user), [order.cashier_session] if owned else []
+	direct_notes = {}
+	if order_name == invoice_name:
+		from rms.api.retail_invoice import read_receipt
+		invoice, session = read_receipt(invoice_name)
+		store, lines, check = session.store, {}, None
+		idx = 1
+		for row in frappe.parse_json(invoice.rms_retail_cart or "{}").get("lines", []):
+			direct_notes[idx] = row.get("notes")
+			idx += 1 + len(row.get("modifiers") or [])
+	else:
+		order = frappe.get_doc("POS Order", order_name)
+		pos.assert_store_access(order.store)
+		pos.require_order_scope(order)
+		session = pos.get_user_session(order.store)
+		current_checkout = (
+			session and session.name == order.cashier_session and pos.get_pos_capabilities().get("can_checkout")
 		)
-		if not history_scope or order.status != "Paid":
-			frappe.throw(_("This receipt is outside your sales history."), frappe.PermissionError)
-	check = next(
-		(row for row in order.guest_checks if row.pos_invoice == invoice_name and row.status == "Paid"), None
-	)
-	if not invoice_name or (invoice_name != order.pos_invoice and not check):
-		frappe.throw(_("This invoice does not belong to the selected order."), frappe.PermissionError)
-	invoice = frappe.get_doc("POS Invoice", invoice_name)
-	if invoice.docstatus != 1:
-		frappe.throw(_("Only submitted invoices have a receipt."))
+		if not current_checkout:
+			pos.require_pos_action("can_view_sales_history")
+			user = frappe.session.user
+			owned = frappe.db.get_value("Cashier Session", order.cashier_session, "user") == user
+			history_scope = pos.get_pos_sales_history_filters(
+				order.store, user, frappe.get_roles(user), [order.cashier_session] if owned else []
+			)
+			if not history_scope or order.status != "Paid":
+				frappe.throw(_("This receipt is outside your sales history."), frappe.PermissionError)
+		check = next(
+			(row for row in order.guest_checks if row.pos_invoice == invoice_name and row.status == "Paid"), None
+		)
+		if not invoice_name or (invoice_name != order.pos_invoice and not check):
+			frappe.throw(_("This invoice does not belong to the selected order."), frappe.PermissionError)
+		invoice = frappe.get_doc("POS Invoice", invoice_name)
+		if invoice.docstatus != 1:
+			frappe.throw(_("Only submitted invoices have a receipt."))
 
-	lines = {row.name: row for row in order.items}
+		lines = {row.name: row for row in order.items}
+		store = order.store
 	items = []
 	for item in invoice.items:
 		line = lines.get(item.get("rms_pos_order_item"))
@@ -45,7 +56,7 @@ def get_receipt(order_name, invoice_name):
 				"qty": item.qty,
 				"amount": item.amount,
 				"uom": item.uom,
-				"notes": line.notes if line and line.item == item.item_code else None,
+				"notes": line.notes if line and line.item == item.item_code else direct_notes.get(item.get("idx")),
 				"batch": item.get("batch_no"),
 				"serials": item.get("serial_no"),
 			}
@@ -60,11 +71,16 @@ def get_receipt(order_name, invoice_name):
 	total = flt(invoice.rounded_total if invoice.rounded_total is not None else invoice.grand_total)
 	discount = flt(invoice.discount_amount)
 	tax = flt(invoice.total_taxes_and_charges)
+	balance = invoice.outstanding_amount
+	if balance and invoice.consolidated_invoice:
+		balance = frappe.db.get_value("Sales Invoice", invoice.consolidated_invoice, "outstanding_amount")
 	return {
+		"due_date": invoice.due_date,
+		"at_sale": invoice.outstanding_amount,
 		"invoice": invoice.name,
 		"date": invoice.posting_date,
 		"time": str(invoice.posting_time or "").split(".")[0],
-		"store": frappe.get_cached_value("Store", order.store, "title"),
+		"store": frappe.get_cached_value("Store", store, "title"),
 		"customer": invoice.customer_name,
 		"guest": check.guest_name if check else None,
 		"currency": invoice.currency,
@@ -79,5 +95,5 @@ def get_receipt(order_name, invoice_name):
 		"change": change,
 		"cash_change": change
 		<= sum(flt(row["amount"]) for row in payments if row["mode_of_payment"] in cash_methods),
-		"outstanding": flt(invoice.outstanding_amount),
+		"outstanding": flt(balance),
 	}

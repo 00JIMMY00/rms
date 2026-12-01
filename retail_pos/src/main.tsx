@@ -1,17 +1,15 @@
+import { TenderEditor } from "./TenderEditor";
 import { render, type ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import Shell, { type Page, type ShellAction, type ShellProduct } from "./Shell";
 import { rpc } from "./api";
 import { restoreLayoutPreferences } from "./cartLayout";
 import {
-  OrderConflict,
+  loadAnnotations,
   addLine,
-  confirmOrder,
   roundPayable,
   getConfig,
-  loadOrder,
   makeLine,
-  saveOrder,
   saveAnnotations,
   type CartLine,
   type OrderDraft,
@@ -21,11 +19,11 @@ import {
   DiscountDialog,
   MetadataDialog,
   OrderModal,
-  PaymentDialog,
   ProductDialog,
 } from "./OrderDialogs";
 import { lazy, Suspense } from "preact/compat";
-import { CustomerDialog, SessionDialog, Settings, Shortcuts } from "./RegisterTools";
+import { CustomerDialog } from "./CustomerDialog";
+import { SessionDialog, Settings, Shortcuts } from "./RegisterTools";
 import {
   bootstrap,
   defaults,
@@ -47,10 +45,18 @@ const Secondary = lazy(() => import("./Secondary"));
 
 const root = document.getElementById("app")!;
 const userKey = "rms-retail:" + root.dataset.user;
-const cacheKey = (ws: Workstation) => userKey + ":draft:" + ws.boot.session?.name;
+const cacheKey = (ws: Workstation) => userKey + ":invoice-draft:" + ws.boot.session?.name;
 const errorMessage = (e: unknown) => (e instanceof Error ? e.message : String(e));
-type Stage = "pay" | "hold" | "confirm" | "switch";
-type Dialog = ShellAction | "metadata" | "product" | "receipt" | "reload" | null;
+const invoiceApi = "rms.api.retail_invoice.";
+async function loadInvoice(name: string) {
+  const invoice = await rpc<OrderDraft>(invoiceApi+"load",{name});
+  const fields = loadAnnotations(name);
+  return {...invoice, lines:invoice.lines.map(line=>({...line,customFields:fields[line.key]}))};
+}
+const quoteOrder = (draft: OrderDraft, customer=draft.customer) =>
+  rpc<{total:number;subtotal:number;tax:number;discount:number}>(invoiceApi+"quote",{cart:{...draft,customer}});
+type Stage = "pay" | "hold" | "switch";
+type Dialog = ShellAction | "metadata" | "product" | "receipt" | "reload" | "returnPayment" | null;
 
 function App() {
   const [lang, language] = useState<Lang>(
@@ -73,9 +79,10 @@ function App() {
   const [draft, setDraft] = useState<OrderDraft>();
   const [page, navigate] = useState<Page>("pos");
   const [dialog, show] = useState<Dialog>(null);
+  const [returnQuote, setReturnQuote] = useState<{amount:number; methods:string[]}>();
+  const [refundMethod, setRefundMethod] = useState("");
   const [busy, working] = useState(false);
   const guard = useRef(false);
-  const [conflictName, conflict] = useState("");
   const [fatal, fail] = useState("");
   const [notice, inform] = useState("");
   const [error, showError] = useState("");
@@ -103,7 +110,6 @@ function App() {
   const session = ws?.boot.session,
     open = session?.status === "Open";
   const kind = ws?.boot.order_types?.find((k) => k.name === draft?.order_type);
-  const isSent = !!draft?.status && ["Confirmed", "In Preparation", "Ready"].includes(draft.status);
 
   const permitted = ws?.boot.permissions || {};
   const catalogKey = JSON.stringify([draft?.store, draft?.brand, draft?.order_type, revision]);
@@ -166,10 +172,7 @@ function App() {
       ) {
         if (!cached.name && cached.client_id) cart = cached;
         else if (cached.name) {
-          const state = await rpc<{ is_closed: boolean }>("get_order_state", {
-            order_name: cached.name,
-          });
-          if (!state.is_closed) cart = cached;
+          if (data.held.some(row => row.name === cached.name)) cart = cached;
         }
       }
     }
@@ -222,27 +225,7 @@ function App() {
     )
       return;
     const timer = setTimeout(() => {
-      const items = draft.lines.map((row) => ({
-        selling_product: row.product,
-        qty: row.qty,
-        option_parent: row.option_parent,
-        modifiers: row.modifiers,
-      }));
-      rpc<{ subtotal: number; discount: number; tax: number; total: number }>(
-        "rms.api.retail_register.quote",
-        {
-          store: draft.store,
-          brand: draft.brand,
-          order_type: draft.order_type,
-          customer: draft.customer,
-          items,
-          discount:
-            draft.pendingDiscount ||
-            (draft.discount_value
-              ? { type: draft.discount_type, value: draft.discount_value, reason: draft.discount_reason }
-              : undefined),
-        }
-      )
+      quoteOrder(draft)
         .then((amounts) => {
           if (active) setQuote({ draft, ...amounts });
         })
@@ -261,11 +244,9 @@ function App() {
     guard.current = true;
     working(true);
     showError("");
-    conflict("");
     try {
       await fn();
     } catch (e) {
-      if (e instanceof OrderConflict) conflict(e.orderName);
       showError(errorMessage(e));
     } finally {
       guard.current = false;
@@ -274,7 +255,7 @@ function App() {
   }
   const held = async () => {
     if (!session || !permitted.can_view_open_orders) return;
-    const list = await rpc<Held[]>("get_open_orders", { session_name: session.name });
+    const list = await rpc<Held[]>(invoiceApi+"held", { session_name: session.name });
     station((prev) => (prev?.boot.session?.name === session.name ? { ...prev, held: list } : prev));
   };
   useEffect(() => {
@@ -305,7 +286,7 @@ function App() {
     );
   }
   function editable(row: CartLine) {
-    return !!draft && !!open && !!permitted.can_checkout && !guard.current && !row.locked && !draft.guest_checks?.length;
+    return !!draft && !!open && !!permitted.can_checkout && !guard.current && !row.locked;
   }
   function removeRowsAfterClear() {
     if (!draft || draft.name || !open || !permitted.can_checkout) return;
@@ -318,7 +299,7 @@ function App() {
   function removeRows(rows: CartLine[]) {
     if (!draft || !rows.length || !rows.every(editable)) return;
     if (draft.name && rows.length === draft.lines.length) {
-      if (!isSent && permitted.can_cancel_orders) show("clear");
+      if (permitted.can_cancel_orders) show("clear");
       else showError(t("This saved order must keep at least one item.", "يجب إبقاء صنف واحد على الأقل في الطلب المحفوظ."));
       return;
     }
@@ -384,7 +365,7 @@ function App() {
     else setLines((lines) => lines.map((line) => line.key === id ? { ...line, qty } : line));
   }
   async function resume(name: string) {
-    const current = await loadOrder(name);
+    const current = await loadInvoice(name);
     if (["Paid", "Cancelled"].includes(current.status || ""))
       throw new Error(t("This order has already closed.", "تم إقفال هذا الطلب."));
     setDraft(current);
@@ -395,53 +376,25 @@ function App() {
       show("session");
       return;
     }
-    const type = ws.boot.order_types?.find((o) => o.name === order.order_type);
-    if (
-      (type?.require_table && !order.dining_table) ||
-      (type?.require_external_reference && !order.external_reference)
-    ) {
-      nextAction(action);
-      show("metadata");
+    if (order.receiptlessReturn) {
+      if (action !== "pay") {
+        inform(t("Finish or exit the return first.", "أكمل المرتجع أو اخرج من وضع الإرجاع أولاً."));
+        return;
+      }
+      const quote = await rpc<{amount:number; methods:string[]}>("rms.api.retail_return.preview", {cart:order});
+      setReturnQuote(quote);
+      setRefundMethod(quote.methods[0] || "");
+      show("returnPayment");
       return;
     }
-    if (action === "pay" || action === "confirm") {
-      const saved = await confirmOrder(order, setDraft);
-      if (action === "pay") show("pay");
-      else {
-        show(null);
-        inform(t("Sent to preparation", "تم إرسال الطلب للتجهيز") + " · " + saved.name);
-      }
-      await held();
+    if (action === "pay") {
+      const totals = await quoteOrder(order);
+      setDraft({...order, grand_total:totals.total, subtotal:totals.subtotal, tax_total:totals.tax});
+      show("pay");
       return;
     }
-    let toHold = order;
-    const discount = order.pendingDiscount;
-    if (discount) {
-      const prepared = ["Confirmed", "In Preparation", "Ready"].includes(order.status || "");
-      if (
-        prepared &&
-        (discount.value !== Number(order.discount_value || 0) ||
-          (discount.value && discount.type !== order.discount_type))
-      ) {
-        throw new Error(
-          t(
-            "Complete payment to apply this discount to the confirmed order, or restore its original discount before holding.",
-            "أكمل التحصيل لتطبيق الخصم على الطلب المؤكد، أو أعد الخصم الأصلي قبل تعليق الطلب."
-          )
-        );
-      }
-      toHold = prepared
-        ? { ...order, pendingDiscount: undefined }
-        : {
-            ...order,
-            pendingDiscount: undefined,
-            discount_type: discount.type,
-            discount_value: discount.value,
-            discount_reason: discount.reason,
-            discount_scope: ws.profile.manual_discount_scope || "Net Total",
-          };
-    }
-    const saved = await saveOrder(toHold);
+    const saved = await rpc<OrderDraft>(invoiceApi+"save",{cart:order});
+    saveAnnotations(saved.name!, order.lines);
     setDraft(saved);
     await held();
     if (action === "switch") await resume(target.current);
@@ -454,13 +407,13 @@ function App() {
     if (guard.current || !ws || !draft) return;
     showError("");
     if (
-      ["hold", "new", "confirm", "pay", "clear", "customer", "discount", "note"].includes(id) &&
+      ["hold", "new", "pay", "clear", "customer", "discount", "note"].includes(id) &&
       !open
     ) {
       show("session");
       return;
     }
-    if (id === "new" || id === "pay" || id === "hold" || id === "confirm") {
+    if (id === "new" || id === "pay" || id === "hold") {
       if (draft.lines.length && (id === "new" || id === "hold") && !permitted.can_view_open_orders)
         return;
       if (!draft.lines.length) {
@@ -471,6 +424,12 @@ function App() {
         return;
       }
       void run(() => perform(id === "new" ? "hold" : id, draft));
+      return;
+    }
+    if (id === "returnMode") {
+      if (!open || draft.name || !permitted.can_request_returns) return;
+      setDraft({...draft, receiptlessReturn:!draft.receiptlessReturn});
+      if (!draft.receiptlessReturn) inform(t("Select the customer and returned items, then review the return.", "اختر العميل والأصناف المرتجعة ثم راجع المرتجع."));
       return;
     }
     if (id === "note") setNote(draft.order_notes || "");
@@ -523,7 +482,6 @@ function App() {
     </OrderModal>
   );
   const code = draft.name || "";
-  const lockedMeta = isSent || !!draft.guest_checks?.length;
   const storeProblem = !ws.boot.store
     ? t(
         "No store is available to this cashier. Assign a local store in RMS to start selling.",
@@ -534,12 +492,7 @@ function App() {
     : "";
   const total = prices?.total ?? draft.grand_total ?? subtotal;
   const rounding = ws.boot.brands?.find((b) => b.name === draft.brand)?.pos_rounding_method;
-  const firstGuest = draft.guest_checks?.find((check) => check.status === "Open");
-  const payable = Math.max(
-    0,
-    roundPayable(firstGuest?.grand_total ?? total, rounding) -
-      Number(draft.reservation_deposit_balance || 0)
-  );
+  const payable = roundPayable(total,rounding);
   const missing = storeProblem || ws.profileError || ws.ordersError || catalogError || quoteError;
   return (
     <>
@@ -553,6 +506,7 @@ function App() {
             showError("");
           }
         }}
+        returnMode={draft.receiptlessReturn}
         canViewInvoices={!!permitted.can_view_sales_history}
         cashier={session?.user_full_name || root.dataset.name || root.dataset.user || ""}
         store={ws.boot.store?.title || ""}
@@ -582,7 +536,7 @@ function App() {
           itemCode: row.itemCode || catalogIndex.get(row.product)?.item_code,
           notes: row.notes,
           whole: row.whole,
-          locked: row.locked || !!draft.guest_checks?.length || !open || !permitted.can_checkout,
+          locked: row.locked || !open || !permitted.can_checkout,
           details: [...row.modifiers.map((m) => m.title), row.notes].filter(Boolean).join(" · "),
         }))}
         totals={{
@@ -630,15 +584,15 @@ function App() {
           configure={(variant) => editOptions(inspected, variant)} remove={() => removeRows([inspected])}/>}
         batchActions={selectedRows.length > 0 && <BatchActions lang={lang} count={selectedRows.length}
           allowed={selectedRows.every(editable)} busy={busy} clear={() => select([])} remove={() => removeRows(selectedRows)}
-          discount={open && permitted.can_apply_manual_discount && !draft.guest_checks?.length ? () => action("discount") : undefined}/>}
+          discount={open && permitted.can_apply_manual_discount ? () => action("discount") : undefined}/>}
         allowed={{
           discount: permitted.can_apply_manual_discount,
-          hold: permitted.can_checkout && permitted.can_view_open_orders,
+          returnMode: open && !draft.name && permitted.can_request_returns && permitted.can_checkout,
+          hold: !draft.receiptlessReturn && permitted.can_checkout && permitted.can_view_open_orders,
           new: !draft.lines.length || permitted.can_view_open_orders,
-          clear: !lockedMeta && (!draft.name || permitted.can_cancel_orders),
+          clear: (!draft.name || permitted.can_cancel_orders),
           pay: permitted.can_checkout,
-          confirm: permitted.can_checkout,
-          customer: !lockedMeta,
+          customer: true,
         }}
       >
         {page === "settings" ? (
@@ -665,6 +619,15 @@ function App() {
               currency={currency}
               lang={lang}
               permissions={permitted}
+              startReturn={open && permitted.can_request_returns && permitted.can_checkout ? () => {
+                navigate("pos");
+                if (draft.receiptlessReturn) return;
+                if (draft.lines.length || draft.name) {
+                  inform(t("Finish or hold the current sale before starting a return.", "أكمل البيع الحالي أو علّقه قبل بدء المرتجع."));
+                  return;
+                }
+                action("returnMode");
+              } : undefined}
             />
           </Suspense>
         ) : page === "invoices" || page === "payments" ? (
@@ -675,7 +638,7 @@ function App() {
       {(error || (missing && page === "pos")) && (
         <div class="retail-alert" role="alert">
           <span>{error || missing}</span>
-          {error && (draft.name || conflictName) && (
+          {error && (draft.name) && (
             <button onClick={() => show("reload")}>{t("Reload order", "إعادة تحميل الطلب")}</button>
           )}
           {error ? (
@@ -716,28 +679,43 @@ function App() {
           onAdd={add}
         />
       )}
+      {dialog === "returnPayment" && returnQuote && (
+        <OrderModal title={t("Return without invoice","إرجاع بدون فاتورة")} busy={busy} onClose={close}>
+          <div class="refund-review">
+            <div class="refund-amount"><Icon name="return" size={26}/><div>
+              <small>{t("Refund total","إجمالي المبلغ المسترد")}</small>
+              <strong dir="ltr">{returnQuote.amount.toLocaleString(lang, {minimumFractionDigits:2, maximumFractionDigits:2})} <small>{currency}</small></strong>
+            </div></div>
+            <div class="refund-customer"><div><small>{t("Customer","العميل")}</small><b>{draft.customer}</b></div>
+              <button disabled={busy} onClick={()=>show("customer")}>{t("Change customer","تغيير العميل")}</button></div>
+            <fieldset disabled={busy}><legend>{t("Refund method","وسيلة رد المبلغ")}</legend>
+              <div class="refund-methods">{returnQuote.methods.map(method=><label key={method}>
+                <input type="radio" name="refund-method" checked={method===refundMethod} onChange={()=>setRefundMethod(method)}/>{method}
+              </label>)}</div>
+            </fieldset>
+            {!returnQuote.methods.length && <p>{t("No refund method is enabled on this till.", "لم يتم تفعيل وسيلة رد في نقطة البيع.")}</p>}
+            {error && <p role="alert">{error}</p>}
+            <button class="refund-confirm" disabled={busy || !refundMethod} onClick={()=>void run(async()=>{
+              const name = await rpc<string>("rms.api.retail_return.submit", {cart:draft, outcome:"Refund", method:refundMethod, expected_total:returnQuote.amount});
+              reset(); refresh(n=>n+1); inform(t("Refund posted","تم رد المبلغ")+" · "+name);
+            })}>{t("Confirm refund","تأكيد رد المبلغ")}</button>
+          </div>
+        </OrderModal>
+      )}
       {dialog === "pay" && (
-        <PaymentDialog
-          order={draft}
-          methods={(session?.payments || ws.profile?.payments || []).map(
-            (row) =>
-              ws.profile?.payments.find((method) => method.mode_of_payment === row.mode_of_payment) ||
-              row
-          )}
-          currency={currency}
-          lang={lang}
-          rounding={rounding}
-          canDiscount={permitted.can_apply_manual_discount}
-          onClose={close}
-          onUpdated={setDraft}
-          onPaid={(result) => {
-            setReceipt({ invoice: result.pos_invoice, order: draft.name! });
-            reset();
-            show("receipt");
-            refresh((n) => n + 1);
-            void held().catch((e) => showError(errorMessage(e)));
-          }}
-        />
+        <OrderModal title={t("Complete the sale","إتمام البيع")} busy={busy} onClose={close} className="checkout-modal split-checkout">
+          <TenderEditor due={roundPayable(draft.grand_total || 0,rounding)} customer={draft.customer}
+            subtitle={t("Retail sale","بيع تجزئة")} currency={currency} methods={ws.profile?.payments || []}
+            t={t} disabled={false} busy={busy} error={error}
+            allowCredit={!!ws.profile?.allow_partial_payment && !!draft.customer && draft.customer !== ws.profile.customer}
+            onPay={(payments,credit_due_date)=>void run(async()=>{
+              const result=await rpc<{pos_invoice:string}>(invoiceApi+"save",{cart:draft,payments,credit_due_date,expected_total:roundPayable(draft.grand_total || 0,rounding)});
+              setReceipt({invoice:result.pos_invoice, order:result.pos_invoice});
+              reset();show("receipt");refresh(n=>n+1);await held();
+            })}>
+            {ws.profile?.allow_partial_payment && draft.customer===ws.profile.customer && <button type="button" onClick={()=>show("customer")}>{t("Choose customer for partial payment","اختيار عميل للدفع الجزئي")}</button>}
+          </TenderEditor>
+        </OrderModal>
       )}
       {dialog === "receipt" && receipt && <ReceiptDialog invoice={receipt.invoice} order={receipt.order}
         success printable={!!permitted.can_reprint_receipts} onClose={close} t={t}/>}
@@ -746,6 +724,20 @@ function App() {
           store={store}
           lang={lang}
           onClose={close}
+          defaultCustomer={ws.profile?.customer}
+          currentCustomer={draft.customer}
+          priceList={ws.profile?.selling_price_list}
+          canViewHistory={!!permitted.can_view_sales_history}
+          currency={currency}
+          compareTotal={async (customer) => {
+            if (!draft.lines.length) return;
+            const currentTotal = prices?.total ?? (draft.pendingDiscount ? undefined : draft.grand_total);
+            const [before, after] = await Promise.all([
+              currentTotal ?? quoteOrder(draft).then((q) => q.total),
+              quoteOrder(draft, customer).then((q) => q.total),
+            ]);
+            if (before !== after) return { before, after };
+          }}
           onPick={(c) => {
             setDraft({ ...draft, customer: c.name, grand_total: undefined, tax_total: undefined });
             close();
@@ -850,7 +842,7 @@ function App() {
             <button
               class="button primary"
               onClick={() => {
-                if (!lockedMeta && (kind?.require_table || kind?.require_external_reference)) {
+                if ((kind?.require_table || kind?.require_external_reference)) {
                   nextAction(undefined);
                   show("metadata");
                 } else close();
@@ -874,24 +866,8 @@ function App() {
             <button
               class="button primary"
               onClick={() => {
-                if (isSent && draft.name)
-                  void run(async () => {
-                    const r = await rpc<{ modified: string; conflict?: boolean }>("update_order_notes", {
-                      order_name: draft.name,
-                      notes: note,
-                      expected_modified: draft.modified,
-                    });
-                    if (r.conflict)
-                      throw new Error(
-                        t("The order changed. Reload it first.", "تغير الطلب. أعد تحميله أولًا.")
-                      );
-                    setDraft({ ...draft, order_notes: note, modified: r.modified });
-                    show(null);
-                  });
-                else {
-                  setDraft({ ...draft, order_notes: note });
-                  close();
-                }
+                setDraft({ ...draft, order_notes: note });
+                close();
               }}
             >
               {t("Save note", "حفظ الملاحظة")}
@@ -923,7 +899,7 @@ function App() {
                 onClick={() =>
                   void run(async () => {
                     if (dialog === "reload") {
-                      const current = await loadOrder(conflictName || code);
+                      const current = await loadInvoice(code);
                       if (["Paid", "Cancelled"].includes(current.status || "")) reset();
                       else {
                         setDraft(current);
@@ -935,8 +911,8 @@ function App() {
                       removeRowsAfterClear();
                       return;
                     }
-                    if (!permitted.can_cancel_orders || lockedMeta) return;
-                    await rpc("cancel_order", { order_name: code });
+                    if (!permitted.can_cancel_orders) return;
+                    await rpc(invoiceApi+"discard", { name: code, modified:draft.modified });
                     reset();
                     await held();
                   })

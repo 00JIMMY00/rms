@@ -17,6 +17,40 @@ def ensure_pos_roles():
 	for role_name in ("POS Cashier", "POS Manager", "Kitchen Operator"):
 		if not frappe.db.exists("Role", role_name):
 			frappe.get_doc({"doctype": "Role", "role_name": role_name, "desk_access": 1}).insert(ignore_permissions=True)
+	ensure_pos_invoice_links()
+	# Product Category is a nested set; populate tree bounds for rows created before this schema.
+	from frappe.utils.nestedset import rebuild_tree
+	rebuild_tree("Product Category")
+	# Table context is valid only for order types that require a dining table.
+	# Normalize legacy Takeaway/Delivery orders so they cannot reserve a dining table.
+	tableless_order_types = frappe.get_all("Order Type", filters={"require_table": 0}, pluck="name")
+	if tableless_order_types:
+		legacy_orders = frappe.get_all("POS Order", filters={"order_type": ["in", tableless_order_types]},
+			fields=["name", "dining_area", "dining_table"])
+		for order in legacy_orders:
+			if order.dining_area or order.dining_table:
+				frappe.db.set_value("POS Order", order.name, {"dining_area": None, "dining_table": None}, update_modified=False)
+
+
+def ensure_retail_invoice_fields():
+	from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
+
+	fields = [
+		("rms_retail_session", "Retail cashier session", "Link", "Cashier Session"),
+		("rms_retail_brand", "Retail brand", "Link", "Restaurant Brand"),
+		("rms_retail_type", "Retail sale type", "Link", "Order Type"),
+		("rms_retail_key", "Retail cart ID", "Data", None),
+		("rms_retail_cart", "Retail cart", "Long Text", None),
+	]
+	create_custom_fields({"POS Invoice": [
+		dict(fieldname=name, label=label, fieldtype=kind, options=options, read_only=1,
+			hidden=1, no_copy=1, unique=int(name=="rms_retail_key"))
+		for name, label, kind, options in fields
+	], "POS Invoice Item": [dict(fieldname="rms_retail_components", label="Retail recipe components",
+		fieldtype="Long Text", read_only=1, hidden=1, no_copy=1)]}, update=True)
+
+
+def ensure_pos_invoice_links():
 	from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 	create_custom_fields({
 		"POS Invoice Item": [{
@@ -40,18 +74,6 @@ def ensure_pos_roles():
 			"insert_after": "payments",
 		}]
 	}, update=True)
-	# Product Category is a nested set; populate tree bounds for rows created before this schema.
-	from frappe.utils.nestedset import rebuild_tree
-	rebuild_tree("Product Category")
-	# Table context is valid only for order types that require a dining table.
-	# Normalize legacy Takeaway/Delivery orders so they cannot reserve a dining table.
-	tableless_order_types = frappe.get_all("Order Type", filters={"require_table": 0}, pluck="name")
-	if tableless_order_types:
-		legacy_orders = frappe.get_all("POS Order", filters={"order_type": ["in", tableless_order_types]},
-			fields=["name", "dining_area", "dining_table"])
-		for order in legacy_orders:
-			if order.dining_area or order.dining_table:
-				frappe.db.set_value("POS Order", order.name, {"dining_area": None, "dining_table": None}, update_modified=False)
 
 
 def ensure_stock_type_translation():

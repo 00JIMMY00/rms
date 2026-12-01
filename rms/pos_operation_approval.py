@@ -138,7 +138,7 @@ def _rebuild(context):
 			expected_modified=context['version'],is_waste=payload['is_waste'],comment=payload['comment'],approval_request_only=True)['operation_context']
 	if context['action']=='Return':
 		return pos.request_pos_return(context['subject'],payload['items'],payload['payments'],payload['action_reason'],
-			comment=payload['comment'],approval_request_only=True)['operation_context']
+			comment=payload['comment'],approval_request_only=True,return_outcome=payload.get('return_outcome','Refund'))['operation_context']
 	frappe.throw(_('Unknown operation.'),frappe.PermissionError)
 
 

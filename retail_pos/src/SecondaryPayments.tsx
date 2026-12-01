@@ -11,6 +11,7 @@ import {
 } from "./SecondaryShared";
 
 interface Till {
+  deposit_options?: Record<string,string[]>;
   movements: { reference: string; title: string; date: string; method: string; amount: number }[];
   methods: string[];
   can_make_payment_entry: boolean;
@@ -138,7 +139,7 @@ export function PaymentActivity({
 }: SecondaryProps) {
   const t: Translate = (en, ar) => (lang === "ar" ? ar : en);
   const canReceive = permissions?.can_view_tables !== false && permissions?.can_checkout !== false;
-  const [direction, setDirection] = useState<"receive" | "pay">(
+  const [direction, setDirection] = useState<"receive" | "pay" | "deposit">(
     page === "expenses" || !canReceive ? "pay" : "receive"
   );
   const [party, setParty] = useState("");
@@ -183,7 +184,9 @@ export function PaymentActivity({
     maximumFractionDigits: 2,
   });
   const shown = filter === "all" ? movements : filter === "receive" ? received : paid;
-  const mode = method || ledger.value?.methods[0] || "";
+  const isDeposit = direction === "deposit";
+  const methods = isDeposit ? Object.keys(ledger.value?.deposit_options || {}) : ledger.value?.methods || [];
+  const mode = methods.includes(method) ? method : methods[0] || "";
   const isReceive = direction === "receive";
   const choices = isReceive
     ? bookings.value
@@ -192,7 +195,7 @@ export function PaymentActivity({
           name: r.name,
           title: r.guest_name + " · " + r.dining_table + " · " + r.starts_at.slice(0, 16),
         }))
-    : expenses.value?.categories;
+    : isDeposit ? (ledger.value?.deposit_options?.[mode] || []).map(name=>({name,title:name})) : expenses.value?.categories;
 
   async function save() {
     if (lock.current || !sessionName || !mode || !party || Number(amount) <= 0) return;
@@ -202,16 +205,16 @@ export function PaymentActivity({
     setNotice("");
     try {
       let message: string;
+      const fingerprint = JSON.stringify([sessionName, direction, party, amount, mode, note]);
+      if (requestId.current?.fingerprint !== fingerprint) {
+        requestId.current = {
+          fingerprint,
+          id: Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+            byte.toString(16).padStart(2, "0")
+          ).join(""),
+        };
+      }
       if (isReceive) {
-        const fingerprint = JSON.stringify([sessionName, party, amount, mode, note]);
-        if (requestId.current?.fingerprint !== fingerprint) {
-          requestId.current = {
-            fingerprint,
-            id: Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
-              byte.toString(16).padStart(2, "0")
-            ).join(""),
-          };
-        }
         const result = await rpc<{ name: string }>("rms.reservation_payments.transact", {
           reservation: party,
           kind: "Receive",
@@ -223,20 +226,21 @@ export function PaymentActivity({
         message = t("Deposit recorded", "تم تسجيل العربون") + " · " + result.name;
         requestId.current = undefined;
       } else {
-        const result = await rpc<{ name: string; requires_approval: boolean }>("create_shift_expense", {
-          expense_category: party,
+        const result = await rpc<{ name: string; requires_approval: boolean }>("rms.api.retail_till.move", {
+          kind:isDeposit ? "Till Deposit" : "Till Expense",session_name:sessionName,request_id:requestId.current.id,target:party,
           amount: Number(amount),
-          mode_of_payment: mode,
-          remarks: note,
+          method: mode,
+          note,
         });
         message =
           (result.requires_approval
             ? t("Pending manager approval", "بانتظار اعتماد المدير")
-            : t("Expense posted", "تم ترحيل المصروف")) +
+            : isDeposit ? t("Till deposit posted","تم ترحيل الإيداع") : t("Expense posted", "تم ترحيل المصروف")) +
           " · " +
           result.name;
         expenses.reload();
       }
+      requestId.current = undefined;
       setAmount("");
       setNote("");
       setNotice(message);
@@ -248,7 +252,7 @@ export function PaymentActivity({
       setBusy(false);
     }
   }
-  function setMode(value: "receive" | "pay") {
+  function setMode(value: "receive" | "pay" | "deposit") {
     setDirection(value);
     setParty("");
     setAmount("");
@@ -320,19 +324,20 @@ export function PaymentActivity({
               </button>
               <button
                 type="button"
-                class={!isReceive ? "is-active" : ""}
+                class={direction==="pay" ? "is-active" : ""}
                 disabled={busy}
                 onClick={() => setMode("pay")}
               >
                 <Icon name="minus" size={17} />
                 {t("Pay", "صرف")}
               </button>
+              {Object.keys(ledger.value?.deposit_options || {}).length > 0 && <button type="button" disabled={busy} class={isDeposit ? "is-active" : ""} onClick={()=>setMode("deposit")}>{t("Deposit out","إيداع من الدرج")}</button>}
             </div>
             <label class="secondary-field">
               <span>
                 {isReceive
                   ? t("Reservation deposit", "عربون الحجز")
-                  : t("Expense category", "نوع المصروف")}
+                  : isDeposit ? t("Destination account","حساب الإيداع") : t("Expense category", "نوع المصروف")}
               </span>
               <div class="secondary-select-wrap">
                 <select
@@ -344,7 +349,7 @@ export function PaymentActivity({
                   <option value="">
                     {isReceive
                       ? t("Select reservation", "اختَر حجزًا")
-                      : t("Select category", "اختَر نوع المصروف")}
+                      : isDeposit ? t("Select destination account","اختر حساب الإيداع") : t("Select category", "اختَر نوع المصروف")}
                   </option>
                   {choices?.map((row) => (
                     <option value={row.name} key={row.name}>
@@ -366,7 +371,7 @@ export function PaymentActivity({
               <p class="secondary-form-message">
                 {isReceive
                   ? t("No upcoming reservations at this store.", "لا توجد حجوزات قادمة في هذا الفرع.")
-                  : t("No expense categories are configured.", "لم يتم إعداد أنواع المصروفات.")}
+                  : isDeposit ? t("Set up a separate back-office Cash or Bank account in this company’s currency.", "أضف حساب خزينة أو بنك منفصلاً بعملة الشركة.") : t("No expense categories are configured.", "لم يتم إعداد أنواع المصروفات.")}
               </p>
             )}
             <label class="secondary-field secondary-amount-field">
@@ -388,14 +393,14 @@ export function PaymentActivity({
             </label>
             <fieldset class="secondary-methods">
               <legend>{t("Payment method", "طريقة الدفع")}</legend>
-              {ledger.value?.methods.map((v) => (
+              {methods.map((v) => (
                 <button
                   key={v}
                   disabled={busy}
                   type="button"
                   class={mode === v ? "is-active" : ""}
                   aria-pressed={mode === v}
-                  onClick={() => setMethod(v)}
+                  onClick={() => {setMethod(v); if(isDeposit) setParty("");}}
                 >
                   <Icon name="wallet" size={18} />
                   {v}
@@ -427,7 +432,7 @@ export function PaymentActivity({
               disabled={busy || !party || !mode || !Number(amount)}
             >
               <Icon name="check" size={18} />
-              {isReceive ? t("Record receipt", "تسجيل سند قبض") : t("Record payment", "تسجيل سند صرف")}
+              {isReceive ? t("Record receipt", "تسجيل سند قبض") : isDeposit ? t("Post deposit","ترحيل الإيداع") : t("Record payment", "تسجيل سند صرف")}
             </button>
             {ledger.value?.can_make_payment_entry && (
               <a target="_blank" rel="noopener" href="/app/payment-entry/new-payment-entry-1">
@@ -437,7 +442,7 @@ export function PaymentActivity({
                 )}
               </a>
             )}
-            {!isReceive &&
+            {direction==="pay" &&
               expenses.value?.pending_expenses.map((row) => (
                 <PendingApproval
                   key={row.name}

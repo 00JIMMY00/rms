@@ -19,6 +19,10 @@ def prevent_duplicate_return_stock(doc, method=None):
 		frappe.throw(_("Consolidate RMS return invoices separately from other returns to avoid duplicate stock movements."))
 	if rms_returns:
 		doc.update_stock = 0
+		if frappe.db.exists("POS Return", {"return_pos_invoice": ["in", list(sources)], "status": "Approved",
+				"return_outcome": "Customer Credit"}) or frappe.db.exists("POS Return", {
+				"return_pos_invoice": ["in", list(sources)], "status": "Approved", "receivable_reduction": [">", 0]}):
+			doc.update_outstanding_for_self = 1
 
 
 def ensure_void_stock_entry_type():

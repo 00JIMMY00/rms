@@ -132,7 +132,7 @@ def balances(store):
 		frappe.throw(_("No cashier session is open."))
 	session.update_expected_amounts()
 	return [
-		{"method": row.mode_of_payment, "expected": row.expected_amount, "actual": row.actual_amount}
+		{"method": row.mode_of_payment, "opening": row.opening_amount, "expected": row.expected_amount, "actual": row.actual_amount}
 		for row in session.payments
 	]
 
@@ -199,6 +199,7 @@ def settle(
 	discount_reason=None,
 	discount_approval_code=None,
 	discount_approval_approver=None,
+	credit_due_date=None,
 ):
 	"""Collect only the order version shown on the till, under the same lock as invoicing."""
 	pos.require_pos_action("can_checkout")
@@ -221,6 +222,8 @@ def settle(
 		order.modified
 	):
 		return {"conflict": True}
+	if pos.has_unconfirmed_items(order):
+		order.confirm()
 	validate_register_tenders(
 		order, check, payments, deposit_amount, discount_type, discount_value, discount_reason
 	)
@@ -234,6 +237,7 @@ def settle(
 		discount_reason=discount_reason,
 		discount_approval_code=discount_approval_code,
 		discount_approval_approver=discount_approval_approver,
+		credit_due_date=credit_due_date,
 	)
 
 

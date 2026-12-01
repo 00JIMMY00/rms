@@ -77,3 +77,79 @@
   border: 0;
   background: white;
 }
+
+.customer-choice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px;
+}
+.customer-choice strong,
+.customer-choice small,
+.customer-account dd {
+  overflow-wrap: anywhere;
+}
+.customer-entry + .customer-entry {
+  padding-block-start: 12px;
+  border-block-start: 1px solid var(--fx-line);
+}
+.customer-account {
+  margin-block: 10px 0;
+  display: grid;
+  gap: 6px;
+}
+.customer-account div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.customer-account dd {
+  margin: 0;
+  text-align: end;
+}
+
+.future-register .refund-review {display:grid; gap:18px; padding:20px 24px 24px; color:var(--fx-text)}
+.refund-review small {display:block; color:var(--fx-muted); font-size:.84rem}
+.refund-review .refund-amount {display:flex; align-items:center; gap:16px; border-radius:12px; padding:18px; color:var(--fx-danger); background:var(--fx-danger-soft)}
+.refund-amount strong {display:block; width:fit-content; font-size:2rem; line-height:1.2; margin-top:4px; font-variant-numeric:tabular-nums}
+.refund-amount strong small {display:inline; color:inherit}
+.refund-customer {display:flex; align-items:center; justify-content:space-between; gap:12px}
+.refund-customer b {display:block; margin-top:4px; overflow-wrap:anywhere}
+.refund-review .refund-customer button,.refund-methods label {border:1px solid var(--fx-line); border-radius:8px; padding:8px 12px; background:var(--fx-panel); color:var(--fx-text)}
+.refund-review fieldset {border:0; padding:0; margin:0; min-width:0}
+.refund-review legend {font-weight:650; margin-bottom:8px}
+.refund-methods {display:grid; grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); gap:8px}
+.refund-methods label {display:flex; align-items:center; gap:8px; cursor:pointer}
+.refund-methods input {accent-color:var(--fx-danger)}
+.refund-methods label:has(:checked) {background:var(--fx-danger-soft); border-color:var(--fx-danger)}
+.refund-review .refund-confirm {border:0; border-radius:8px; background:#9f353a; color:white; font-weight:700; padding:13px}
+.refund-review button:disabled {opacity:.5}
+.app-shell.dense-register.future-register .refund-cart .dynamic-cart-table tbody tr td {background:var(--fx-danger-soft); border-bottom-color:color-mix(in srgb,var(--fx-danger) 30%,var(--fx-line))}
+.app-shell.dense-register.future-register .refund-cart .dynamic-cart-table tbody tr:is(:hover,.is-selected) td {background:color-mix(in srgb,var(--fx-danger) 20%,var(--fx-danger-soft))}
+
+/* Keep the full cart in the refund palette until the cashier exits return mode. */
+.future-register .sale-panel.refund-cart {
+  --fx-panel: #392027;
+  --fx-elevated: #50272f;
+  --fx-footer: #50232c;
+  --fx-line: #83505a;
+  --fx-text: #ffedef;
+  --fx-muted: #e7bbc2;
+  --fx-accent: #ff929f;
+  --fx-accent-ink: #381018;
+  --fx-accent-soft: #5b2832;
+  --fx-hover: #63323c;
+  --fx-danger-soft: #48232b;
+}
+.future-register[data-theme="day"] .sale-panel.refund-cart {
+  --fx-panel: #ffe2e4;
+  --fx-elevated: #ffccd1;
+  --fx-footer: #ffc4cb;
+  --fx-line: #dc9ba6;
+  --fx-text: #471723;
+  --fx-muted: #773946;
+  --fx-accent: #aa203b;
+  --fx-accent-ink: #fff;
+  --fx-accent-soft: #ffb8c2;
+  --fx-hover: #ffbdc6;
+  --fx-danger-soft: #ffd4d9;
+}

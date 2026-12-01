@@ -1,6 +1,7 @@
 import { useState } from "preact/hooks";
 import { Icon, type IconName } from "./Icon";
 import { rpc } from "./api";
+import { AccountSettlement } from "./AccountSettlement";
 import { ReceiptDialog } from "./ReceiptDialog";
 import { ReturnDialog } from "./SecondaryReturn";
 import { PaymentActivity } from "./SecondaryPayments";
@@ -20,17 +21,24 @@ interface Invoice {
   party: string;
   date: string;
   time: string;
-  status: "paid" | "unpaid" | "returned";
+  status: "paid" | "partial" | "unpaid" | "returned";
   total: number;
   outstanding?: number;
   methods: string[];
+  products?: string[];
   currency: string;
   source?: string;
+  customer?: string;
+  due_date?: string;
+  refunds?: { mode_of_payment: string; amount: number }[];
+  customer_credit?: number;
+  receivable_reduction?: number;
 }
 
-function Invoices({ store, currency, sessionName, lang, permissions, page }: SecondaryProps) {
+function Invoices({ store, currency, sessionName, lang, permissions, page, startReturn }: SecondaryProps) {
   const t: Translate = (en, ar) => (lang === "ar" ? ar : en);
   const data = useResource(() => rpc<Invoice[]>("rms.api.retail_activity.invoices", { store }), [store]);
+  const [settling, setSettling] = useState("");
   const [filter, setFilter] = useState("all");
   const [query, setQuery] = useState("");
   const [offset, setOffset] = useState(0);
@@ -41,19 +49,20 @@ function Invoices({ store, currency, sessionName, lang, permissions, page }: Sec
   const labels = {
     all: t("All invoices", "كل الفواتير"),
     paid: t("Paid", "مدفوعة"),
+    partial: t("Partially settled", "مسددة جزئيا"),
     unpaid: t("Unpaid", "غير مدفوعة"),
     returned: t("Returns", "المرتجعات"),
   };
   const rows = list.filter(
     (row) =>
       (filter === "all" ? page !== "returns" || row.status === "returned" : row.status === filter) &&
-      (row.name + " " + row.party + " " + (row.source || ""))
+      [row.name, row.party, row.order, row.source, row.date, ...(row.products || [])].join(" ")
         .toLowerCase()
         .includes(query.trim().toLowerCase())
   );
   const byStatus = (key: string) => list.filter((row) => row.status === key);
   const paid = byStatus("paid"),
-    unpaid = byStatus("unpaid"),
+    unpaid = list.filter((row) => Number(row.outstanding) > 0),
     returned = byStatus("returned");
   const total = paid.reduce((sum, row) => sum + Number(row.total), 0);
   const fmt = new Intl.NumberFormat(lang === "ar" ? "ar-EG" : "en", {
@@ -65,7 +74,7 @@ function Invoices({ store, currency, sessionName, lang, permissions, page }: Sec
   const metrics: [IconName, string, number, string][] = [
     [
       "receipt",
-      t("Collected sales", "المبيعات المحصلة"),
+      t("Settled sales", "المبيعات المسددة"),
       total,
       currency + " · " + paid.length + " " + t("paid invoices", "فواتير مدفوعة"),
     ],
@@ -95,6 +104,9 @@ function Invoices({ store, currency, sessionName, lang, permissions, page }: Sec
           <h1>{t("Invoices", "الفواتير")}</h1>
           <p>{t("Search, print, and return invoices.", "بحث وطباعة وإرجاع الفواتير.")}</p>
         </div>
+        {startReturn && <button class="secondary-invoice-link" onClick={startReturn}>
+          <Icon name="return" size={16}/>{t("Return without invoice", "إرجاع بدون فاتورة")}
+        </button>}
         <span class="secondary-subtle-label">
           <Icon name="receipt" size={17} />
           {t("Recent invoices", "الفواتير الأخيرة")} · {list.length}
@@ -141,7 +153,7 @@ function Invoices({ store, currency, sessionName, lang, permissions, page }: Sec
               type="search"
               aria-label={t("Search invoices", "بحث الفواتير")}
               value={query}
-              placeholder={t("Invoice or customer…", "ابحث بالفاتورة أو العميل…")}
+              placeholder={t("Invoice, customer, item or date…", "الفاتورة أو العميل أو الصنف أو التاريخ…")}
               onInput={(e) => {
                 setQuery(e.currentTarget.value);
                 setOffset(0);
@@ -206,6 +218,11 @@ function Invoices({ store, currency, sessionName, lang, permissions, page }: Sec
                     >
                       {labels[row.status]}
                     </span>
+                    {!!row.outstanding && (
+                      <small>
+                        {fmt.format(row.outstanding)} {row.currency} · {row.due_date}
+                      </small>
+                    )}
                   </td>
                   <td class="secondary-number">
                     <b>{fmt.format(row.total)}</b>
@@ -213,6 +230,15 @@ function Invoices({ store, currency, sessionName, lang, permissions, page }: Sec
                   </td>
                   <td>
                     <div class="secondary-row-actions">
+                      {!!row.outstanding && row.customer && sessionName && (
+                        <button
+                          title={t("Settle invoices", "تسوية الفواتير")}
+                          aria-label={t("Settle invoices", "تسوية الفواتير")}
+                          onClick={() => setSettling(row.customer!)}
+                        >
+                          <Icon name="wallet" size={17} />
+                        </button>
+                      )}
                       <button
                         title={t("Print receipt", "طباعة الإيصال")}
                         aria-label={t("Print receipt", "طباعة الإيصال")}
@@ -224,7 +250,7 @@ function Invoices({ store, currency, sessionName, lang, permissions, page }: Sec
                       <button
                         title={t("Return invoice", "إرجاع الفاتورة")}
                         aria-label={t("Return invoice", "إرجاع الفاتورة")}
-                        disabled={row.status !== "paid" || !sessionName}
+                        disabled={row.status === "returned" || !sessionName}
                         onClick={() => {
                           setNotice("");
                           setReturnInvoice(row.name);
@@ -279,12 +305,61 @@ function Invoices({ store, currency, sessionName, lang, permissions, page }: Sec
           </div>
         </div>
       </div>
-      {receipt && (
-        receipt.order ? <ReceiptDialog invoice={receipt.name} order={receipt.order} t={t} onClose={() => setReceipt(undefined)} printable={canPrint} /> :
-          <ActivityDialog title={receipt.name} close={() => setReceipt(undefined)}><div class="modal-body activity-form">
-            <strong>{receipt.party}</strong><span>{receipt.date} · {receipt.time}</span><span>{receipt.source}</span>
-            <b>{fmt.format(receipt.total)} {receipt.currency}</b></div></ActivityDialog>
+      {settling && (
+        <ActivityDialog title={t("Settle invoices", "تسوية الفواتير")} close={() => setSettling("")}>
+          <div class="modal-body">
+            <AccountSettlement
+              store={store}
+              customer={settling}
+              t={t}
+              onPosted={(doc) => {
+                setSettling("");
+                setNotice(t("Settlement posted", "تم ترحيل التسوية") + " · " + doc);
+                data.reload();
+              }}
+            />
+          </div>
+        </ActivityDialog>
       )}
+      {receipt &&
+        (receipt.order ? (
+          <ReceiptDialog
+            invoice={receipt.name}
+            order={receipt.order}
+            t={t}
+            onClose={() => setReceipt(undefined)}
+            printable={canPrint}
+          />
+        ) : (
+          <ActivityDialog title={receipt.name} close={() => setReceipt(undefined)}>
+            <div class="modal-body activity-form">
+              <strong>{receipt.party}</strong>
+              <span>
+                {receipt.date} · {receipt.time}
+              </span>
+              <span>{receipt.source}</span>
+              <b>
+                {fmt.format(receipt.total)} {receipt.currency}
+              </b>
+              {receipt.refunds?.map((p) => (
+                <span key={p.mode_of_payment}>
+                  {t("Refund", "رد المبلغ")} · {p.mode_of_payment} · {fmt.format(p.amount)}{" "}
+                  {receipt.currency}
+                </span>
+              ))}
+              {!!receipt.receivable_reduction && (
+                <span>
+                  {t("Balance reduced", "تخفيض المستحق")} · {fmt.format(receipt.receivable_reduction)}
+                </span>
+              )}
+              {!!receipt.customer_credit && (
+                <span>
+                  {t("Customer credit", "رصيد دائن للعميل")} · {fmt.format(receipt.customer_credit)}
+                </span>
+              )}
+            </div>
+          </ActivityDialog>
+        ))}
       {returnInvoice && (
         <ReturnDialog
           key={returnInvoice}

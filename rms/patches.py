@@ -82,3 +82,29 @@ def migrate_product_modifier_limits():
 	for doctype in ("Selling Product Modifier Group", "Selling Product"):
 		frappe.db.set_value("DocType", doctype, "modified", frappe.utils.now_datetime(), update_modified=False)
 		frappe.clear_cache(doctype=doctype)
+
+
+def restore_retail_invoice_line_links():
+	"""Recover missing return provenance only for uniquely matching original sale lines."""
+	from rms.setup import ensure_pos_invoice_links
+
+	ensure_pos_invoice_links()
+	rows = frappe.db.sql("""
+		select i.name as invoice_line, min(l.name) as order_line
+		from `tabPOS Order` o
+		join `tabPOS Invoice` v on v.name=o.pos_invoice and v.customer=o.customer
+		join `tabPOS Invoice Item` i on i.parent=v.name
+		join `tabPOS Order Item` l on l.parent=o.name and l.item=i.item_code
+			and l.uom=i.uom and l.qty-coalesce(l.cancelled_qty,0)=i.qty and l.selling_price=i.rate
+		where o.status='Paid' and v.docstatus=1 and v.is_return=0
+			and coalesce(i.rms_pos_order_item,'')=''
+			and not exists (select 1 from `tabPOS Invoice Item` sibling
+				where sibling.parent=i.parent and sibling.item_code=i.item_code and sibling.name!=i.name)
+			and not exists (select 1 from `tabPOS Order Item` other
+				where other.parent=o.name and coalesce(trim(other.modifiers),'') not in ('','[]'))
+		group by i.name having count(*)=1
+	""", as_dict=True)
+	for row in rows:
+		frappe.db.set_value("POS Invoice Item", row.invoice_line, "rms_pos_order_item", row.order_line,
+			update_modified=False)
+	return len(rows)

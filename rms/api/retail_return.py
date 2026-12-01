@@ -1,0 +1,121 @@
+"""Return merchandise at current register prices without an original invoice."""
+
+import frappe
+from frappe import _
+from frappe.utils import flt
+
+from rms.api import pos, retail_credit, retail_invoice
+from rms.api.retail_register import current_session
+from rms.reservation_payments import DEPOSIT_METHOD
+from rms.stock import create_material_receipt
+from rms.taxes import prevent_pos_item_price_autoinsert
+
+
+def prepare(cart, session):
+	pos.require_pos_action("can_request_returns")
+	if cart.get("name") or not cart.get("customer"):
+		frappe.throw(_("Choose a customer and use a new cart for this return."))
+	model = retail_invoice.price(cart, session)
+	profile = frappe.get_doc("POS Profile", session.pos_profile)
+	invoice = model.calculate_tax_preview(apply_discount=True, return_invoice=True)
+	_mapping, components = retail_invoice.configure_invoice_items(model, invoice, profile)
+	invoice.is_return = 1
+	for row in invoice.items:
+		row.qty *= -1
+	for tax in invoice.taxes:
+		if tax.charge_type == "Actual":
+			tax.tax_amount *= -1
+	invoice.discount_amount *= -1
+	invoice.flags.rms_pos_rounding_method = (
+		frappe.get_cached_value("Restaurant Brand", model.restaurant_brand, "pos_rounding_method")
+		or "Nearest"
+	)
+	invoice.calculate_taxes_and_totals()
+	amount = -flt(invoice.rounded_total, 2)
+	if amount <= 0:
+		frappe.throw(_("The return must have a positive value."))
+	tenders = {r.mode_of_payment for r in session.payments} - {DEPOSIT_METHOD}
+	methods = [
+		r.mode_of_payment for r in profile.payments if r.allow_in_returns and r.mode_of_payment in tenders
+	]
+	return invoice, components, dict(amount=amount, methods=methods)
+
+
+@frappe.whitelist()
+def preview(cart: dict):
+	return prepare(cart, current_session(cart["store"]))[-1]
+
+
+@frappe.whitelist(methods=["POST"])
+def submit(cart: dict, outcome: str, expected_total, method=None):
+	from erpnext.accounts.doctype.sales_invoice.sales_invoice import get_bank_cash_account
+
+	pos.require_pos_action("can_request_returns")
+	session = current_session(cart["store"])
+	if frappe.db.get_value("Cashier Session", session.name, "status", for_update=True) != "Open":
+		frappe.throw(_("Open the cashier session."))
+	key = retail_credit.operation_id(cart.get("client_id"))
+	signature = retail_credit.fingerprint(
+		[cart, outcome, method, format(retail_credit.money(expected_total), ".2f")]
+	)
+	prior = frappe.db.get_value(
+		"POS Invoice",
+		{"rms_retail_key": key},
+		["name", "docstatus", "is_return", "rms_retail_cart", "rms_retail_session"],
+		as_dict=True,
+		for_update=True,
+	)
+	if prior:
+		if (
+			prior.docstatus == 1
+			and prior.is_return
+			and prior.rms_retail_session == session.name
+			and frappe.parse_json(prior.rms_retail_cart).get("_request_hash") == signature
+		):
+			return prior.name
+		frappe.throw(_("This cart already belongs to a different transaction."))
+	invoice, components, options = prepare(cart, session)
+	if outcome != "Refund" or method not in options["methods"]:
+		frappe.throw(_("Choose an available refund method."))
+	amount = options["amount"]
+	if retail_credit.money(expected_total) != retail_credit.money(amount):
+		frappe.throw(_("Return value changed. Review the return again."))
+	invoice.rms_retail_session = session.name
+	invoice.rms_retail_brand = cart["brand"]
+	invoice.rms_retail_type = cart["order_type"]
+	invoice.rms_retail_key = key
+	invoice.rms_retail_cart = frappe.as_json(
+		dict(lines=cart["lines"], outcome=outcome, _request_hash=signature)
+	)
+	invoice.remarks = cart.get("order_notes") or _("Return without original invoice")
+	invoice.set("payments", [])
+	invoice.append(
+		"payments",
+		dict(
+			mode_of_payment=method,
+			amount=-amount,
+			account=get_bank_cash_account(method, invoice.company).get("account"),
+			type=frappe.get_cached_value("Mode of Payment", method, "type"),
+		),
+	)
+	actor = frappe.session.user
+	try:
+		frappe.set_user("Administrator")
+		with (
+			pos.allow_rms_cashier_session_pos_invoice(invoice, session, actor),
+			prevent_pos_item_price_autoinsert(invoice),
+		):
+			invoice.flags.ignore_permissions = True
+			invoice.insert(ignore_permissions=True)
+			invoice.owner = actor
+			frappe.db.set_value("POS Invoice", invoice.name, "owner", actor, update_modified=False)
+			invoice.submit()
+		if flt(invoice.rounded_total, 2) != -amount:
+			frappe.throw(_("Posted return differs from the reviewed amount."))
+		note = retail_credit.post_individual_invoice(invoice)
+		if note.return_against or flt(note.outstanding_amount, 2) != 0:
+			frappe.throw(_("Posted credit note differs from the return."))
+		create_material_receipt(invoice.company, components, invoice.name)
+	finally:
+		frappe.set_user(actor)
+	return invoice.name

@@ -1,5 +1,5 @@
 import { useRef, useState } from "preact/hooks";
-import { rpc } from "./api";
+import { rpc, transactionId } from "./api";
 import { ActivityDialog, Problem, errorText, useResource, type Translate } from "./SecondaryShared";
 
 interface ReturnLine {
@@ -10,6 +10,7 @@ interface ReturnLine {
   must_be_whole_number: boolean;
 }
 interface ReturnContext {
+  can_credit?: boolean;
   lines: ReturnLine[];
   refund_methods: { mode_of_payment: string }[];
   action_reasons?: { name: string; reason: string }[];
@@ -39,12 +40,20 @@ export function ReturnDialog({
     [store, invoice]
   );
   const lines = context.value?.lines || [];
+  const [credit, setCredit] = useState(false);
   const [quantities, setQuantities] = useState<Record<string, string>>({});
   const [reason, setReason] = useState("");
   const [method, setMethod] = useState("");
   const [waste, setWaste] = useState(false);
   const [comment, setComment] = useState("");
-  const [quote, setQuote] = useState<{ refund_total: number; currency: string }>();
+  const [quote, setQuote] = useState<{
+    refund_total: number;
+    currency: string;
+    receivable_reduction: number;
+    customer_credit: number;
+    refund_payment: number;
+    payments: { mode_of_payment: string; amount: number }[];
+  }>();
   const [approval, setApproval] = useState<Result>();
   const [manager, setManager] = useState("");
   const [code, setCode] = useState("");
@@ -76,21 +85,35 @@ export function ReturnDialog({
     }
   }
   async function submit() {
-    const args = { source_pos_invoice: invoice, items, action_reason: reason };
+    const args = {
+      source_pos_invoice: invoice,
+      items,
+      action_reason: reason,
+      return_outcome: credit ? "Customer Credit" : "Refund",
+    };
     if (!quote) {
-      setQuote(await rpc("preview_pos_return", args));
+      setQuote(await rpc("preview_pos_return", { ...args, preferred_method: mode }));
     } else {
-      const result = await rpc<Result>("request_pos_return", {
+      const payload = {
         ...args,
-        payments: [{ mode_of_payment: mode, amount: quote.refund_total }],
+        payments: quote.payments,
+        expected_reduction: quote.receivable_reduction,
         comment,
+      };
+      const request = transactionId(store + ":return", payload);
+      const result = await rpc<Result>("request_pos_return", {
+        ...payload,
+        request_id: request.id,
         approval_approver: manager || undefined,
         approval_code: code || undefined,
       });
       if (result.requires_manager_authorization) {
         setApproval(result);
         setManager(result.approvers?.[0]?.user || "");
-      } else if (result.name) completed(result.name);
+      } else if (result.name) {
+        request.completed();
+        completed(result.name);
+      }
     }
   }
   return (
@@ -121,6 +144,15 @@ export function ReturnDialog({
         {lines.length > 0 && (
           <>
             <fieldset disabled={busy || !!quote} class="activity-form">
+              <button
+                type="button"
+                class="secondary-button"
+                onClick={() =>
+                  setQuantities(Object.fromEntries(lines.map((r) => [r.name, String(r.qty)])))
+                }
+              >
+                {t("Return all remaining items", "إرجاع كل الأصناف المتاحة")}
+              </button>
               {lines.map((row) => (
                 <label class="activity-return-line" key={row.name}>
                   <span>
@@ -151,14 +183,26 @@ export function ReturnDialog({
                   ))}
                 </select>
               </label>
-              <label class="secondary-field">
-                <span>{t("Refund method", "طريقة رد المبلغ")}</span>
-                <select required value={mode} onChange={(e) => setMethod(e.currentTarget.value)}>
-                  {context.value?.refund_methods.map((row) => (
-                    <option key={row.mode_of_payment}>{row.mode_of_payment}</option>
-                  ))}
-                </select>
-              </label>
+              {context.value?.can_credit && (
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={credit}
+                    onChange={(e) => setCredit(e.currentTarget.checked)}
+                  />{" "}
+                  {t("Issue customer credit", "إصدار رصيد دائن للعميل")}
+                </label>
+              )}
+              {!credit && !!context.value?.refund_methods.length && (
+                <label class="secondary-field">
+                  <span>{t("Preferred refund method", "طريقة الرد المفضلة")}</span>
+                  <select required value={mode} onChange={(e) => setMethod(e.currentTarget.value)}>
+                    {context.value?.refund_methods.map((row) => (
+                      <option key={row.mode_of_payment}>{row.mode_of_payment}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <label>
                 <input
                   type="checkbox"
@@ -181,6 +225,20 @@ export function ReturnDialog({
               <strong>
                 {t("Refund total", "إجمالي مبلغ الرد")} · {quote.refund_total} {quote.currency}
               </strong>
+            )}
+            {quote && (
+              <div>
+                {t("Debt reduction", "تخفيض المديونية")} · {quote.receivable_reduction} {quote.currency}
+                <br />
+                {t("Customer credit", "رصيد دائن")} · {quote.customer_credit} {quote.currency}
+                <br />
+                {t("Tender refund", "المبلغ المردود")} · {quote.refund_payment} {quote.currency}
+                {quote.payments.map((p) => (
+                  <div key={p.mode_of_payment}>
+                    {p.mode_of_payment} · {p.amount} {quote.currency}
+                  </div>
+                ))}
+              </div>
             )}
             {approval && (
               <div class="activity-form">
@@ -253,7 +311,10 @@ export function ReturnDialog({
               <button
                 class="button primary"
                 disabled={
-                  busy || !items.length || !reason || !mode || (!!approval && (!manager || !code))
+                  busy ||
+                  !items.length ||
+                  !reason ||
+                  (!!approval && (!manager || !code))
                 }
               >
                 {quote ? t("Confirm return", "تأكيد المرتجع") : t("Preview refund", "مراجعة مبلغ الرد")}
