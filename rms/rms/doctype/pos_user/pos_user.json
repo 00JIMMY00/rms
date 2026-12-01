@@ -26,6 +26,7 @@
     "can_reprint_receipts",
     "sales_section",
     "can_checkout",
+    "can_write_off_residual",
     "can_edit_open_orders",
     "can_cancel_orders",
     "can_payout",
@@ -172,6 +173,13 @@
       "fieldtype": "Check",
       "label": "Create and Complete Sales",
       "default": "1"
+    },
+    {
+      "fieldname": "can_write_off_residual",
+      "label": "Write Off Small Invoice Balances",
+      "fieldtype": "Check",
+      "default": "0",
+      "description": "Requires Journal Entry posting rights. The open POS Profile sets the maximum amount."
     },
     {
       "fieldname": "can_edit_open_orders",

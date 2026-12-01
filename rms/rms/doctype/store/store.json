@@ -30,6 +30,7 @@
     "pos_profile",
     "accounting_section",
     "manual_discount_scope",
+    "retail_return_days",
     "order_type_taxes",
     "hours_section",
     "working_hours",
@@ -165,6 +166,14 @@
       "options": "Net Total\nGrand Total",
       "default": "Net Total",
       "description": "Cashier discounts use this base and cannot change it at checkout."
+    },
+    {
+      "fieldname": "retail_return_days",
+      "label": "Return Window (Days)",
+      "fieldtype": "Int",
+      "default": "0",
+      "non_negative": 1,
+      "description": "Last permitted return date is the sale date plus this many days. Zero allows returns without a deadline."
     },
     {
       "fieldname": "order_type_taxes",

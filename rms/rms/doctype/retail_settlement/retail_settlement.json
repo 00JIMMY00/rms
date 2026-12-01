@@ -56,7 +56,7 @@
       "label": "Settlement source",
       "fieldtype": "Select",
       "read_only": 1,
-      "options": "Receipt\nPayment Entry\nSales Invoice\nTill Deposit\nTill Expense"
+      "options": "Receipt\nPayment Entry\nSales Invoice\nTill Deposit\nTill Expense\nWrite Off"
     },
     {
       "fieldname": "source_name",

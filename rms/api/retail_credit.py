@@ -163,9 +163,14 @@ def balances(store: str, customer: str):
 		if frappe.has_permission("Payment Entry")
 		else []
 	)
+	from rms.api.retail_writeoff import eligible_invoices, permitted_limit
+
+	write_off_limit = permitted_limit(frappe.get_doc("POS Profile", session.pos_profile))
 	return {
 		"currency": currency,
 		"invoices": invoices,
+		"write_off_limit": write_off_limit,
+		"write_off_invoices": eligible_invoices(session, invoices, write_off_limit),
 		"credits": credits,
 		"advances": advances,
 		"methods": [
@@ -449,7 +454,19 @@ def plan_refund(tenders, amount, preferred=None):
 	return result
 
 
-def return_split(source, profile, total, outcome="Refund"):
+def invoice_write_off(invoice, customer):
+	return frappe.db.sql(
+		"""
+			select coalesce(sum(j.credit_in_account_currency), 0)
+			from `tabJournal Entry Account` j join `tabRetail Settlement` s on s.source_name=j.parent
+			where s.source_type='Write Off' and j.docstatus=1 and j.reference_type='Sales Invoice'
+				and j.reference_name=%s and j.party_type='Customer' and j.party=%s
+		""",
+		(invoice, customer),
+	)[0][0]
+
+
+def return_split(source, profile, total, outcome="Refund", exclude_return=None):
 	if outcome not in ("Refund", "Customer Credit"):
 		frappe.throw(_("Choose a valid return outcome."))
 	value = money(flt(total, 2))
@@ -464,6 +481,23 @@ def return_split(source, profile, total, outcome="Refund"):
 			or sale.currency != sale.party_account_currency
 		):
 			frappe.throw(_("Review the posted receivable for this customer."))
+		# A written-off residual is neither a receipt nor spendable customer credit.
+		written_off = invoice_write_off(sale.name, source.customer)
+		if written_off:
+			previous = frappe.db.sql(
+				"""
+				select coalesce(sum(refund_total), 0) from `tabPOS Return`
+				where source_pos_invoice=%s and name!=%s and status in ('Pending Approval','Approved')
+			""",
+				(source.name, exclude_return or ""),
+			)[0][0]
+			payable = source.rounded_total if source.rounded_total is not None else source.grand_total
+			if value + money(previous) + money(written_off) > money(payable):
+				frappe.throw(
+					_(
+						"This return includes a written-off balance. Reverse the write-off journal before returning that amount."
+					)
+				)
 		debt = min(value, max(Decimal(0), money(sale.outstanding_amount)))
 	credit = value - debt if outcome == "Customer Credit" else Decimal(0)
 	if outcome == "Customer Credit" or debt:

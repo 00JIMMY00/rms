@@ -1,7 +1,7 @@
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import flt
+from frappe.utils import add_days, cint, flt, formatdate, getdate
 
 from rms.streaming_replica import upstream, validate as validate_replica
 
@@ -11,6 +11,18 @@ from rms.snapshots import parse_json_rows
 def get_return_refund_total(invoice):
 	rounded_total = getattr(invoice, "rounded_total", None)
 	return abs(flt(invoice.grand_total if rounded_total is None else rounded_total))
+
+
+def return_window_closed(store, posting_date, *, explain=False):
+	days = cint(frappe.db.get_value("Store", store, "retail_return_days"))
+	if not days:
+		return False
+	deadline = add_days(getdate(posting_date), days)
+	if getdate() <= deadline:
+		return False
+	if explain:
+		frappe.throw(_("The return window for this invoice ended on {0}.").format(formatdate(deadline)))
+	return True
 
 
 def normalize_return_rounding(invoice, method=None):
@@ -58,11 +70,12 @@ class POSReturn(Document):
 		session = frappe.db.get_value("Cashier Session", self.cashier_session,
 			["store", "user", "pos_profile", "status"], as_dict=True)
 		source = frappe.db.get_value("POS Invoice", self.source_pos_invoice,
-			["docstatus", "is_return", "customer"], as_dict=True)
+			["docstatus", "is_return", "customer", "posting_date"], as_dict=True)
 		if not session or session.status != "Open" or session.store != self.store:
 			frappe.throw(_("Return requires an Open Cashier Session for the selected Store."))
 		if not source or source.docstatus != 1 or source.is_return:
 			frappe.throw(_("Choose a submitted, non-return POS Invoice from this Store."))
+		return_window_closed(self.store, source.posting_date, explain=True)
 		self.customer = source.customer
 		if not self.items:
 			frappe.throw(_("Add at least one returned item."))
@@ -90,7 +103,7 @@ class POSReturn(Document):
 		from rms.api.retail_credit import money, refundable_tenders, return_split
 		source_doc = frappe.get_doc("POS Invoice", self.source_pos_invoice)
 		profile = frappe.get_doc("POS Profile", session.pos_profile)
-		plan = return_split(source_doc, profile, self.refund_total, self.return_outcome or "Refund")
+		plan = return_split(source_doc, profile, self.refund_total, self.return_outcome or "Refund", self.name)
 		previous_value = frappe.db.sql("""select coalesce(sum(refund_total),0) from `tabPOS Return`
 			where source_pos_invoice=%s and name!=%s and status in ('Approved','Pending Approval')""",
 			(self.source_pos_invoice, self.name or ""))[0][0]

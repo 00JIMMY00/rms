@@ -18,6 +18,12 @@ const money = new Intl.NumberFormat("en-EG", { minimumFractionDigits: 2, maximum
 const display = (cents: number) => money.format(cents / 100);
 const inputValue = (cents: number) => (cents / 100).toFixed(2);
 
+function dueIn(days: number) {
+  const date = new Date();
+  date.setDate(date.getDate() + days);
+  return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
+}
+
 export function parseTenderCents(raw: string): number | undefined {
   const text = raw
     .trim()
@@ -223,17 +229,26 @@ export function TenderEditor({
               {t("Leave a balance on account", "ترك رصيد آجل على العميل")}
             </label>
             {credit && (
+              <>
               <label>
                 {t("Due date", "تاريخ الاستحقاق")}
                 <input
                   class="input"
                   type="date"
+                  min={dueIn(0)}
                   required
                   value={dueDate}
                   disabled={busy}
                   onInput={(e) => setDueDate(e.currentTarget.value)}
                 />
               </label>
+              <div class="checkout-quick-amounts">
+                {[0,7,30].map(days => <button type="button" key={days} disabled={busy}
+                  aria-pressed={dueDate===dueIn(days)} onClick={()=>setDueDate(dueIn(days))}>
+                  {days===0 ? t("Today","اليوم") : days+" "+t("days","أيام")}
+                </button>)}
+              </div>
+              </>
             )}
           </div>
         )}

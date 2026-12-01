@@ -11,6 +11,8 @@ type Account = {
   methods: string[];
   can_receive: boolean;
   can_reconcile: boolean;
+  write_off_limit: number;
+  write_off_invoices: string[];
 };
 
 const api = "rms.api.retail_credit.";
@@ -28,6 +30,8 @@ export function AccountSettlement({
 }) {
   const data = useResource(() => rpc<Account>(api + "balances", { store, customer }), [store, customer]);
   const [selected, setSelected] = useState("");
+  const [writeOffInvoice, setWriteOffInvoice] = useState("");
+  const [writeOffReason, setWriteOffReason] = useState("");
   const [method, setMethod] = useState("");
   const [received, setReceived] = useState("");
   const [reference, setReference] = useState("");
@@ -43,6 +47,7 @@ export function AccountSettlement({
     ...(account.can_receive && account.methods.length
       ? [{ type: "Receipt", name: "", available: 0, label: t("New receipt", "تحصيل جديد") }]
       : []),
+    ...(account.write_off_invoices?.length ? [{type:"Write Off", name:"", available:0, label:t("Write off small balance","شطب رصيد متبقٍ")}] : []),
     ...(account.can_reconcile
       ? [
           ...account.credits.map((row) => ({
@@ -63,6 +68,9 @@ export function AccountSettlement({
   const source = sources.find((row) => row.type + "/" + row.name === selected) || sources[0];
   if (!source) return <p>{t("No settlement sources available.", "لا توجد مصادر تسوية متاحة.")}</p>;
   const paymentMethod = method || account.methods[0];
+  const writingOff = source.type === "Write Off";
+  const eligible = account.invoices.filter(row => account.write_off_invoices?.includes(row.name));
+  const residual = eligible.find(row => row.name === writeOffInvoice) || eligible[0];
   const receipt = source.type === "Receipt";
   const allocations = Object.fromEntries(
     account.invoices
@@ -72,16 +80,25 @@ export function AccountSettlement({
   const applied = Object.values(allocations).reduce((n, value) => n + Math.round(value * 100), 0) / 100;
   const available = receipt ? Number(received) : source.available;
   const remaining = Math.round((available - applied) * 100) / 100;
+  const ready = writingOff ? !!residual && !!writeOffReason.trim() : applied > 0 && remaining >= 0;
   return (
     <form
       class="order-fields"
       onSubmit={async (e) => {
         e.preventDefault();
-        if (lock.current || applied <= 0 || remaining < 0) return;
+        if (lock.current || !ready) return;
         lock.current = true;
         setBusy(true);
         setError("");
         try {
+          if (writingOff) {
+            const args = {store, customer, invoice:residual.name, amount:residual.outstanding_amount, reason:writeOffReason.trim()};
+            const request = transactionId("write-off", args);
+            const result = await rpc<{document:string}>("rms.api.retail_writeoff.post", {...args, request_id:request.id});
+            request.completed();
+            onPosted(result.document);
+            return;
+          }
           const args = {
             store,
             customer,
@@ -162,7 +179,18 @@ export function AccountSettlement({
             </label>
           </>
         )}
-        {account.invoices.map((row) => (
+        {writingOff && residual && <>
+          <label>{t("Invoice to write off", "الفاتورة المراد شطب رصيدها")}
+            <select class="input" value={residual.name} onChange={e=>setWriteOffInvoice(e.currentTarget.value)}>
+              {eligible.map(row=><option key={row.name} value={row.name}>{row.name} · {Number(row.outstanding_amount).toFixed(2)} {account.currency}</option>)}
+            </select>
+          </label>
+          <small>{t("Write-off limit", "الحد الأقصى للشطب")} · {Number(account.write_off_limit).toFixed(2)} {account.currency}</small>
+          <label>{t("Reason for write-off", "سبب شطب الرصيد")}
+            <input class="input" required maxLength={140} value={writeOffReason} onInput={e=>setWriteOffReason(e.currentTarget.value)}/>
+          </label>
+        </>}
+        {!writingOff && account.invoices.map((row) => (
           <label key={row.name}>
             {row.name} · {t("Due", "تاريخ الاستحقاق")} {row.due_date} ·{" "}
             {Number(row.outstanding_amount).toFixed(2)} {account.currency}
@@ -179,17 +207,17 @@ export function AccountSettlement({
             />
           </label>
         ))}
-        <p aria-live="polite">
+        {!writingOff && <p aria-live="polite">
           {t("Allocated", "المخصص")} {applied.toFixed(2)} {account.currency} ·{" "}
           {t("Unallocated", "غير المخصص")} {remaining.toFixed(2)} {account.currency}
-        </p>
+        </p>}
         {error && (
           <p role="alert" class="order-error">
             {error}
           </p>
         )}
-        <button class="button primary" disabled={busy || applied <= 0 || remaining < 0}>
-          {t("Post settlement", "ترحيل التسوية")}
+        <button class="button primary" disabled={busy || !ready}>
+          {writingOff ? t("Write off balance", "تأكيد شطب الرصيد") + " · " + Number(residual.outstanding_amount).toFixed(2) + " " + account.currency : t("Post settlement", "ترحيل التسوية")}
         </button>
       </fieldset>
     </form>

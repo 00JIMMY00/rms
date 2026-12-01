@@ -238,7 +238,7 @@ def return_context(store, invoice_name):
 	session = pos.get_user_session(store)
 	if not session or session.status != "Open":
 		frappe.throw(_("Open your Cashier Session before requesting a return."))
-	lines = pos.get_returnable_sale_items(invoice_name, session=session)
+	lines = pos.get_returnable_sale_items(invoice_name, session=session, explain_deadline=True)
 	profile = frappe.get_doc("POS Profile", session.pos_profile)
 	return {
 		"can_credit": bool(lines and profile.allow_partial_payment and frappe.db.get_value("POS Invoice", invoice_name, "customer") != profile.customer),

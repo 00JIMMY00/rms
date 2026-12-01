@@ -71,12 +71,16 @@ def get_receipt(order_name, invoice_name):
 	total = flt(invoice.rounded_total if invoice.rounded_total is not None else invoice.grand_total)
 	discount = flt(invoice.discount_amount)
 	tax = flt(invoice.total_taxes_and_charges)
+	written_off = 0
 	balance = invoice.outstanding_amount
 	if balance and invoice.consolidated_invoice:
+		from rms.api.retail_credit import invoice_write_off
+		written_off = flt(invoice_write_off(invoice.consolidated_invoice, invoice.customer))
 		balance = frappe.db.get_value("Sales Invoice", invoice.consolidated_invoice, "outstanding_amount")
 	return {
 		"due_date": invoice.due_date,
 		"at_sale": invoice.outstanding_amount,
+		"written_off": written_off,
 		"invoice": invoice.name,
 		"date": invoice.posting_date,
 		"time": str(invoice.posting_time or "").split(".")[0],

@@ -3657,19 +3657,21 @@ def get_returnable_sales(store):
 	return {"invoices": rows, "refund_methods": methods, "action_reasons": reasons}
 
 
-def get_returnable_sale_items(invoice_name, session=None):
-	from rms.rms.doctype.pos_return.pos_return import POSReturn
+def get_returnable_sale_items(invoice_name, session=None, *, explain_deadline=False):
+	from rms.rms.doctype.pos_return.pos_return import POSReturn, return_window_closed
 
 	session = session or get_user_session()
 	if not session or session.status != "Open":
 		return []
-	invoice = frappe.db.get_value("POS Invoice", invoice_name, ["docstatus", "is_return"], as_dict=True)
+	invoice = frappe.db.get_value("POS Invoice", invoice_name, ["docstatus", "is_return", "posting_date"], as_dict=True)
 	if not invoice or invoice.docstatus != 1 or invoice.is_return:
 		return []
 	order = get_pos_order_for_invoice(invoice_name, ["status", "store", "restaurant_brand", "order_type"])
 	if (not order or order.status != "Paid" or order.store != session.store
 			or not is_pos_scope_allowed("brand", order.restaurant_brand)
 			or not is_pos_scope_allowed("order_type", order.order_type)):
+		return []
+	if return_window_closed(session.store, invoice.posting_date, explain=explain_deadline):
 		return []
 	rows = frappe.get_all("POS Invoice Item", filters={"parent": invoice_name, "parenttype": "POS Invoice"},
 		fields=["name", "item_code", "qty", "rate", "amount", "warehouse", "uom", "rms_pos_order_item"], order_by="idx asc")
@@ -3739,7 +3741,7 @@ def request_pos_return(source_pos_invoice, items, payments, action_reason=None,
 			if prior.owner != frappe.session.user or prior.store != session.store or prior.request_hash != signature:
 				frappe.throw(_("This return ID belongs to another request."))
 			return {"name": prior.name, "status": prior.status, "return_pos_invoice": prior.return_pos_invoice}
-	allowed_lines = {row.name: row for row in get_returnable_sale_items(source_pos_invoice, session=session)}
+	allowed_lines = {row.name: row for row in get_returnable_sale_items(source_pos_invoice, session=session, explain_deadline=True)}
 	if not allowed_lines:
 		frappe.throw(_("This POS Invoice has no returnable items for this Store."))
 	waste_flags = {bool(validate_void_waste_flag(item.get("is_waste", 0))) for item in items}
@@ -3830,7 +3832,7 @@ def preview_pos_return(source_pos_invoice, items, action_reason=None, return_out
 	reason = validate_pos_action_reason(action_reason, "Return")
 	assert_store_access(session.store)
 	frappe.db.sql("select name from `tabPOS Invoice` where name = %s for update", source_pos_invoice)
-	allowed_lines = {row.name for row in get_returnable_sale_items(source_pos_invoice, session=session)}
+	allowed_lines = {row.name for row in get_returnable_sale_items(source_pos_invoice, session=session, explain_deadline=True)}
 	ret = frappe.new_doc("POS Return")
 	ret.store = session.store
 	ret.cashier_session = session.name

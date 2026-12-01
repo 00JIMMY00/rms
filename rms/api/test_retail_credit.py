@@ -247,6 +247,53 @@ class TestRetailCreditCycle(unittest.TestCase):
 			with self.assertRaises(frappe.ValidationError):
 				pos.close_session(opened["name"], dict(amounts, **{self.cash: 103}))
 
+	def test_write_off_and_return_policy(self):
+		from rms.api import retail_writeoff
+		from rms.rms.doctype.pos_return.pos_return import return_window_closed
+
+		profile = frappe.get_doc("POS Profile", self.shift.pos_profile)
+		company = frappe.get_doc("Company", profile.company)
+		profile.db_set("write_off_limit", 5)
+		profile.db_set("write_off_account", company.write_off_account or company.default_expense_account)
+		profile.db_set("write_off_cost_center", company.cost_center)
+		sale = self.sale(2, 1)
+		target = sale.consolidated_invoice
+		self.settle({target: self.balance(target) - 2}, self.balance(target) - 2)
+		args = dict(
+			store=self.store,
+			customer=self.customer.name,
+			invoice=target,
+			amount=2,
+			reason="Cash rounding",
+			request_id=str(uuid4()),
+		)
+		user = pos.get_active_pos_user(frappe.session.user)
+		frappe.db.set_value("POS User", user, "can_write_off_residual", 0)
+		with self.assertRaises(frappe.PermissionError):
+			retail_writeoff.post(**args)
+		frappe.db.set_value("POS User", user, "can_write_off_residual", 1)
+		with self.assertRaises(frappe.ValidationError):
+			retail_writeoff.post(**dict(args, amount=6))
+		cash = retail_register.balances(self.store)
+		result = retail_writeoff.post(**args)
+		self.assertEqual(retail_writeoff.post(**args), result)
+		self.assertEqual(self.balance(target), 0)
+		self.assertEqual(frappe.db.get_value("Journal Entry", result["document"], "docstatus"), 1)
+		self.assertEqual(cash, retail_register.balances(self.store))
+		with self.assertRaises(frappe.ValidationError):
+			retail_credit.return_split(sale, profile, sale.rounded_total, "Customer Credit")
+
+		frappe.db.set_value("Store", self.store, "retail_return_days", 7)
+		self.assertFalse(return_window_closed(self.store, add_days(nowdate(), -7)))
+		self.assertTrue(return_window_closed(self.store, add_days(nowdate(), -8)))
+		frappe.db.set_value("POS Invoice", sale.name, "posting_date", add_days(nowdate(), -8))
+		with self.assertRaisesRegex(frappe.ValidationError, "return window"):
+			pos.preview_pos_return(
+				sale.name,
+				[dict(source_pos_invoice_item=sale.items[0].name, qty=1)],
+				action_reason=self.reason,
+			)
+
 	def test_sale_receipt_and_final_settlement(self):
 		# The retail demo order type charges 14% VAT and rounds to the nearest EGP.
 		product = frappe.get_doc("Selling Product", "Demo Bottled Water")

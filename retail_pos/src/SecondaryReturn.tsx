@@ -5,6 +5,8 @@ import { ActivityDialog, Problem, errorText, useResource, type Translate } from 
 interface ReturnLine {
   name: string;
   title: string;
+  rate: number;
+  warehouse?: string;
   qty: number;
   uom: string;
   must_be_whole_number: boolean;
@@ -158,7 +160,7 @@ export function ReturnDialog({
                   <span>
                     {row.title}
                     <small>
-                      {row.qty} {row.uom} · {t("available", "متاح")}
+                      {row.qty} {row.uom} · {t("available", "متاح")} · {t("Unit price", "سعر الوحدة")} {Number(row.rate).toFixed(2)}{row.warehouse && " · " + row.warehouse}
                     </small>
                   </span>
                   <input

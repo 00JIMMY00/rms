@@ -31,6 +31,7 @@ interface Receipt {
   outstanding: number;
   due_date?: string;
   at_sale?: number;
+  written_off?: number;
   payments: { mode_of_payment: string; amount: number }[];
 }
 const format = new Intl.NumberFormat("en-EG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -198,9 +199,11 @@ export function ReceiptDialog({
                 <div>
                   <span>{t("Settled to date", "المسدد حتى الآن")}</span>
                   <b>
-                    {format(details.total - details.outstanding)} {details.currency}
+                    {format(details.total - details.outstanding - (details.written_off || 0))} {details.currency}
                   </b>
                 </div>
+                {!!details.written_off && <div><span>{t("Written off", "رصيد مشطوب")}</span>
+                  <b>{format(details.written_off)} {details.currency}</b></div>}
                 <div>
                   <span>{t("Current balance", "الرصيد الحالي")}</span>
                   <b>
