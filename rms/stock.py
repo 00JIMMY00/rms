@@ -5,6 +5,18 @@ from frappe.utils import flt, nowdate, nowtime
 from erpnext.stock.get_item_details import get_conversion_factor
 
 
+def source_tracking(row):
+	"""Read identifiers from the POS line or ERPNext's normalized tracking bundle."""
+	batches = [row.batch_no] if row.batch_no else []
+	serials = row.serial_no.splitlines() if row.serial_no else []
+	if row.serial_and_batch_bundle and (not batches or not serials):
+		entries = frappe.get_all("Serial and Batch Entry", filters={"parent":row.serial_and_batch_bundle},
+			fields=["serial_no","batch_no"],order_by="idx")
+		batches = batches or list(dict.fromkeys(entry.batch_no for entry in entries if entry.batch_no))
+		serials = serials or [entry.serial_no for entry in entries if entry.serial_no]
+	return batches, serials
+
+
 def prevent_duplicate_return_stock(doc, method=None):
 	"""RMS return receipts already posted stock before POS consolidation."""
 	if not doc.is_return or not doc.is_consolidated:
@@ -39,7 +51,7 @@ def create_material_issue(company, items, expense_account=None, remarks=None, st
 	"""Create one standard ERPNext Material Issue for stock component rows."""
 	quantities = {}
 	for row in items:
-		key = (row.get("item"), row.get("warehouse"), row.get("uom"))
+		key = (row.get("item"), row.get("warehouse"), row.get("uom"), row.get("batch_no"), row.get("serial_no"))
 		quantities[key] = quantities.get(key, 0) + flt(row.get("qty"))
 	quantities = {key: qty for key, qty in quantities.items() if qty > 0}
 	if not quantities:
@@ -57,7 +69,7 @@ def create_material_issue(company, items, expense_account=None, remarks=None, st
 	entry.posting_time = nowtime()
 	entry.set_posting_time = 1
 	entry.remarks = remarks
-	for (item_code, warehouse, uom), qty in quantities.items():
+	for (item_code, warehouse, uom, batch_no, serial_no), qty in quantities.items():
 		if not item_code or not warehouse:
 			frappe.throw(_("Every stock component needs an Item and Source Warehouse."))
 		item = frappe.db.get_value("Item", item_code, ["disabled", "stock_uom"], as_dict=True)
@@ -70,6 +82,9 @@ def create_material_issue(company, items, expense_account=None, remarks=None, st
 			"uom": uom or item.stock_uom,
 			"stock_uom": item.stock_uom,
 			"conversion_factor": conversion_factor,
+			"use_serial_batch_fields": int(bool(batch_no or serial_no)),
+			"batch_no": batch_no,
+			"serial_no": serial_no,
 			"s_warehouse": warehouse,
 			"expense_account": expense_account,
 			"cost_center": company_doc.cost_center,
@@ -86,7 +101,7 @@ def create_material_receipt(company, items, remarks=None):
 	quantities = {}
 	for row in items:
 		key = (row.get("item"), row.get("warehouse"), row.get("uom"),
-			row.get("expense_account"), flt(row.get("basic_rate")))
+			row.get("expense_account"), flt(row.get("basic_rate")), row.get("batch_no"), row.get("serial_no"))
 		quantities[key] = quantities.get(key, 0) + flt(row.get("qty"))
 	quantities = {key: qty for key, qty in quantities.items() if qty > 0}
 	if not quantities:
@@ -103,7 +118,7 @@ def create_material_receipt(company, items, remarks=None):
 	entry.posting_time = nowtime()
 	entry.set_posting_time = 1
 	entry.remarks = remarks
-	for (item_code, warehouse, uom, expense_account, basic_rate), qty in quantities.items():
+	for (item_code, warehouse, uom, expense_account, basic_rate, batch_no, serial_no), qty in quantities.items():
 		if not item_code or not warehouse:
 			frappe.throw(_("Every returned stock Item needs an Item and Target Warehouse."))
 		item = frappe.db.get_value("Item", item_code, ["disabled", "stock_uom", "valuation_rate"], as_dict=True)
@@ -116,6 +131,9 @@ def create_material_receipt(company, items, remarks=None):
 			"uom": uom or item.stock_uom,
 			"stock_uom": item.stock_uom,
 			"conversion_factor": conversion_factor,
+			"use_serial_batch_fields": int(bool(batch_no or serial_no)),
+			"batch_no": batch_no,
+			"serial_no": serial_no,
 			"t_warehouse": warehouse,
 			"basic_rate": basic_rate or flt(item.valuation_rate),
 			"expense_account": expense_account,

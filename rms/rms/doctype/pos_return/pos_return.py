@@ -268,8 +268,13 @@ class POSReturn(Document):
 					items.append(dict(item=c.item, qty=c.qty*returned.qty/source_line.qty, uom=c.uom,
 						warehouse=c.warehouse, expense_account=source_line.expense_account, basic_rate=c.cost))
 				if frappe.get_cached_value("Item",source_line.item_code,"is_stock_item"):
+					from rms.stock import source_tracking
+					batches, serials = source_tracking(source_line)
+					if len(batches)>1 or (serials and len(serials)!=returned.qty*source_line.conversion_factor):
+						frappe.throw(_("Use a stock return with explicit tracking allocation for this multi-batch or multi-serial line."))
 					items.append(dict(item=source_line.item_code,qty=returned.qty*source_line.conversion_factor,
-						uom=source_line.stock_uom,warehouse=source_line.warehouse,expense_account=source_line.expense_account))
+						uom=source_line.stock_uom,warehouse=source_line.warehouse,expense_account=source_line.expense_account,
+						batch_no=batches[0] if batches else None,serial_no="\n".join(serials)))
 				continue
 			order_item = frappe.get_doc("POS Order Item", returned.pos_order_item)
 			product_name = frappe.db.get_value("Selling Product", {"item": source_line.item_code}, "name")

@@ -1,6 +1,7 @@
 import { rpc } from "./api";
 
 export interface OrderContext {
+  receiptlessReturn?:boolean;
   store: string;
   brand: string;
   order_type: string;
@@ -25,6 +26,15 @@ interface Choice {
 export interface ProductConfig extends Choice {
   uom: string;
   must_be_whole_number: boolean;
+  has_serial?: boolean;
+  has_batch?: boolean;
+  batches?: {name:string; expiry?:string; available:number}[];
+  factor?: number;
+  scanQty?: number;
+  priceLabel?: boolean;
+  serial?: string;
+  batch?: string;
+  barcode?: string;
   option_attribute?: string;
   price_list?: string;
   item_code?: string;
@@ -41,6 +51,7 @@ export interface ProductConfig extends Choice {
 }
 
 export interface CartLine {
+  priceLabel?:boolean;
   key: string;
   product: string;
   title: string;
@@ -54,6 +65,7 @@ export interface CartLine {
   option_parent?: string;
   order_item_name?: string;
   itemCode?: string;
+  factor?:number; serial?:string; batch?:string; barcode?:string;
   warehouse?: string;
   priceList?: string;
   customFields?: Record<string, string | number>;
@@ -80,11 +92,11 @@ export interface GuestCheck {
 export interface OrderDraft extends OrderContext {
   customer: string;
   client_id?: string;
-  receiptlessReturn?: boolean;
   lines: CartLine[];
   name?: string;
   modified?: string;
   status?: string;
+  stock_warning?: string;
   cashier_session?: string;
   pos_invoice?: string;
   dining_table?: string;
@@ -104,8 +116,21 @@ export interface OrderDraft extends OrderContext {
   guest_checks?: GuestCheck[];
 }
 
-export function getConfig(product: string, { store, brand, order_type }: OrderContext) {
-  return rpc<ProductConfig>("get_product_configuration", { product, store, brand, order_type });
+export function getConfig(
+  product: string,
+  { store, brand, order_type, receiptlessReturn }: OrderContext,
+  uom?: string,
+  batch?: string
+) {
+  return rpc<ProductConfig>("rms.api.retail_inventory.details", {
+    product,
+    store,
+    brand,
+    order_type,
+    uom,
+    batch,
+    returning: Number(!!receiptlessReturn),
+  });
 }
 
 function modifierPrice(modifiers: Modifier[]) {
@@ -133,6 +158,7 @@ export function makeLine(
     whole: config.must_be_whole_number,
     uom: config.uom,
     priceList: config.price_list,
+    priceLabel:config.priceLabel, factor:config.factor, serial:config.serial,batch:config.batch,barcode:config.barcode,
     itemCode: config.item_code,
     warehouse: config.warehouse,
     price: Number(config.price) + modifierPrice(modifiers),
@@ -148,6 +174,7 @@ function lineSignature(line: CartLine) {
     line.product,
     line.option_parent || "",
     line.price,
+    line.uom, line.factor ?? 1, line.warehouse || "", line.batch || "", line.serial || "",
     line.notes || "",
     choices,
     Object.entries(line.customFields || {}).sort(),
@@ -155,8 +182,10 @@ function lineSignature(line: CartLine) {
 }
 
 export function addLine(lines: CartLine[], line: CartLine) {
+  if(line.serial && lines.some(r=>r.serial===line.serial)) return lines;
+  if (line.priceLabel) return [...lines, line];
   const signature = lineSignature(line);
-  const index = lines.findIndex((row) => !row.locked && lineSignature(row) === signature);
+  const index = lines.findIndex((row) => !row.locked && !row.priceLabel && lineSignature(row) === signature);
   if (index < 0) return [...lines, line];
   return lines.map((row, i) =>
     i === index ? { ...row, qty: Number((row.qty + line.qty).toFixed(6)) } : row

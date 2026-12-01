@@ -240,8 +240,6 @@ class SalePricing:
 				frappe.throw(_("Product {0} is not available on a Menu for this Brand.").format(product.title))
 			if not row.qty or not math.isfinite(row.qty) or row.qty <= 0:
 				frappe.throw(_("Product quantities must be greater than zero."))
-			if frappe.db.get_value("UOM", row.uom, "must_be_whole_number") and row.qty % 1:
-				frappe.throw(_("Unit {0} does not allow fractional quantities.").format(row.uom))
 
 			blocked_store_rows = [item for item in product.store_availability if item.store == self.store]
 			if product.store_availability and not blocked_store_rows:
@@ -257,6 +255,10 @@ class SalePricing:
 			row.selling_price = price["selling_price"]
 			row.price_list = price["price_list"]
 			row.uom = product.uom
+			if hasattr(self, "resolve_retail_unit"):
+				self.resolve_retail_unit(row, product, price)
+			if row.qty % 1 and frappe.get_cached_value("UOM", row.uom, "must_be_whole_number"):
+				frappe.throw(_("Unit {0} does not allow fractional quantities.").format(row.uom))
 			defaults = product.get_effective_defaults(self.store)
 			row.warehouse = defaults["warehouse"]
 			if product.with_recipe and not row.warehouse:
@@ -460,6 +462,12 @@ class SalePricing:
 				"price_list_rate": row.selling_price,
 				"warehouse": row.warehouse if frappe.db.get_value("Item", row.item, "is_stock_item") else None,
 			})
+			if getattr(row, "stock_factor", None):
+				invoice_row.conversion_factor = row.stock_factor
+				invoice_row.stock_qty = active_qty * row.stock_factor
+				invoice_row.use_serial_batch_fields = bool(row.batch_no or row.serial_no)
+				invoice_row.batch_no = row.batch_no
+				invoice_row.serial_no = row.serial_no
 			line_rates.append((invoice_row, flt(row.selling_price), invoice_row.warehouse))
 			for modifier in parse_json_rows(row.modifiers):
 				modifier_product = frappe.get_doc("Selling Product", modifier.modifier_product)
@@ -512,7 +520,7 @@ class SalePricing:
 			elif product.maintain_stock:
 				if not row.warehouse:
 					frappe.throw(_("Set a Warehouse default before selling stock products."))
-				requested[(row.item, row.warehouse)] = requested.get((row.item, row.warehouse), 0) + flt(row.qty)
+				requested[(row.item, row.warehouse)] = requested.get((row.item, row.warehouse), 0) + flt(row.qty) * flt(getattr(row, "stock_factor", None) or 1)
 			for modifier in parse_json_rows(row.modifiers):
 				modifier_product = frappe.get_doc("Selling Product", modifier.modifier_product)
 				if modifier_product.maintain_stock and not modifier_product.with_recipe:

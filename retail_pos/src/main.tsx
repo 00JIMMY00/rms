@@ -1,3 +1,4 @@
+import { CreateRetailItem } from "./CreateRetailItem";
 import { PriceEditor } from "./PriceEditor";
 import { LoyaltyCheckout, type LoyaltyOffer } from "./LoyaltyCheckout";
 import { render, type ComponentChildren } from "preact";
@@ -59,7 +60,7 @@ type PriceQuote = {loyalty?:LoyaltyOffer;total:number;subtotal:number;tax:number
 const quoteOrder = (draft: OrderDraft, customer=draft.customer) =>
   rpc<PriceQuote>(invoiceApi+"quote",{cart:{...draft,customer}});
 type Stage = "pay" | "hold" | "switch";
-type Dialog = ShellAction | "metadata" | "product" | "receipt" | "reload" | "returnPayment" | "editPrice" | null;
+type Dialog = ShellAction | "metadata" | "product" | "receipt" | "reload" | "returnPayment" | "editPrice" | "createItem" | null;
 
 function App() {
   const [lang, language] = useState<Lang>(
@@ -89,6 +90,7 @@ function App() {
   const [fatal, fail] = useState("");
   const [notice, inform] = useState("");
   const [error, showError] = useState("");
+  const [catalogRevision,refreshCatalog] = useState(0);
   const [products, setProducts] = useState<Product[]>([]);
   const [catalogError, catalogFail] = useState("");
   const [revision, refresh] = useState(0);
@@ -209,7 +211,7 @@ function App() {
     return () => {
       active = false;
     };
-  }, [catalogKey]);
+  }, [catalogKey,catalogRevision]);
 
   useEffect(() => {
     let active = true;
@@ -311,6 +313,9 @@ function App() {
     setRemoved(undefined);
   }
   function add(line: CartLine) {
+    if (line.serial && draft?.lines.some(row=>row.serial===line.serial && row.key!==editingKey)) {
+      showError(t("Serial already in cart.", "الرقم المسلسل موجود في السلة.")); return;
+    }
     if (editingKey) {
       const current = draft?.lines.find((row) => row.key === editingKey);
       if (!current || !editable(current)) return;
@@ -326,10 +331,62 @@ function App() {
   function editOptions(row: CartLine, variant: boolean) {
     if (!draft || !editable(row)) return;
     void run(async () => {
-      configure(await getConfig((variant && row.option_parent) || row.product, draft));
+      configure(await getConfig((variant && row.option_parent) || row.product, draft,row.uom,row.batch));
       setEditingKey(row.key);
       show("product");
     });
+  }
+  async function scanCode(raw: string, fallback?: ShellProduct) {
+    if (!draft || !open || !permitted.can_checkout || guard.current) return;
+    let local: ShellProduct | undefined;
+    let title: string | undefined;
+    await run(async () => {
+      const { store, brand, order_type } = draft;
+      const match = await rpc<{
+        config: ProductConfig;
+        qty: number;
+        serial?: string;
+        batch?: string;
+      } | null>("rms.api.retail_inventory.scan", {
+        code: raw,
+        store,
+        brand,
+        order_type,
+        returning: Number(!!draft.receiptlessReturn),
+      });
+      if (!match) {
+        if (fallback) {
+          local = fallback;
+          return;
+        }
+        throw new Error(t("No sellable item matches this scan.", "لا يوجد صنف للبيع مطابق للمسح."));
+      }
+      const config = {
+        ...match.config,
+        scanQty: match.qty,
+        serial: match.serial,
+        batch: match.batch,
+        barcode: raw,
+      };
+      if (config.serial && draft.lines.some((r) => r.serial === config.serial))
+        throw new Error(t("Serial already in cart.", "الرقم المسلسل موجود في السلة."));
+      setEditingKey("");
+      if (
+        config.has_options ||
+        config.modifier_groups.length ||
+        (config.has_batch && !config.batch) ||
+        (config.has_serial && !config.serial)
+      ) {
+        configure(config);
+        show("product");
+      } else {
+        title = config.title;
+        setLines((lines) => addLine(lines, makeLine(config, undefined, [], match.qty)));
+        show(null);
+      }
+    });
+    if (local) useProduct(local);
+    return title;
   }
   function useProduct(product: ShellProduct) {
     if (!draft || !open || !ws?.profile) {
@@ -343,7 +400,7 @@ function App() {
       showError(t("This item has no selling price.", "لم يُحدد سعر بيع لهذا الصنف."));
       return;
     }
-    if (row.has_options || row.has_modifiers) {
+    if (row.has_options || row.has_modifiers || row.has_serial || row.has_batch) {
       void run(async () => {
         configure(await getConfig(row.name, draft));
         show("product");
@@ -357,6 +414,13 @@ function App() {
     if (guard.current || !open || !permitted.can_checkout || !Number.isFinite(qty) || qty < 0) return;
     const row = draft?.lines.find((r) => r.key === id);
     if (!row || !editable(row) || (row.whole && !Number.isInteger(qty))) return;
+    if (row.priceLabel && qty > 0) {
+      showError(t("Scan another price label to add weight.", "امسح ملصق سعر آخر لإضافة وزن."));
+      return;
+    }
+    if (row.serial && qty > 0 && qty * (row.factor || 1) !== 1) {
+      showError(t("Scan each serial as a separate item.", "امسح كل رقم مسلسل كصنف مستقل.")); return;
+    }
     if (qty === 0) removeRows([row]);
     else setLines((lines) => lines.map((line) => line.key === id ? { ...line, qty } : line));
   }
@@ -364,8 +428,10 @@ function App() {
     const current = await loadInvoice(name);
     if (["Paid", "Cancelled"].includes(current.status || ""))
       throw new Error(t("This order has already closed.", "تم إقفال هذا الطلب."));
-    setDraft(current);
+    const {stock_warning,...cart} = current;
+    setDraft(cart);
     show(null);
+    if(stock_warning) showError(stock_warning);
   }
   async function perform(action: Stage, order: OrderDraft) {
     if (!ws?.profile || !open) {
@@ -531,14 +597,14 @@ function App() {
           rate: quotedLines.get(row.key)?.rate ?? row.price,
           amount: row.qty * (quotedLines.get(row.key)?.rate ?? row.price),
           uom: row.uom,
-          barcode: catalogIndex.get(row.product)?.barcodes?.[0],
+          barcode: row.barcode || catalogIndex.get(row.product)?.barcodes?.[0],
           customFields: row.customFields,
           warehouse: row.warehouse || catalogIndex.get(row.product)?.warehouse,
           itemCode: row.itemCode || catalogIndex.get(row.product)?.item_code,
           notes: row.notes,
           whole: row.whole,
           locked: row.locked || !open || !permitted.can_checkout,
-          details: [...(quotedLines.get(row.key)?.rules || []), ...row.modifiers.map((m) => m.title), row.notes].filter(Boolean).join(" · "),
+          details: [row.batch, row.serial, ...(quotedLines.get(row.key)?.rules || []), ...row.modifiers.map((m) => m.title), row.notes].filter(Boolean).join(" · "),
         }))}
         totals={{
           subtotal,
@@ -562,6 +628,11 @@ function App() {
         dialogOpen={!!dialog}
         onAction={action}
         onAdd={useProduct}
+        onScan={scanCode}
+        onSearch={(search)=>draft ? rpc<Product[]>("rms.api.retail_register.catalog",{
+          store:draft.store,brand:draft.brand,order_type:draft.order_type,search
+        }) : Promise.resolve([])}
+        onCreateItem={open && ws.profile?.can_create_item ? ()=>show("createItem") : undefined}
         onQuantity={quantity}
         selectedIds={selectedRows.map((row) => row.key)}
         onSelection={select}
@@ -670,6 +741,7 @@ function App() {
           {notice}
         </div>
       )}
+      {dialog === "createItem" && <CreateRetailItem context={draft} lang={lang} onClose={close} onCreated={name=>{refreshCatalog(n=>n+1);close();inform(name);}}/>}
       {dialog === "product" && config && (
         <ProductDialog
           config={config}

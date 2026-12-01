@@ -8,7 +8,7 @@ import frappe
 from frappe import _
 from frappe.utils import flt, nowdate
 
-from rms.api import pos, retail_credit, retail_loyalty, retail_pricing
+from rms.api import pos, retail_credit, retail_inventory, retail_loyalty, retail_pricing
 from rms.api.retail_register import current_session
 from rms.rms.doctype.pos_order.pos_order import SalePricing
 from rms.reservation_payments import DEPOSIT_METHOD
@@ -18,8 +18,29 @@ from rms.taxes import prevent_pos_item_price_autoinsert
 
 
 class RetailCart(SalePricing, SimpleNamespace):
+	def resolve_retail_unit(self, row, product, price):
+		uom = row.requested_uom or product.uom
+		row.stock_factor, row.selling_price = retail_inventory.unit_price(product,uom,row.batch_no,price)
+		row.uom = uom
+		if row.serial_no or row.batch_no:
+			has_serial,has_batch = frappe.get_cached_value("Item",product.item,["has_serial_no","has_batch_no"])
+			if (row.serial_no and not has_serial) or (row.batch_no and not has_batch):
+				frappe.throw(_("Tracking selection does not match the item."))
+
 	def price_resolved_rows(self, rows):
+		scale_amounts = {}
+		for row, _modifiers in rows:
+			if row.scale_price_code:
+				profile = frappe.get_cached_doc("POS Profile", self.pricing_context.pos_profile)
+				label = retail_inventory.parse_label(row.scale_price_code, profile.get("rms_scale_mask"), int(profile.get("rms_scale_decimals") or 0))
+				if not label or label[1] != "P":
+					frappe.throw(_("The scale label format changed. Rescan the item."))
+				currency = frappe.get_cached_value("Price List", row.price_list, "currency")
+				scale_amounts[row.name] = flt(float(label[2]) * retail_pricing.invoice_rate(self.pricing_context, currency), 2)
 		retail_pricing.apply_line_prices(self.pricing_context, rows)
+		for row, _modifiers in rows:
+			if row.name in scale_amounts and scale_amounts[row.name] != flt(row.qty * row.selling_price, 2):
+				frappe.throw(_("The price on the scale label differs from this customer's price. Enter the measured weight to use customer pricing."))
 
 	def prepare_priced_invoice(self, invoice):
 		ctx = self.pricing_context
@@ -57,10 +78,12 @@ def price(cart, session):
 	lines = [
 		frappe._dict(
 			name=str(i),
+			scale_price_code=r.get("barcode") if r.get("priceLabel") else None,
 			invoice_title=(r.get("invoice_title") or "").strip(),
 			selling_product=r["product"],
 			qty=flt(r["qty"]),
 			option_parent=r.get("option_parent"),
+			requested_uom=r.get("uom"),batch_no=r.get("batch"),serial_no=r.get("serial"),
 			modifiers=json.dumps(r.get("modifiers") or []),
 		)
 		for i, r in enumerate(cart["lines"])
@@ -90,9 +113,6 @@ def price(cart, session):
 	)
 	model.resolve_items()
 	model.subtotal = flt(model.grand_total - model.tax_total + model.discount_amount, 2)
-	for r in lines:
-		if frappe.get_cached_value("UOM", r.uom, "must_be_whole_number") and r.qty % 1:
-			frappe.throw(_("Enter a whole quantity for this item."))
 	return model
 
 
@@ -200,6 +220,10 @@ def load(name):
 	cart = json.loads(doc.rms_retail_cart)
 	cart.pop("_request_hash", None)
 	cart.pop("_pricing", None)
+	try:
+		retail_inventory.validate_stock(doc)
+	except frappe.ValidationError as exc:
+		cart["stock_warning"] = str(exc)
 	return dict(
 		cart,
 		name=name,
@@ -329,6 +353,7 @@ def save(
 	)
 	if checkout:
 		model.validate_stock_available()
+		retail_inventory.validate_stock(invoice)
 		pos.validate_payment_change(rows, tender_due - credit)
 		if sum(
 			retail_credit.money(r["amount"])
@@ -416,7 +441,9 @@ def save(
 				create_material_issue(
 					profile.company, components, mapping.cost_of_goods_sold_account, invoice.name
 				)
-				if credit or invoice.currency != model.pricing_context.base_currency:
+				if credit or invoice.currency != model.pricing_context.base_currency or any(
+					row.batch_no or row.serial_no for row in invoice.items
+				):
 					sale = retail_credit.post_individual_invoice(invoice)
 					if flt(sale.outstanding_amount, 2) != credit or (
 						credit and str(sale.due_date) != credit_due_date

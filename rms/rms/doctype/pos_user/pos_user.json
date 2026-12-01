@@ -27,6 +27,7 @@
     "sales_section",
     "can_checkout",
     "can_write_off_residual",
+    "can_create_retail_items",
     "can_edit_open_orders",
     "can_cancel_orders",
     "can_payout",
@@ -384,6 +385,12 @@
       "fieldtype": "Check",
       "read_only": 1,
       "no_copy": 1,
+      "default": "0"
+    },
+    {
+      "fieldname": "can_create_retail_items",
+      "label": "Create Retail Items",
+      "fieldtype": "Check",
       "default": "0"
     },
     {

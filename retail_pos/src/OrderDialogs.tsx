@@ -130,7 +130,9 @@ export function ProductDialog({
   const [modifiers, setModifiers] = useState<Modifier[]>(
     config.name === editing?.product ? editing.modifiers : []
   );
-  const [qty, setQty] = useState(String(editing?.qty || 1));
+  const [qty, setQty] = useState(String(editing?.qty || config.scanQty || 1));
+  const [batch,setBatch] = useState(config.batch || editing?.batch || "");
+  const [serial,setSerial] = useState(config.serial || editing?.serial || "");
   const [notes, setNotes] = useState(editing?.notes || "");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -138,7 +140,7 @@ export function ProductDialog({
   const choose = async (depth: number, name: string) => {
     const branch = path.slice(0, depth + 1);
     setPath(branch);
-    setModifiers([]);
+    setModifiers([]); setBatch("");setSerial("");
     setError("");
     if (!name) return;
     setLoading(true);
@@ -158,7 +160,7 @@ export function ProductDialog({
     !loading &&
     !leaf.has_options &&
     leaf.price != null &&
-    validGroups &&
+    validGroups && (!leaf.has_batch || !!batch) && (!leaf.has_serial || (!!serial.trim() && Number(qty)*(leaf.factor || 1)===1)) &&
     Number(qty) > 0 &&
     (!leaf.must_be_whole_number || Number.isInteger(Number(qty)));
   return (
@@ -170,7 +172,7 @@ export function ProductDialog({
           if (valid)
             onAdd(
               makeLine(
-                leaf,
+                {...leaf,batch,serial:serial.trim(),priceLabel:leaf.priceLabel || editing?.priceLabel,barcode:leaf.barcode || editing?.barcode},
                 path.length > 1 ? config.name : editing?.option_parent,
                 modifiers,
                 Number(qty),
@@ -259,6 +261,17 @@ export function ProductDialog({
               </fieldset>
             );
           })}
+        {leaf.has_batch && <label>{t("Batch","التشغيلة")}
+          <select class="input" required value={batch} disabled={loading} onChange={async e=>{
+            const value=e.currentTarget.value;setBatch(value);setLoading(true);setError("");
+            try {const updated=await getConfig(leaf.name,context,leaf.uom,value);setPath([...path.slice(0,-1),updated]);}
+            catch(e){setError(message(e));setBatch("");}finally{setLoading(false);}
+          }}>
+            <option value="">{t("Select batch","اختَر التشغيلة")}</option>
+            {leaf.batches?.map(b=><option key={b.name} value={b.name}>{b.name} · {b.available} {t("in stock","في المخزون")} {b.expiry ? " · "+b.expiry : ""}</option>)}
+          </select>
+        </label>}
+        {leaf.has_serial && <label>{t("Serial number","الرقم المسلسل")}<input class="input" required value={serial} onInput={e=>setSerial(e.currentTarget.value)}/></label>}
         <label>
           {t("Quantity", "الكمية")}
           <input
@@ -267,6 +280,7 @@ export function ProductDialog({
             min={leaf.must_be_whole_number ? 1 : 0.000001}
             step={leaf.must_be_whole_number ? 1 : "any"}
             required
+            readOnly={!!(leaf.priceLabel || editing?.priceLabel)}
             value={qty}
             onInput={(e) => setQty(e.currentTarget.value)}
           />

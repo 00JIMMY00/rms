@@ -14,20 +14,19 @@ from rms.api import pos
 
 
 @frappe.whitelist()
-def catalog(store, brand, order_type):
+def catalog(store, brand, order_type, search=None):
 	"""Enrich only products that RMS made visible in this register's menu."""
-	products = pos.get_catalog(store, brand, order_type, full_menu=1)
+	products = pos.get_catalog(store, brand, order_type, search=search, limit=50, full_menu=int(not search))
 	if not products:
 		return []
 	names = [row["name"] for row in products]
 	# Match SellingProduct.get_effective_defaults without loading a Document per SKU.
 	details = frappe.db.sql(
 		"""
-		select p.name, p.item, coalesce(
+		select p.name, p.item, i.description, i.has_serial_no, i.has_batch_no, coalesce(
 			case when p.default_store = s.name then nullif(p.default_warehouse, '') end,
 			w.name, s.default_warehouse) as warehouse,
-			case when p.maintain_stock = 1 then (coalesce(b.actual_qty, 0) - coalesce(b.reserved_qty, 0))
-				/ case when i.stock_uom = p.uom then 1 else nullif(u.conversion_factor, 0) end end as stock
+			p.maintain_stock, case when i.stock_uom = p.uom then 1 else u.conversion_factor end as factor
 		from `tabSelling Product` p
 		join `tabStore` s on s.name = %(store)s
 		left join `tabItem` i on i.name = p.item
@@ -35,14 +34,15 @@ def catalog(store, brand, order_type):
 		left join `tabProduct Category` c on c.name = p.product_category
 		left join `tabWarehouse` w on w.name = c.default_warehouse
 			and w.company = s.company and w.is_group = 0 and w.disabled = 0
-		left join `tabBin` b on b.item_code = p.item and b.warehouse = coalesce(
-			case when p.default_store = s.name then nullif(p.default_warehouse, '') end,
-			w.name, s.default_warehouse)
 		where p.name in %(products)s
 	""",
 		{"store": store, "products": names},
 		as_dict=True,
 	)
+	from erpnext.accounts.doctype.pos_invoice.pos_invoice import get_available_stock_qty
+
+	keys = {(row.item, row.warehouse) for row in details if row.maintain_stock and row.item and row.warehouse}
+	available = get_available_stock_qty(keys)[0] if keys else {}
 	by_name = {row.name: row for row in details}
 	items = [row.item for row in details if row.item]
 	barcodes = defaultdict(list)
@@ -63,13 +63,14 @@ def catalog(store, brand, order_type):
 	)
 	for row in products:
 		info = by_name[row["name"]]
-		# Selling products have a fixed UOM. A case barcode must never ring up as a single unit.
+		# Barcode-specific UOM and price are resolved by the scan endpoint.
 		row.update(
-			stock=flt(info.stock, 6) if info.stock is not None else None,
+			stock=flt(available.get((info.item, info.warehouse), 0) / info.factor, 6) if info.maintain_stock and info.factor else None,
 			warehouse=info.warehouse,
 			item_code=info.item,
 			has_modifiers=row["name"] in configurable,
-			barcodes=[code.barcode for code in barcodes[info.item] if not code.uom or code.uom == row["uom"]],
+			barcodes=[code.barcode for code in barcodes[info.item]],
+			description=frappe.utils.strip_html(info.description or ""),has_serial=bool(info.has_serial_no),has_batch=bool(info.has_batch_no),
 		)
 	return products
 

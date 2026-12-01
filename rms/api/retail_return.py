@@ -21,7 +21,36 @@ def prepare(cart, session):
 	invoice = model.calculate_tax_preview(apply_discount=True, return_invoice=True)
 	_mapping, components = retail_invoice.configure_invoice_items(model, invoice, profile)
 	invoice.is_return = 1
+	serials = set()
 	for row in invoice.items:
+		has_serial, has_batch = frappe.get_cached_value(
+			"Item", row.item_code, ["has_serial_no", "has_batch_no"]
+		)
+		if has_batch and not frappe.db.exists(
+			"Batch", dict(name=row.batch_no, item=row.item_code, disabled=0)
+		):
+			frappe.throw(_("Select an enabled batch for {0}.").format(row.item_code))
+		if has_serial:
+			sn = frappe.db.get_value(
+				"Serial No",
+				row.serial_no or "",
+				["name", "item_code", "warehouse", "status", "batch_no", "company", "customer"],
+				as_dict=True,
+				for_update=True,
+			)
+			if (
+				not sn
+				or sn.name in serials
+				or sn.item_code != row.item_code
+				or sn.warehouse
+				or sn.status != "Delivered"
+				or sn.company != invoice.company
+				or (sn.customer and sn.customer != invoice.customer)
+				or (has_batch and sn.batch_no != row.batch_no)
+				or flt(row.qty * row.conversion_factor, 6) != 1
+			):
+				frappe.throw(_("Select a delivered serial belonging to this customer and item."))
+			serials.add(sn.name)
 		row.qty *= -1
 	for tax in invoice.taxes:
 		if tax.charge_type == "Actual":
@@ -37,7 +66,9 @@ def prepare(cart, session):
 		frappe.throw(_("The return must have a positive value."))
 	tenders = {r.mode_of_payment for r in session.payments} - {DEPOSIT_METHOD}
 	methods = [
-		r.mode_of_payment for r in profile.payments if r.allow_in_returns and r.mode_of_payment in tenders
+		r.mode_of_payment
+		for r in profile.payments
+		if r.allow_in_returns and r.mode_of_payment in tenders
 	]
 	return (
 		invoice,
@@ -140,6 +171,20 @@ def submit(
 			prevent_pos_item_price_autoinsert(invoice),
 		):
 			invoice.flags.ignore_permissions = True
+			from erpnext.stock.doctype.serial_and_batch_bundle.serial_and_batch_bundle import (
+				create_serial_batch_no_ledgers,
+			)
+
+			for row in invoice.items:
+				if row.serial_no:
+					bundle = create_serial_batch_no_ledgers(
+						[dict(serial_no=row.serial_no, batch_no=row.batch_no, qty=1)],
+						row.as_dict(),
+						invoice,
+					)
+					row.use_serial_batch_fields = 0
+					row.serial_no = row.batch_no = None
+					row.serial_and_batch_bundle = bundle.name
 			invoice.insert(ignore_permissions=True)
 			invoice.owner = actor
 			frappe.db.set_value("POS Invoice", invoice.name, "owner", actor, update_modified=False)

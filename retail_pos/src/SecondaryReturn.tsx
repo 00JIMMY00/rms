@@ -3,6 +3,8 @@ import { rpc, transactionId } from "./api";
 import { ActivityDialog, Problem, errorText, useResource, type Translate } from "./SecondaryShared";
 
 interface ReturnLine {
+  batches?: string[];
+  serials?: string[];
   name: string;
   title: string;
   rate: number;
@@ -161,6 +163,8 @@ export function ReturnDialog({
                 <label class="activity-return-line" key={row.name}>
                   <span>
                     {row.title}
+                    {!!row.batches?.length && <small>{t("Batch", "التشغيلة")} · {row.batches.join(", ")}</small>}
+                    {!!row.serials?.length && <small>{t("Serial", "الرقم المسلسل")} · {row.serials.join(", ")}</small>}
                     <small>
                       {row.qty} {row.uom} · {t("available", "متاح")} · {t("Unit price", "سعر الوحدة")} {Number(row.rate).toFixed(2)}{row.warehouse && " · " + row.warehouse}
                     </small>

@@ -29,6 +29,7 @@ export interface Boot {
   };
 }
 export interface Profile {
+  can_create_item?:boolean;
   allow_partial_payment?: boolean;
   pos_profile: string;
   customer: string;

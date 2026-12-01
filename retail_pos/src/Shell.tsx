@@ -45,6 +45,7 @@ export interface ShellProduct extends Choice {
   has_options?: number | boolean;
   has_modifiers?: number | boolean;
   barcodes?: string[];
+  description?:string; has_batch?:boolean; has_serial?:boolean;
 }
 export interface ShellLine {
   itemCode?: string;
@@ -107,6 +108,9 @@ export interface ShellProps {
   allowed?: Partial<Record<ShellAction, boolean>>;
   onAction(action: ShellAction): void;
   onAdd(product: ShellProduct): void;
+  onSearch(code:string):Promise<ShellProduct[]>;
+  onScan(code:string, fallback?:ShellProduct):Promise<string|undefined>;
+  onCreateItem?():void;
   onQuantity(id: string, qty: number): void;
   onInspect?(id:string):void;
   inspectedId?:string | null;
@@ -422,6 +426,7 @@ function Catalog({
       <div class="catalog-heading">
         <h2>{t("Products", "الأصناف")}</h2>
         <small>{filtered.length}</small>
+        {p.onCreateItem && <button type="button" class="icon-button" title={t("Create item","إنشاء صنف")} aria-label={t("Create item","إنشاء صنف")} onClick={p.onCreateItem}><Icon name="plus" size={16}/></button>}
         <button
           class="icon-button close-catalog"
           aria-label={t("Hide products", "إخفاء الأصناف")}
@@ -600,7 +605,7 @@ function Register({
   const [searchOpen, setSearchOpen] = useState(false);
   const [selected, setSelected] = useState(0);
   const [scanFeedback, setScanFeedback] = useState<{ title: string; token: number }>();
-  const [noMatch, setNoMatch] = useState(false);
+  const [remote, setRemote] = useState<{ text:string; rows:ShellProduct[] }>();
   const [columnsOpen, setColumnsOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [isNarrow, setIsNarrow] = useState(() => matchMedia("(max-width: 899px)").matches);
@@ -682,18 +687,31 @@ function Register({
       commands.push({ label, description, icon, shortcut, run: () => p.onAction(action) });
   }
   const text = query.trim().toLocaleLowerCase();
-  const matches = useMemo(
+  const localMatches = useMemo(
     () =>
       text
         ? p.products.filter(
             (item) =>
               item.title.toLocaleLowerCase().includes(text) ||
               item.name.toLocaleLowerCase().includes(text) ||
+              item.item_code?.toLocaleLowerCase().includes(text) ||
+              item.description?.toLocaleLowerCase().includes(text) ||
               item.barcodes?.some((code) => code.includes(text))
           )
         : p.products,
     [p.products, text]
   );
+  useEffect(() => {
+    if (text.length < 2 || localMatches.length) return;
+    let active = true;
+    const timer = setTimeout(() => {
+      p.onSearch(text).then(rows => {
+        if (active) setRemote({ text, rows });
+      }).catch(() => { if (active) setRemote(undefined); });
+    }, 220);
+    return () => { active = false; clearTimeout(timer); };
+  }, [text, localMatches, p.store]);
+  const matches = localMatches.length || remote?.text !== text ? localMatches : remote.rows;
   const options = matches.slice(0, 8);
   const searchIndex = Math.max(0, Math.min(options.length - 1, selected));
   const searchActive = searchOpen && Boolean(text);
@@ -722,11 +740,6 @@ function Register({
     return () => document.removeEventListener("keydown", handle);
   }, [mobileOpen, p.dialogOpen, columnsOpen]);
   useEffect(() => {
-    if (!noMatch) return;
-    const timer = setTimeout(() => setNoMatch(false), 2300);
-    return () => clearTimeout(timer);
-  }, [noMatch]);
-  useEffect(() => {
     setQuery("");
     setSearchOpen(false);
     setMobileOpen(false);
@@ -748,9 +761,9 @@ function Register({
   useEffect(()=>{if(!scanFeedback)return; const timer=setTimeout(()=>setScanFeedback(undefined),1800); return ()=>clearTimeout(timer);},[scanFeedback]);
   function submitSearch() {
     if (!text || p.busy) return;
-    const item = matches.find(product => product.barcodes?.includes(query.trim())) || options[searchIndex];
-    if (item) {add(item);setScanFeedback({title:item.title,token:performance.now()});}
-    else setNoMatch(true);
+    const item = /^\d+$/.test(text) ? undefined : options[searchIndex];
+    void p.onScan(query.trim(),item).then(title=>{if(title) setScanFeedback({title,token:Date.now()});});
+    setQuery("");setSelected(0);
   }
   return (
     <>
@@ -882,7 +895,7 @@ function Register({
                   role="option"
                   aria-selected={index === searchIndex}
                   onPointerDown={(e) => e.preventDefault()}
-                  onClick={() => add(item)}
+                  onClick={() => {if(item.barcodes?.includes(query.trim()))submitSearch();else add(item);}}
                 >
                   <span>
                     <strong>{item.title}</strong>
@@ -984,11 +997,6 @@ function Register({
       {commandsOpen && <Commands commands={commands} lang={p.lang} close={()=>setCommandsOpen(false)}/>}
       {columnsOpen && (
         <LayoutStudio p={p} onClose={() => setColumnsOpen(false)} />
-      )}
-      {noMatch && (
-        <div class="toast" role="status">
-          {t("No matching item found", "لم يتم العثور على الصنف")}
-        </div>
       )}
     </>
   );

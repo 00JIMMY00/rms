@@ -178,14 +178,20 @@ class SellingProduct(Document):
 			price_list = self.ensure_selling_price_list(price_list_name, self.get_price_list_currency(price_list_name))
 			self.upsert_item_price(price_list, rate)
 
-		stale_prices = frappe.get_all(
-			"Item Price",
-			filters={"item_code": self.item, "price_list": ["like", "RMS-SALES-%"]},
-			fields=["name", "price_list"],
-		)
-		for item_price in stale_prices:
+		for item_price in self.managed_item_prices():
 			if item_price.price_list not in desired:
 				frappe.delete_doc("Item Price", item_price.name, ignore_permissions=True, force=True)
+
+	def managed_item_prices(self, price_list=None):
+		# Generated rates use the ERPNext creation-date default with an open end date.
+		return frappe.db.sql("""
+			select name, price_list from `tabItem Price`
+			where item_code=%(item)s and uom=%(uom)s and selling=1
+			and (price_list=%(list)s or (%(list)s is null and price_list like 'RMS-SALES-%%'))
+			and ifnull(batch_no,'')='' and ifnull(customer,'')='' and ifnull(supplier,'')=''
+			and valid_upto is null and (valid_from is null or valid_from=date(creation))
+			order by creation, name
+		""", {"item": self.item, "uom": self.uom, "list": price_list}, as_dict=True)
 
 	def get_price_currencies(self, store=None):
 		if store:
@@ -270,17 +276,9 @@ class SellingProduct(Document):
 		return name
 
 	def upsert_item_price(self, price_list, rate):
-		filters = {
-			"item_code": self.item,
-			"price_list": price_list,
-			"uom": self.uom,
-			"customer": ["is", "not set"],
-			"supplier": ["is", "not set"],
-			"batch_no": ["is", "not set"],
-		}
-		item_price_name = frappe.db.get_value("Item Price", filters, "name")
-		if item_price_name:
-			item_price = frappe.get_doc("Item Price", item_price_name)
+		managed = self.managed_item_prices(price_list)
+		if managed:
+			item_price = frappe.get_doc("Item Price", managed[0].name)
 			if item_price.price_list_rate == rate and item_price.selling and not item_price.buying:
 				return
 			item_price.price_list_rate = rate
@@ -325,7 +323,9 @@ class SellingProduct(Document):
 			price_list = self.get_price_list_name(conditions, currency)
 			rate = frappe.db.get_value(
 				"Item Price",
-				{"item_code": self.item, "price_list": price_list, "uom": self.uom},
+				{"item_code": self.item, "price_list": price_list, "uom": self.uom, "selling": 1,
+					"batch_no": ["is", "not set"], "customer": ["is","not set"], "supplier": ["is","not set"],
+					"valid_upto": ["is","not set"], "valid_from": ["<=", frappe.utils.nowdate()]},
 				"price_list_rate",
 			)
 			return {"selling_price": rate if rate is not None else row.selling_price, "price_list": price_list, "source_row":row.name}
@@ -338,7 +338,9 @@ class SellingProduct(Document):
 		price_list = self.get_price_list_name({}, currency)
 		rate = frappe.db.get_value(
 			"Item Price",
-			{"item_code": self.item, "price_list": price_list, "uom": self.uom},
+			{"item_code": self.item, "price_list": price_list, "uom": self.uom, "selling": 1,
+					"batch_no": ["is", "not set"], "customer": ["is","not set"], "supplier": ["is","not set"],
+					"valid_upto": ["is","not set"], "valid_from": ["<=", frappe.utils.nowdate()]},
 			"price_list_rate",
 		)
 		return {"selling_price": rate if rate is not None else self.selling_price, "price_list": price_list}

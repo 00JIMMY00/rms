@@ -34,7 +34,7 @@ POS_CAPABILITIES = (
 	"can_checkout", "can_edit_open_orders", "can_apply_manual_discount", "can_cancel_orders", "can_transfer_tables",
 	"can_split_orders", "can_merge_orders", "can_request_returns", "can_access_kitchen",
 	"can_prepare_orders", "can_pick_orders", "can_acknowledge_cancellations",
-	"can_void_items", "can_void_waste", "can_return_waste", "can_return_without_invoice", "can_supervise_discounts", "can_maintain_retail_prices",
+	"can_void_items", "can_void_waste", "can_return_waste", "can_return_without_invoice", "can_supervise_discounts", "can_create_retail_items", "can_maintain_retail_prices",
 )
 POS_USER_SCOPES = {
 	"brand": ("POS User Brand", "restaurant_brand", "allowed_brands"),
@@ -161,7 +161,7 @@ def get_pos_capabilities(user=None):
 	if not pos_user:
 		return dict.fromkeys((*POS_CAPABILITIES, "can_approve_discount"), False)
 	values = frappe.db.get_value("POS User", pos_user, list(POS_CAPABILITIES), as_dict=True) or {}
-	operation_permissions = {"can_maintain_retail_prices", "can_void_items", "can_void_waste", "can_request_returns", "can_return_waste"}
+	operation_permissions = {"can_create_retail_items", "can_maintain_retail_prices", "can_void_items", "can_void_waste", "can_request_returns", "can_return_waste"}
 	return {**{fieldname: bool(values.get(fieldname, 0) if fieldname in operation_permissions else
 		1 if values.get(fieldname) is None else values.get(fieldname)) for fieldname in POS_CAPABILITIES},
 		"can_approve_discount": can_approve_discount and bool(values.get("can_supervise_discounts"))}
@@ -457,6 +457,7 @@ def get_pos_context(store):
 	return {
 		"pos_profile": profile.name,
 		"allow_partial_payment": bool(profile.allow_partial_payment),
+		"can_create_item": bool(get_pos_capabilities()["can_create_retail_items"] and frappe.has_permission("Item","create") and frappe.has_permission("Selling Product","create")),
 		"customer": profile.customer,
 		"selling_price_list": profile.selling_price_list,
 		"payments": [{"mode_of_payment": row.mode_of_payment, "default": row.default,
@@ -606,7 +607,11 @@ def get_catalog(store, brand, order_type, category=None, search=None, limit=100,
 	if search:
 		search = str(search).strip()[:80]
 		barcode_items = set(frappe.get_all("Item Barcode", filters={"barcode": search}, pluck="parent"))
-		or_filters = [{"title": ["like", f"%{search}%"]}]
+		pattern = "%" + search.replace("%", "\\%").replace("_", "\\_") + "%"
+		or_filters = [{"title": ["like", pattern]}, {"item": ["like", pattern]}]
+		description_matches = frappe.get_all("Item", filters={"description": ["like", pattern], "disabled": 0}, pluck="name", limit_page_length=200)
+		if description_matches:
+			or_filters.append({"item": ["in", description_matches]})
 		if barcode_items:
 			or_filters.append({"item": ["in", list(barcode_items)]})
 	products = frappe.get_all(
@@ -3659,6 +3664,7 @@ def get_returnable_sales(store):
 
 def get_returnable_sale_items(invoice_name, session=None, *, explain_deadline=False):
 	from rms.rms.doctype.pos_return.pos_return import POSReturn, return_window_closed
+	from rms.stock import source_tracking
 
 	session = session or get_user_session()
 	if not session or session.status != "Open":
@@ -3674,7 +3680,7 @@ def get_returnable_sale_items(invoice_name, session=None, *, explain_deadline=Fa
 	if return_window_closed(session.store, invoice.posting_date, explain=explain_deadline):
 		return []
 	rows = frappe.get_all("POS Invoice Item", filters={"parent": invoice_name, "parenttype": "POS Invoice"},
-		fields=["name", "item_code", "qty", "rate", "amount", "warehouse", "uom", "rms_pos_order_item"], order_by="idx asc")
+		fields=["name", "item_code", "qty", "rate", "amount", "warehouse", "uom", "batch_no", "serial_no", "serial_and_batch_bundle", "rms_pos_order_item"], order_by="idx asc")
 	result = []
 	for row in rows:
 		if not order.get("direct"):
@@ -3693,6 +3699,7 @@ def get_returnable_sale_items(invoice_name, session=None, *, explain_deadline=Fa
 			row.update({"qty": remaining, "sold_qty": row.qty, "returned_qty": reserved,
 				"title": frappe.db.get_value("Item", row.item_code, "item_name"),
 				"must_be_whole_number": bool(frappe.db.get_value("UOM", row.uom, "must_be_whole_number"))})
+			row.batches, row.serials = source_tracking(row)
 			result.append(row)
 	return result
 
