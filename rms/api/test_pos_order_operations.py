@@ -778,18 +778,20 @@ class TestPOSOrderOperations(unittest.TestCase):
 	def test_receipt_reprint_renders_paid_invoice_without_creating_another_sale(self):
 		order = frappe._dict(name="ORDER-1", store="STORE-1", status="Paid", pos_invoice="POSINV-1",
 			cashier_session="SESSION-1", restaurant_brand="BRAND-1", order_type="Takeaway")
-		invoice = frappe._dict(docstatus=1)
+		invoice = frappe._dict(docstatus=1, name="POSINV-1", pos_profile="Till A")
 		with patch("rms.api.pos.require_pos_action"), patch("rms.api.pos.assert_store_access"), \
 				patch("rms.api.pos.require_order_scope"), patch("rms.api.pos.frappe.get_doc", side_effect=[order, invoice]), \
 				patch("rms.api.pos.frappe.get_roles", return_value=["POS Cashier"]), \
 				patch("rms.api.pos.frappe.session", frappe._dict(user="cashier@example.com")), \
 				patch("rms.api.pos.frappe.get_all", return_value=["SESSION-1"]), \
+				patch("frappe.db.get_value", return_value=("Thermal 80mm", "Store Header")), \
+				patch("frappe.db.exists", return_value=True), \
 				patch("rms.api.pos.frappe.set_user") as set_user, \
 				patch("rms.api.pos.frappe.get_print", return_value="<html>receipt</html>") as get_print, \
 				patch("rms.api.pos.frappe.new_doc") as new_doc:
 			result = get_pos_invoice_print_html("ORDER-1")
 		self.assertEqual(result, "<html>receipt</html>")
-		get_print.assert_called_once_with("POS Invoice", "POSINV-1", print_format="Standard", no_letterhead=1)
+		get_print.assert_called_once_with("POS Invoice", "POSINV-1", print_format="Thermal 80mm", no_letterhead=0, letterhead="Store Header")
 		self.assertEqual([call.args[0] for call in set_user.call_args_list], ["Administrator", "cashier@example.com"])
 		new_doc.assert_not_called()
 

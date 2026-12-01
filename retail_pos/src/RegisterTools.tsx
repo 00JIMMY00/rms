@@ -33,6 +33,7 @@ export function Shortcuts({ lang }: { lang: Lang }) {
 
 export function Settings({
   lang,
+  labels,display,
   prefs,
   setPrefs,
   ws,
@@ -40,6 +41,8 @@ export function Settings({
   session,
 }: {
   lang: Lang;
+  labels:()=>void;
+  display:()=>void;
   prefs: Preferences;
   setPrefs: (p: Preferences) => void;
   ws: Workstation;
@@ -140,6 +143,13 @@ export function Settings({
           </section>
         </div>
         <aside class="settings-aside">
+          <section class="secondary-panel settings-panel"><div class="secondary-panel-heading"><h2>{t("Register devices","أجهزة نقطة البيع")}</h2></div>
+            <div class="modal-body order-fields">
+              <button class="button secondary" onClick={labels}>{t("Print barcode labels","طباعة ملصقات الباركود")}</button>
+              <button class="button secondary" onClick={display}>{t("Open customer display","فتح شاشة العميل")}</button>
+              {ws.profile?.pos_profile && <a href={"/app/pos-profile/"+encodeURIComponent(ws.profile.pos_profile)} target="_blank" rel="noopener">{t("Receipt format and letterhead","تنسيق الإيصال والترويسة")}</a>}
+            </div>
+          </section>
           <section class="settings-shortcuts">
             <Icon name="keyboard" size={35} />
             <h2>{t("Keyboard shortcuts", "اختصارات لوحة المفاتيح")}</h2>

@@ -1665,7 +1665,8 @@ def get_pos_invoice_print_html(order_name, invoice_name=None):
 		actor = frappe.session.user
 		try:
 			frappe.set_user("Administrator")
-			return frappe.get_print("POS Invoice", invoice.name, print_format="Standard", no_letterhead=1)
+			from rms.api.retail_devices import print_receipt
+			return print_receipt(invoice)
 		finally:
 			frappe.set_user(actor)
 	order = frappe.get_doc("POS Order", order_name, for_update=True)
@@ -1691,7 +1692,8 @@ def get_pos_invoice_print_html(order_name, invoice_name=None):
 	# read permission on the accounting DocType.
 	frappe.set_user("Administrator")
 	try:
-		return frappe.get_print("POS Invoice", invoice_name, print_format="Standard", no_letterhead=1)
+		from rms.api.retail_devices import print_receipt
+		return print_receipt(invoice)
 	finally:
 		frappe.set_user(user)
 

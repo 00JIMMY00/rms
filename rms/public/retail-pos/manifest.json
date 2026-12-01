@@ -1,6 +1,24 @@
 {
+  "src/BarcodeLabels.tsx": {
+    "file": "assets/BarcodeLabels-CpguE74G.js",
+    "name": "BarcodeLabels",
+    "src": "src/BarcodeLabels.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "src/main.tsx"
+    ]
+  },
+  "src/CameraScan.tsx": {
+    "file": "assets/CameraScan-CRBIqNax.js",
+    "name": "CameraScan",
+    "src": "src/CameraScan.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "src/main.tsx"
+    ]
+  },
   "src/Secondary.tsx": {
-    "file": "assets/Secondary-DogRfb3b.js",
+    "file": "assets/Secondary-B-WVzS1d.js",
     "name": "Secondary",
     "src": "src/Secondary.tsx",
     "isDynamicEntry": true,
@@ -28,15 +46,17 @@
     "src": "src/assets/sans-regular.woff"
   },
   "src/main.tsx": {
-    "file": "assets/main-B3Jom6Zy.js",
+    "file": "assets/main-qWOp98g0.js",
     "name": "main",
     "src": "src/main.tsx",
     "isEntry": true,
     "dynamicImports": [
+      "src/CameraScan.tsx",
+      "src/BarcodeLabels.tsx",
       "src/Secondary.tsx"
     ],
     "css": [
-      "assets/main-CQp3jfvj.css"
+      "assets/main-kbsCnPKC.css"
     ],
     "assets": [
       "assets/sans-regular-CwZzCAmu.woff",

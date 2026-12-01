@@ -872,7 +872,7 @@ function Register({
           <button
             class="toolbar-icon scan-button"
             title={t("Barcode scanner", "ماسح الباركود")}
-            aria-label={t("Barcode scanner help", "مساعدة ماسح الباركود")}
+            aria-label={t("Scan with camera", "المسح بالكاميرا")}
             onClick={() => p.onAction("barcode")}
           >
             <Icon name="barcode" size={19} />

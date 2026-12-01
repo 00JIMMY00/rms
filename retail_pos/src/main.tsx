@@ -23,6 +23,7 @@ import {
   OrderModal,
   ProductDialog,
 } from "./OrderDialogs";
+import { CustomerDisplay, useCustomerDisplay } from "./CustomerDisplay";
 import { lazy, Suspense } from "preact/compat";
 import { CustomerDialog } from "./CustomerDialog";
 import { SessionDialog, Settings, Shortcuts } from "./RegisterTools";
@@ -43,6 +44,8 @@ import { ReceiptDialog } from "./ReceiptDialog";
 import { BatchActions, ItemInspector, RemovalToast, restoreLines, type RemovedLines } from "./CartInspector";
 import "./register.css";
 
+const CameraScan = lazy(()=>import("./CameraScan"));
+const BarcodeLabels = lazy(()=>import("./BarcodeLabels"));
 const Secondary = lazy(() => import("./Secondary"));
 
 const root = document.getElementById("app")!;
@@ -60,7 +63,7 @@ type PriceQuote = {loyalty?:LoyaltyOffer;total:number;subtotal:number;tax:number
 const quoteOrder = (draft: OrderDraft, customer=draft.customer) =>
   rpc<PriceQuote>(invoiceApi+"quote",{cart:{...draft,customer}});
 type Stage = "pay" | "hold" | "switch";
-type Dialog = ShellAction | "metadata" | "product" | "receipt" | "reload" | "returnPayment" | "editPrice" | "createItem" | null;
+type Dialog = ShellAction | "metadata" | "product" | "receipt" | "reload" | "returnPayment" | "editPrice" | "createItem" | "labels" | null;
 
 function App() {
   const [lang, language] = useState<Lang>(
@@ -82,6 +85,7 @@ function App() {
   const [ws, station] = useState<Workstation>();
   const [draft, setDraft] = useState<OrderDraft>();
   const [page, navigate] = useState<Page>("pos");
+  const {display,openDisplay} = useCustomerDisplay();
   const [dialog, show] = useState<Dialog>(null);
   const [returnQuote, setReturnQuote] = useState<{amount:number; methods:string[];currency:string;conversion_rate:number;quote_hash:string}>();
   const [refundMethod, setRefundMethod] = useState("");
@@ -674,6 +678,8 @@ function App() {
             prefs={prefs}
             setPrefs={preferences}
             ws={ws}
+            labels={()=>show("labels")}
+            display={()=>{if(!openDisplay()) inform(t("Allow pop-ups to open the customer display.","اسمح بالنوافذ المنبثقة لفتح شاشة العميل."));}}
             context={() => action("context")}
             session={() => action("session")}
           />
@@ -1003,32 +1009,14 @@ function App() {
         )}
       {dialog === "help" &&
         custom(t("Built for your keyboard", "اختصارات تسرّع شغلك"), <Shortcuts lang={lang} />)}
-      {dialog === "barcode" &&
-        custom(
-          t("Ready to scan", "جاهز للمسح"),
-          <>
-            <div class="scanner-visual">
-              <Icon name="barcode" size={84} />
-            </div>
-            <p>
-              {t(
-                "Focus search with F2, scan the item barcode and press Enter.",
-                "اضغط F2 للبحث، ثم امسح باركود الصنف واضغط Enter."
-              )}
-            </p>
-            <button
-              class="button primary"
-              onClick={() => {
-                close();
-                requestAnimationFrame(() =>
-                  document.querySelector<HTMLInputElement>(".register-search input")?.focus()
-                );
-              }}
-            >
-              {t("Start scanning", "بدء المسح")}
-            </button>
-          </>
-        )}
+      <CustomerDisplay display={display} lang={lang} store={ws.boot.store?.title || ""} pending={!prices} refund={!!draft.receiptlessReturn}
+        lines={draft.lines.map(row=>({...row,title:row.invoice_title || row.title,price:quotedLines.get(row.key)?.rate ?? row.price}))}
+        currency={saleCurrency} discount={prices?.discount ?? draft.discount_amount ?? 0} tax={prices?.tax ?? draft.tax_total} payable={payable}/>
+      <Suspense fallback={null}>
+        {dialog === "labels" && <BarcodeLabels store={store} brand={draft.brand} order_type={draft.order_type} products={products} lang={lang} close={close}/>}
+        {dialog === "barcode" && <CameraScan lang={lang} close={()=>{close();requestAnimationFrame(()=>document.querySelector<HTMLInputElement>(".register-search input")?.focus());}}
+          scan={code=>{ close(); void scanCode(code); }}/>}
+      </Suspense>
       {dialog === "profile" &&
         custom(
           t("Cashier profile", "ملف الكاشير"),
