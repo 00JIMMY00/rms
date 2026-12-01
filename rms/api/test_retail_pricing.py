@@ -44,6 +44,28 @@ class TestRetailPricing(TestCase):
 			lines=[dict(key="water", product=self.product.name, qty=5)],
 		)
 
+	def test_cashier_selected_selling_price_list(self):
+		prices = frappe.get_doc(dict(
+			doctype="Price List", price_list_name="Register " + uuid4().hex[:8],
+			currency=self.profile.currency, selling=1, enabled=1,
+		)).insert()
+		self.assertIn(prices.name, [r.name for r in retail_pricing.selling_lists(self.store)])
+		cart = dict(self.cart, price_list=prices.name)
+		with self.assertRaisesRegex(frappe.ValidationError, "No price for"):
+			retail_invoice.quote(cart)
+		frappe.get_doc(dict(
+			doctype="Item Price", price_list=prices.name, price_list_rate=47,
+			item_code=self.product.item, uom=self.product.uom, valid_from=nowdate(),
+		)).insert()
+		quote = retail_invoice.quote(cart)
+		self.assertEqual((quote["price_list"], quote["lines"][0]["rate"]), (prices.name, 47))
+		held = retail_invoice.save(cart)
+		self.assertEqual(retail_invoice.load(held["name"])["price_list"], prices.name)
+		self.assertEqual(frappe.db.get_value("POS Invoice", held["name"], "selling_price_list"), prices.name)
+		frappe.db.set_value("Price List", prices.name, "enabled", 0)
+		with self.assertRaisesRegex(frappe.ValidationError, "Select an available"):
+			retail_invoice.quote(cart)
+
 	def test_customer_price_rule_foreign_payment_and_reversals(self):
 		customer = frappe.copy_doc(frappe.get_doc("Customer", self.profile.customer))
 		customer.customer_name = "FX Retail " + uuid4().hex[:10]

@@ -2,22 +2,27 @@
 
 import hashlib
 import json
+import math
 from uuid import UUID
 
 import frappe
 from frappe import _
-from frappe.utils import cstr, flt, getdate, nowdate
+from frappe.utils import cint, cstr, flt, getdate, nowdate
 
 from rms.api import pos
 from rms.api.retail_register import current_session
-from rms.reservation_payments import DEPOSIT_METHOD
 
 SALES = ("Quotation", "Sales Order", "Delivery Note", "Sales Invoice")
 PURCHASE = ("Purchase Order", "Purchase Receipt", "Purchase Invoice")
-ROOT = ("Quotation", "Sales Order", "Purchase Order")
+HISTORY_PAGE_SIZE = 60
+SUPPLIER_PAGE_SIZE = 40
+REGISTER_TYPES = ("Material Request", "Purchase Invoice")
 TYPES = (*SALES, *PURCHASE, "Payment Entry")
 TRANSITIONS = {
-	"Quotation": {"Sales Order": "make_sales_order", "Sales Invoice": "make_sales_invoice"},
+	"Quotation": {
+		"Sales Order": "make_sales_order",
+		"Sales Invoice": "make_sales_invoice",
+	},
 	"Sales Order": {
 		"Delivery Note": "make_delivery_note",
 		"Sales Invoice": "make_sales_invoice",
@@ -32,38 +37,78 @@ TRANSITIONS = {
 	"Purchase Receipt": {"Purchase Invoice": "make_purchase_invoice"},
 	"Purchase Invoice": {"Payment Entry": None},
 }
-MODULES = {
-	"Quotation": "selling",
-	"Sales Order": "selling",
-	"Delivery Note": "stock",
-	"Purchase Order": "buying",
-	"Purchase Receipt": "stock",
-}
 
 
 def install():
 	from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 
 	def field(name, label, kind="Data", options=None, **kw):
-		return dict(fieldname=name, label=label, fieldtype=kind, options=options, no_copy=1, **kw)
+		return dict(
+			fieldname=name,
+			label=label,
+			fieldtype=kind,
+			options=options,
+			no_copy=1,
+			**kw,
+		)
 
 	fields = {
 		dt: [
-			field("rms_document_store", "Retail Store", "Link", "Store", read_only=1, search_index=1),
-			field("rms_source_type", "Retail Source Type", "Link", "DocType", read_only=1, hidden=1),
 			field(
-				"rms_source_name", "Retail Source Document", "Dynamic Link", "rms_source_type", read_only=1
+				"rms_document_store",
+				"Retail Store",
+				"Link",
+				"Store",
+				read_only=1,
+				search_index=1,
 			),
-			field("rms_request_fingerprint", "Retail Document Fingerprint", read_only=1, hidden=1),
-			field("rms_document_key", "Retail Document Request", read_only=1, hidden=1, unique=1),
+			field(
+				"rms_source_type",
+				"Retail Source Type",
+				"Link",
+				"DocType",
+				read_only=1,
+				hidden=1,
+			),
+			field(
+				"rms_source_name",
+				"Retail Source Document",
+				"Dynamic Link",
+				"rms_source_type",
+				read_only=1,
+			),
+			field(
+				"rms_request_fingerprint",
+				"Retail Document Fingerprint",
+				read_only=1,
+				hidden=1,
+			),
+			field(
+				"rms_document_key",
+				"Retail Document Request",
+				read_only=1,
+				hidden=1,
+				unique=1,
+			),
 		]
-		for dt in TYPES
+		for dt in (*TYPES, "Material Request")
 	}
 	fields["Payment Entry"].append(
-		field("rms_document_session", "Retail Payment Session", "Link", "Cashier Session", read_only=1)
+		field(
+			"rms_document_session",
+			"Retail Payment Session",
+			"Link",
+			"Cashier Session",
+			read_only=1,
+		)
 	)
 	fields["Sales Invoice Item"] = [
-		field("rms_quotation_item", "Quotation Line Reference", read_only=1, search_index=1)
+		field(
+			"rms_quotation_item",
+			"Quotation Line Reference",
+			read_only=1,
+			search_index=1,
+		)
 	]
 	fields["Store"] = [
 		field(
@@ -75,7 +120,13 @@ def install():
 	]
 	fields["POS Invoice"] = [
 		field("rms_authorization_reference", "Authorization Reference", read_only=1),
-		field("rms_transaction_metadata", "Additional Transaction Details", "Code", "JSON", read_only=1),
+		field(
+			"rms_transaction_metadata",
+			"Additional Transaction Details",
+			"Code",
+			"JSON",
+			read_only=1,
+		),
 	]
 	create_custom_fields(fields, update=True)
 
@@ -132,77 +183,128 @@ def apply_invoice_details(invoice, details, session):
 
 
 @frappe.whitelist()
-def workspace(store, kind=None, search=""):
+def workspace(store, kind=None, search="", start=0):
 	pos.require_pos_action("can_use_retail_documents")
 	context = store_context(store)
-	types = [dt for dt in TYPES if frappe.has_permission(dt, "read")]
-	kind = kind or next(iter(types), None)
+	types = [dt for dt in REGISTER_TYPES if frappe.has_permission(dt, "read")]
+	kind = kind or ("Purchase Invoice" if "Purchase Invoice" in types else next(iter(types), None))
 	if kind and kind not in types:
 		frappe.throw(_("Document access denied."), frappe.PermissionError)
 	rows = []
+	has_more = False
 	if kind:
-		party = (
-			"party_name"
-			if kind == "Quotation"
-			else "party"
-			if kind == "Payment Entry"
-			else "supplier"
-			if kind in PURCHASE
-			else "customer"
-		)
-		amount = "paid_amount" if kind == "Payment Entry" else "grand_total"
-		fields = ["name", "status", "docstatus", party, amount, "modified"]
-		if kind != "Payment Entry":
-			fields.append("currency")
-		else:
-			fields.append("paid_from_account_currency")
+		request = kind == "Material Request"
+		party = "owner" if request else "supplier"
 		rows = frappe.get_list(
 			kind,
 			filters={"rms_document_store": store, "company": context.company},
-			or_filters={k: ["like", f"%{cstr(search)[:100]}%"] for k in ("name", party)} if search else None,
-			fields=fields,
-			order_by="modified desc",
-			limit_page_length=60,
+			or_filters={k: ["like", f"%{cstr(search)[:100]}%"] for k in (("name", party) if request else ("name", party, "bill_no"))} if search else None,
+			fields=["name", "status", "docstatus", "modified", party + " as party"]
+			+ (
+				["per_received", "transaction_date as date", "schedule_date"]
+				if request
+				else [
+					"grand_total as amount",
+					"posting_date as date",
+					"bill_no",
+					"rounded_total",
+					"currency",
+					"rms_source_name",
+					"outstanding_amount",
+				]
+			),
+			order_by="modified desc, name desc",
+			limit_start=max(0, cint(start)),
+			limit_page_length=HISTORY_PAGE_SIZE + 1,
 		)
-		zero_prices = {}
-		drafts = [r.name for r in rows if r.docstatus == 0]
-		if kind != "Payment Entry" and drafts:
-			child_type = frappe.get_meta(kind).get_field("items").options
-			for item in frappe.get_all(
-				child_type,
-				filters={"parent": ["in", drafts], "parenttype": kind, "rate": 0},
-				fields=["parent", "item_code"]
-				+ (["is_free_item"] if frappe.get_meta(child_type).has_field("is_free_item") else []),
-			):
-				if not item.get("is_free_item"):
-					zero_prices.setdefault(item.parent, []).append(item.item_code)
-		rows = [
-			dict(
-				zero_prices=zero_prices.get(r.name, []),
-				name=r.name,
-				status=r.status,
-				docstatus=r.docstatus,
-				modified=str(r.modified),
-				party=r[party],
-				amount=r[amount],
-				currency=r.get("currency") or r.get("paid_from_account_currency"),
+		has_more = len(rows) > HISTORY_PAGE_SIZE
+		rows = rows[:HISTORY_PAGE_SIZE]
+		if not request:
+			for row in rows:
+				row.amount = row.rounded_total or row.amount
+		if request and rows:
+			quantities = dict(
+				frappe.db.sql(
+					"""select parent, sum(qty) from `tabMaterial Request Item`
+				where parent in %(names)s group by parent""",
+					{"names": [r.name for r in rows]},
+				)
 			)
-			for r in rows
-		]
-	session = pos.get_user_session(store)
+			for row in rows:
+				row.update(dict(amount=flt(quantities.get(row.name)), currency=""))
+	from rms.api.retail_purchase_payment import tender_options
+
+	tenders, bank_tenders = tender_options(context)
 	return dict(
 		types=types,
 		kind=kind,
 		rows=rows,
+		has_more=has_more,
+		can_create_supplier=bool(frappe.has_permission("Supplier", "create")),
 		can_submit=bool(kind and frappe.has_permission(kind, "submit")),
-		create=[dt for dt in ROOT if dt in types and frappe.has_permission(dt, "create")],
-		targets=[
-			dt for dt in TRANSITIONS.get(kind, {}) if dt in types and frappe.has_permission(dt, "create")
+		create=[
+			dt
+			for dt in types
+			if frappe.has_permission(dt, "create")
+			and (dt != "Material Request" or frappe.has_permission(dt, "submit"))
 		],
-		tenders=[r.mode_of_payment for r in session.payments if r.mode_of_payment != DEPOSIT_METHOD]
-		if session and session.status == "Open"
+		targets=["Purchase Invoice"]
+		if kind == "Material Request"
+		and "Purchase Invoice" in types
+		and frappe.has_permission("Purchase Invoice", "create")
 		else [],
+		tenders=tenders,
+		bank_tenders=bank_tenders,
+		currency=frappe.get_cached_value("Company", context.company, "default_currency"),
+		can_post_purchase=bool(frappe.has_permission("Purchase Invoice", "submit")),
 	)
+
+
+@frappe.whitelist()
+def suppliers(store, term="", start=0):
+	pos.require_pos_action("can_use_retail_documents")
+	store_context(store)
+	term = cstr(term).strip()[:140]
+	rows = frappe.get_list(
+		"Supplier",
+		filters={"disabled": 0},
+		or_filters={field: ["like", f"%{term}%"] for field in ("name", "supplier_name")} if term else None,
+		fields=["name", "supplier_name as title"],
+		order_by="supplier_name asc, name asc",
+		limit_start=max(0, cint(start)),
+		limit_page_length=SUPPLIER_PAGE_SIZE + 1,
+	)
+	return dict(rows=rows[:SUPPLIER_PAGE_SIZE], has_more=len(rows) > SUPPLIER_PAGE_SIZE)
+
+
+@frappe.whitelist()
+def supplier_groups(store):
+	pos.require_pos_action("can_use_retail_documents")
+	store_context(store)
+	frappe.has_permission("Supplier", "create", throw=True)
+	return frappe.get_list(
+		"Supplier Group", filters={"is_group": 0}, pluck="name", order_by="name asc", limit_page_length=0
+	)
+
+
+@frappe.whitelist(methods=["POST"])
+def create_supplier(store, supplier_name, supplier_group, supplier_type):
+	pos.require_pos_action("can_use_retail_documents")
+	store_context(store)
+	frappe.has_permission("Supplier", "create", throw=True)
+	supplier_name = cstr(supplier_name).strip()
+	if not supplier_name or len(supplier_name) > 140:
+		frappe.throw(_("Enter a supplier name of up to 140 characters."))
+	if supplier_type not in ("Company", "Individual", "Partnership"):
+		frappe.throw(_("Choose a supplier type."))
+	if not isinstance(supplier_group, str) or not supplier_group or not frappe.get_list(
+		"Supplier Group", filters={"name": supplier_group, "is_group": 0}, pluck="name", limit_page_length=1
+	):
+		frappe.throw(_("Choose an available supplier group."))
+	doc = frappe.new_doc("Supplier")
+	doc.update(dict(supplier_name=supplier_name, supplier_group=supplier_group, supplier_type=supplier_type))
+	doc.insert()
+	return dict(name=doc.name, title=doc.supplier_name)
 
 
 @frappe.whitelist()
@@ -211,7 +313,6 @@ def lookup(store, kind, term="", purchase=0):
 	if kind != "Sales Person":
 		pos.require_pos_action("can_use_retail_documents")
 	titles = {
-		"Customer": "customer_name",
 		"Supplier": "supplier_name",
 		"Item": "item_name",
 		"Sales Person": "sales_person_name",
@@ -220,13 +321,28 @@ def lookup(store, kind, term="", purchase=0):
 		frappe.throw(_("Invalid lookup."))
 	filters = {"is_group": 0, "enabled": 1} if kind == "Sales Person" else {"disabled": 0}
 	if kind == "Item":
-		filters["is_purchase_item" if str(purchase) == "1" else "is_sales_item"] = 1
+		filters["is_purchase_item"] = 1
 	title = titles[kind]
+	fields = ["name", title + " as title"]
+	if kind == "Item":
+		fields.append("stock_uom as uom")
+		scan = cstr(term).strip()
+		if scan:
+			barcode = frappe.db.get_value(
+				"Item Barcode", {"barcode": scan, "parenttype": "Item"}, ["parent", "uom"], as_dict=True
+			)
+			exact = frappe.get_list(
+				"Item", filters={**filters, "name": barcode.parent if barcode else scan}, fields=fields
+			)
+			if exact:
+				if barcode:
+					exact[0].update(dict(barcode=scan, uom=barcode.uom or exact[0].uom))
+				return exact
 	return frappe.get_list(
 		kind,
 		filters=filters,
 		or_filters={key: ["like", f"%{cstr(term)[:100]}%"] for key in ("name", title)},
-		fields=["name", title + " as title"],
+		fields=fields,
 		order_by="name asc",
 		limit_page_length=15,
 	)
@@ -293,143 +409,109 @@ def _replay(target, key, store, digest, source_name=None, source_type=None):
 
 
 @frappe.whitelist(methods=["POST"])
-def create(store, kind, party, items, date, request_id, brand=None, order_type=None):
-	if kind not in ROOT:
-		frappe.throw(_("Choose a quotation, sales order or purchase order."))
+def create(store, kind, party=None, items=None, date=None, request_id=None, reference=None):
+	if kind not in REGISTER_TYPES:
+		frappe.throw(_("Choose a material request or purchase invoice."))
 	session, key = _begin(store, kind, request_id)
-	digest = _fingerprint(
-		[
-			kind,
-			store,
-			party,
-			date,
-			frappe.parse_json(items),
-			*([brand, order_type] if brand or order_type else []),
-		]
-	)
-	if name := _replay(kind, key, store, digest):
-		return name
-	context = frappe.get_cached_doc("Store", store)
+	submit_request = kind == "Material Request"
+	if submit_request:
+		frappe.has_permission(kind, "submit", throw=True)
 	rows = frappe.parse_json(items)
+	digest = _fingerprint([kind, store, party, date, rows] + ([reference] if reference else []))
+	if name := _replay(kind, key, store, digest):
+		if submit_request:
+			doc = frappe.get_doc(kind, name, for_update=True)
+			if doc.docstatus == 0:
+				doc.submit()
+		return name
+	doc = _new_document(session, store, kind, party, rows, date, reference)
+	doc.update(dict(rms_document_key=key, rms_request_fingerprint=digest))
+	if submit_request:
+		frappe.db.savepoint("retail_material_request")
+		try:
+			doc.insert()
+			doc.submit()
+		except Exception:
+			frappe.db.rollback(save_point="retail_material_request")
+			raise
+	else:
+		doc.insert()
+	return doc.name
+
+
+def _new_document(session, store, kind, party, rows, date, reference=None):
+	context = frappe.get_cached_doc("Store", store)
 	if not isinstance(rows, list) or not 1 <= len(rows) <= 200:
 		frappe.throw(_("Add between one and 200 items."))
-	buying = kind == "Purchase Order"
-	party_doc = frappe.get_doc("Supplier" if buying else "Customer", party)
-	party_doc.check_permission("read")
-	if party_doc.disabled:
-		frappe.throw(_("Choose an active trading partner."))
 	doc = frappe.new_doc(kind)
 	doc.update(
 		dict(
 			company=context.company,
-			transaction_date=nowdate(),
 			rms_document_store=store,
-			rms_document_key=key,
-			rms_request_fingerprint=digest,
 		)
 	)
-	due = getdate(date)
-	if due < getdate(nowdate()):
-		frappe.throw(_("The document date must be today or later."))
-	if kind == "Quotation":
-		doc.update(dict(quotation_to="Customer", party_name=party, valid_till=due))
-	elif buying:
-		doc.update(dict(supplier=party, schedule_date=due))
-	else:
-		doc.update(dict(customer=party, delivery_date=due))
-	pricing = None
-	if not buying:
-		from rms.api import retail_pricing
-
-		pricing = retail_pricing.context(party, session)
-		list_currency = frappe.get_cached_value("Price List", pricing.price_list, "currency")
+	request = kind == "Material Request"
+	if request:
+		due = getdate(date or nowdate())
+		if due < getdate(nowdate()):
+			frappe.throw(_("Choose today or later for the required date."))
 		doc.update(
 			dict(
-				selling_price_list=pricing.price_list,
-				price_list_currency=list_currency,
-				currency=pricing.currency,
-				conversion_rate=pricing.conversion_rate,
-				plc_conversion_rate=retail_pricing.exchange(
-					list_currency, pricing.base_currency, pricing.transaction_date
-				),
+				material_request_type="Purchase",
+				transaction_date=nowdate(),
+				schedule_date=due,
+			)
+		)
+	else:
+		if not party:
+			frappe.throw(_("Choose a supplier."))
+		supplier = frappe.get_doc("Supplier", party)
+		supplier.check_permission("read")
+		if supplier.disabled:
+			frappe.throw(_("Choose an active supplier."))
+		doc.update(
+			dict(
+				supplier=party,
+				bill_no=cstr(reference).strip()[:140],
+				posting_date=posting_date({"posting_date": date}, session),
+				set_posting_time=1,
+				update_stock=1,
 			)
 		)
 	for row in rows:
-		item = frappe.get_doc("Item", row.get("item_code"))
+		if not isinstance(row, dict) or not row.get("item_code"):
+			frappe.throw(_("Choose a purchase item."))
+		item = frappe.get_doc("Item", row["item_code"])
 		item.check_permission("read")
 		qty = flt(row.get("qty"))
-		if (
-			not 0 < qty <= 1e9
-			or item.disabled
-			or not item.get("is_purchase_item" if buying else "is_sales_item")
-		):
-			frappe.throw(_("Select an active item and a positive quantity."))
-		doc.append(
-			"items",
-			dict(
-				item_code=item.name,
-				qty=qty,
-				warehouse=context.default_warehouse,
-				delivery_date=due,
-				schedule_date=due,
-			),
+		if not 0 < qty <= 1e9 or item.disabled or not item.is_purchase_item:
+			frappe.throw(_("Select an active purchase item and a positive quantity."))
+		uom = row.get("uom") or item.stock_uom
+		factor = (
+			1
+			if uom == item.stock_uom
+			else next((flt(unit.conversion_factor) for unit in item.uoms if unit.uom == uom), 0)
 		)
-	doc.run_method("set_missing_values")
-	if pricing and brand and order_type:
-		apply_register_prices(doc, pricing, store, brand, order_type)
-	doc.insert()
-	return doc.name
-
-
-def apply_register_prices(doc, pricing, store, brand, order_type):
-	"""Keep catalog documents consistent with register UOM, currency, tax and customer pricing."""
-	from rms.api import retail_inventory, retail_pricing
-	from rms.taxes import apply_order_tax_template
-
-	if brand not in {b["name"] for b in pos.get_brands(store)}:
-		frappe.throw(_("Choose an assigned brand."), frappe.PermissionError)
-	kinds = {r["name"]: r for r in pos.get_order_types(store)}
-	if order_type not in kinds:
-		frappe.throw(_("Choose an assigned sale type."), frappe.PermissionError)
-	apply_order_tax_template(doc, kinds[order_type]["tax_template"])
-	resolved = []
-	for item in doc.items:
-		product = frappe.db.get_value("Selling Product", {"item": item.item_code, "enabled": 1})
-		if product:
-			product, _session = retail_inventory.scoped_product(product, store, brand, order_type)
-			price = product.resolve_price(store, order_type, brand)
-			factor, rate = retail_inventory.unit_price(product, item.uom, None, price)
-			price_list = price["price_list"]
+		if factor <= 0:
+			frappe.throw(_("Set up the purchase unit {0} for {1}.").format(uom, item.name))
+		values = dict(
+			item_code=item.name,
+			qty=qty,
+			warehouse=context.default_warehouse,
+			uom=uom,
+			stock_uom=item.stock_uom,
+			conversion_factor=factor,
+		)
+		if request:
+			values["schedule_date"] = due
 		else:
-			factor, rate, price_list = (
-				item.conversion_factor or 1,
-				item.price_list_rate or item.rate or 0,
-				pricing.price_list,
-			)
-			# Native rows already express the list rate in transaction currency.
-			rate /= retail_pricing.invoice_rate(
-				pricing, frappe.get_cached_value("Price List", price_list, "currency")
-			)
-		resolved.append(
-			(
-				frappe._dict(
-					item=item.item_code,
-					qty=item.qty,
-					uom=item.uom,
-					warehouse=item.warehouse,
-					stock_factor=factor,
-					selling_price=rate,
-					price_list=price_list,
-				),
-				[],
-			)
-		)
-	retail_pricing.apply_line_prices(pricing, resolved)
-	doc.ignore_pricing_rule = 1
-	for item, (priced, _) in zip(doc.items, resolved):
-		item.rate = item.price_list_rate = priced.selling_price
-		item.discount_amount = item.discount_percentage = item.margin_rate_or_amount = 0
-		item.margin_type = ""
+			rate = flt(row.get("rate"))
+			if not math.isfinite(rate) or rate <= 0:
+				frappe.throw(_("Enter a positive purchase rate for every item."))
+			values.update(rate=rate, price_list_rate=rate)
+		doc.append("items", values)
+	doc.run_method("set_missing_values")
+	return doc
 
 
 def _quotation_balance(source):
@@ -455,101 +537,44 @@ def _quotation_balance(source):
 	return lines
 
 
-def _mapped(source, target):
-	slug = frappe.scrub(source.doctype)
-	mapper = frappe.get_attr(
-		f"erpnext.{MODULES[source.doctype]}.doctype.{slug}.{slug}.{TRANSITIONS[source.doctype][target]}"
+@frappe.whitelist(methods=["POST"])
+def convert(
+	store,
+	source_type,
+	source_name,
+	target,
+	request_id,
+	supplier,
+	items=None,
+	date=None,
+	reference=None,
+):
+	from rms.api import retail_request_invoice
+
+	return retail_request_invoice.convert(
+		store,
+		source_type,
+		source_name,
+		target,
+		request_id,
+		supplier,
+		items,
+		date,
+		reference,
 	)
-	doc = mapper(source.name)
-	if target == "Sales Order":
-		doc.delivery_date = doc.delivery_date or nowdate()
-		for row in doc.items:
-			row.delivery_date = row.delivery_date or doc.delivery_date
-	if source.doctype == "Quotation" and target == "Sales Invoice":
-		rows = [r for r in source.items if not r.is_alternative]
-		if len(rows) != len(doc.items):
-			frappe.throw(_("The mapped quotation lines changed. Reload the quotation."))
-		for origin, line in zip(rows, doc.items, strict=True):
-			line.rms_quotation_item = origin.name
-	if source.doctype == "Quotation":
-		available = _quotation_balance(source)
-		for line in list(doc.items):
-			ref = line.quotation_item if target == "Sales Order" else line.rms_quotation_item
-			line.qty = min(line.qty, available.get(ref, 0))
-			if line.qty <= 0:
-				doc.remove(line)
-		doc.run_method("calculate_taxes_and_totals")
-	if not doc.items:
-		frappe.throw(_("There are no remaining items to convert."))
-	if (source.doctype, target) in (
-		("Delivery Note", "Sales Invoice"),
-		("Purchase Receipt", "Purchase Invoice"),
-	):
-		doc.update_stock = 0
-	return doc
 
 
 @frappe.whitelist(methods=["POST"])
-def convert(store, source_type, source_name, target, request_id, tender=None, reference=None):
-	if target not in TRANSITIONS.get(source_type, {}):
-		frappe.throw(_("Unsupported document transition."))
-	session, key = _begin(store, target, request_id)
-	source = frappe.get_doc(source_type, source_name, for_update=True)
-	source.check_permission("read")
-	if source.rms_document_store != store or source.company != frappe.get_cached_value(
-		"Store", store, "company"
-	):
-		frappe.throw(_("Document is outside the selected store."), frappe.PermissionError)
-	digest = _fingerprint(
-		[
-			store,
-			source_type,
-			source_name,
-			target,
-			tender if target == "Payment Entry" else None,
-			reference if target == "Payment Entry" else None,
-		]
-	)
-	if name := _replay(target, key, store, digest, source_name, source_type):
-		return name
-	if source.docstatus != 1 or source.status in {"Closed", "Cancelled", "Lost", "On Hold", "Stopped"}:
-		frappe.throw(_("Submit an active source document before converting it."))
-	filters = dict(rms_document_store=store, rms_source_name=source_name, rms_source_type=source_type)
-	if existing := frappe.db.get_value(target, dict(filters, docstatus=0), "name", for_update=True):
-		doc = frappe.get_doc(target, existing)
-		doc.check_permission("read")
-		return _remember_draft(target, key, doc, digest)
-	if target == "Payment Entry":
-		from erpnext.accounts.doctype.payment_entry.payment_entry import get_payment_entry
-		from rms.expenses import _get_expense_payment_account
+def submit(
+	store, kind, name, modified, accept_zero_prices=0, payments=None, request_id=None, expected_total=None
+):
+	if payments is not None:
+		from rms.api.retail_purchase_payment import post_existing
 
-		if tender not in {r.mode_of_payment for r in session.payments} - {DEPOSIT_METHOD}:
-			frappe.throw(_("Choose a payment method from the current register."))
-		if source_type == "Purchase Invoice":
-			pos.require_pos_action("can_payout")
-		account = _get_expense_payment_account(source.company, tender)
-		doc = get_payment_entry(source_type, source_name, bank_account=account)
-		doc.update(
-			dict(
-				mode_of_payment=tender,
-				rms_document_session=session.name,
-				reference_no=cstr(reference).strip()[:140],
-			)
-		)
-		if not doc.references or any(
-			r.reference_name != source_name or r.reference_doctype != source_type for r in doc.references
-		):
-			frappe.throw(_("No open balance is available to allocate to this document."))
-	else:
-		doc = _mapped(source, target)
-	doc.update(dict(rms_document_key=key, rms_request_fingerprint=digest, **filters))
-	doc.insert()
-	return doc.name
-
-
-@frappe.whitelist(methods=["POST"])
-def submit(store, kind, name, modified, accept_zero_prices=0):
-	if kind not in TYPES:
+		if kind != "Purchase Invoice":
+			frappe.throw(_("Payments require a purchase invoice."))
+		return post_existing(store, name, modified, payments, request_id, expected_total)
+	if kind not in REGISTER_TYPES:
 		frappe.throw(_("Unknown retail document."))
 	pos.require_pos_action("can_use_retail_documents")
 	session = current_session(store)
@@ -564,12 +589,10 @@ def submit(store, kind, name, modified, accept_zero_prices=0):
 		return doc.name
 	if doc.docstatus or str(doc.modified) != modified:
 		frappe.throw(_("This draft has changed. Refresh it before submitting."))
-	if kind != "Payment Entry":
+	if kind == "Purchase Invoice":
 		unpriced = [row.item_code for row in doc.items if not row.rate and not row.get("is_free_item")]
 		if unpriced and str(accept_zero_prices) != "1":
-			frappe.throw(
-				_("Review the zero-priced items before submitting: {0}").format(", ".join(unpriced))
-			)
+			frappe.throw(_("Review the zero-priced items before submitting: {0}").format(", ".join(unpriced)))
 		if unpriced:
 			doc.add_comment("Info", _("Accepted zero prices for {0}.").format(", ".join(unpriced)))
 	doc.submit()
@@ -600,6 +623,17 @@ def validate_document(doc, method=None):
 		for item in doc.items:
 			if item.get("warehouse") and item.warehouse != store.default_warehouse:
 				frappe.throw(_("Choose the selected store's warehouse for every item."))
+	if doc.doctype == "Material Request" and doc.material_request_type != "Purchase":
+		frappe.throw(_("Retail material requests must be purchase requests."))
+	if doc.doctype == "Purchase Invoice" and doc.rms_source_type == "Material Request":
+		from rms.api.retail_request_invoice import validate_link
+
+		source = frappe.get_doc("Material Request", doc.rms_source_name, for_update=True)
+		source.check_permission("read")
+		if source.docstatus != 1 or source.company != doc.company or source.rms_document_store != store.name:
+			frappe.throw(_("Choose a submitted material request from this store."))
+		validate_link(doc, source)
+		return
 	if doc.rms_source_type:
 		if doc.doctype not in TRANSITIONS.get(doc.rms_source_type, {}):
 			frappe.throw(_("Unsupported document transition."))
@@ -636,9 +670,7 @@ def validate_document(doc, method=None):
 					or flt(item.qty) <= 0
 					or flt(remaining[line.name], item.precision("qty")) < 0
 				):
-					frappe.throw(
-						_("A converted quotation line cannot exceed the remaining quoted quantity.")
-					)
+					frappe.throw(_("A converted quotation line cannot exceed the remaining quoted quantity."))
 	if doc.get("update_stock") and any(
 		r.get("delivery_note") or r.get("purchase_receipt") for r in doc.get("items", [])
 	):
@@ -670,3 +702,29 @@ def validate_document(doc, method=None):
 		)
 	):
 		frappe.throw(_("Allocate this payment to its originating document."))
+
+
+@frappe.whitelist(methods=["POST"])
+def post_purchase(
+	store, party, items, date, request_id, payments, source_name=None, reference=None, expected_total=None
+):
+	from rms.api.retail_purchase_payment import post
+
+	return post(store, party, items, date, request_id, payments, source_name, reference, expected_total)
+
+
+@frappe.whitelist(methods=["POST"])
+def purchase_quote(store, party, items, date, source_name=None, reference=None):
+	pos.require_pos_action("can_use_retail_documents")
+	session = current_session(store)
+	frappe.has_permission("Purchase Invoice", "create", throw=True)
+	items = frappe.parse_json(items)
+	if source_name:
+		from rms.api.retail_request_invoice import build_invoice, _source
+
+		source = _source(store, source_name)
+		doc = build_invoice(source, session, party, items, date, reference)
+	else:
+		doc = _new_document(session, store, "Purchase Invoice", party, items, date, reference)
+	doc.calculate_taxes_and_totals()
+	return dict(total=doc.rounded_total or doc.grand_total, currency=doc.currency)

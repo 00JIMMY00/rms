@@ -130,8 +130,8 @@ class TestRetailCreditCycle(unittest.TestCase):
 		cart["customer"] = self.customer.name
 		total = float(round_pos_payable(retail_invoice.quote(cart)["total"]))
 		rows = [dict(mode_of_payment=self.cash, amount=1)]
-		result = retail_invoice.save(cart, rows, self.due, total)
-		self.assertEqual(result, retail_invoice.save(cart, rows, self.due, total))
+		result = retail_invoice.save(cart, rows, expected_total=total, on_account=True)
+		self.assertEqual(result, retail_invoice.save(cart, rows, expected_total=total, on_account=True))
 		with self.assertRaises(frappe.ValidationError):
 			retail_invoice.save(cart, [], self.due, total)
 		invoice = frappe.get_doc("POS Invoice", result["pos_invoice"])
@@ -151,6 +151,22 @@ class TestRetailCreditCycle(unittest.TestCase):
 		self.assertEqual(self.balance(note), -2)
 		self.assertEqual(self.balance(invoice.consolidated_invoice), 0)
 		self.assertEqual(counts, {dt: frappe.db.count(dt) for dt in counts})
+
+	def test_unpaid_invoice_assigns_due_date_from_customer_terms(self):
+		from erpnext.accounts.party import get_due_date
+		from rms.pos_rounding import round_pos_payable
+
+		cart = dict(
+			client_id=str(uuid4()), store=self.store, customer=self.customer.name,
+			brand="Retail Demo", order_type="Demo Counter Sale",
+			lines=[dict(key="water", product="Demo Bottled Water", qty=1)],
+		)
+		total = float(round_pos_payable(retail_invoice.quote(cart)["total"]))
+		result = retail_invoice.save(cart, [], expected_total=total, on_account=True)
+		invoice = frappe.get_doc("POS Invoice", result["pos_invoice"])
+		due = get_due_date(invoice.posting_date, "Customer", invoice.customer, invoice.company)
+		self.assertEqual(str(invoice.due_date), str(due))
+		self.assertEqual(self.balance(invoice.consolidated_invoice), total)
 
 	def test_return_without_invoice_posts_once_and_only_refunds_affect_till(self):
 		from rms.api import retail_activity, retail_return

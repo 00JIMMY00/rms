@@ -1,0 +1,119 @@
+.activity-dialog:has(> .rh-history) {
+  width: min(1040px, 96vw);
+  max-width: 96vw;
+}
+.rh-history {
+  display: flex;
+  flex-direction: column;
+  min-height: 230px;
+  max-height: 72vh;
+  min-width: 0;
+}
+.rh-tools,
+.rh-history footer,
+.rh-readonly {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 12px;
+  flex-wrap: wrap;
+}
+.rh-tools {
+  border-bottom: 1px solid var(--fx-line);
+}
+.rh-tools .rd-search {
+  margin-inline-end: auto;
+  flex: 1;
+  min-width: 150px;
+}
+.rh-tools .rd-search input {
+  min-width: 0;
+  width: 100%;
+}
+.rh-columns {
+  position: relative;
+}
+.rh-columns summary {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  color: var(--fx-text);
+  background: var(--fx-bg);
+  border: 1px solid var(--fx-line);
+  border-radius: 5px;
+}
+.rh-columns > div {
+  position: absolute;
+  top: 100%;
+  inset-inline-end: 0;
+  z-index: 3;
+  min-width: 160px;
+  background: var(--fx-panel);
+  border: 1px solid var(--fx-line);
+  box-shadow: 0 4px 16px #0002;
+  padding: 6px;
+  border-radius: 5px;
+}
+.rh-columns label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px;
+  white-space: nowrap;
+}
+.rh-scroll {
+  overflow: auto;
+  min-height: 0;
+}
+.rh-scroll table {
+  border-collapse: collapse;
+  width: 100%;
+  text-align: start;
+}
+.rh-scroll td,
+.rh-scroll th {
+  padding: 10px;
+  text-align: start;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--fx-line);
+}
+.rh-scroll th {
+  position: sticky;
+  top: 0;
+  background: var(--fx-bg);
+  color: var(--fx-muted);
+}
+.rh-scroll a {
+  color: var(--fx-accent);
+}
+.rh-history footer {
+  justify-content: end;
+}
+.rh-empty {
+  margin: auto;
+  padding: 32px;
+  text-align: center;
+  color: var(--fx-muted);
+}
+.rh-notice {
+  position: fixed;
+  inset-inline-start: 50%;
+  top: 52px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  transform: translateX(-50%);
+  box-shadow: 0 3px 12px #0002;
+}
+[dir="rtl"] .rh-notice {
+  transform: translateX(50%);
+}
+.rh-notice button {
+  border: 0;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+}

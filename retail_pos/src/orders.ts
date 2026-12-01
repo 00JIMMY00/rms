@@ -90,6 +90,7 @@ export interface GuestCheck {
 }
 
 export interface OrderDraft extends OrderContext {
+  price_list?: string;
   customer: string;
   client_id?: string;
   invoice_details?: import("./InvoiceDetails").Details;

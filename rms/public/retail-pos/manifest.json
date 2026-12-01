@@ -4,7 +4,7 @@
     "src": "_secondary-DEIhJkrP.css"
   },
   "src/BarcodeLabels.tsx": {
-    "file": "assets/BarcodeLabels-BRL5eqLp.js",
+    "file": "assets/BarcodeLabels-Bcx_p91x.js",
     "name": "BarcodeLabels",
     "src": "src/BarcodeLabels.tsx",
     "isDynamicEntry": true,
@@ -13,7 +13,7 @@
     ]
   },
   "src/CameraScan.tsx": {
-    "file": "assets/CameraScan-De-2GlJC.js",
+    "file": "assets/CameraScan-G4ixUD_5.js",
     "name": "CameraScan",
     "src": "src/CameraScan.tsx",
     "isDynamicEntry": true,
@@ -22,7 +22,7 @@
     ]
   },
   "src/InvoiceDetails.tsx": {
-    "file": "assets/InvoiceDetails-CHn9KLCP.js",
+    "file": "assets/InvoiceDetails-DzrFDUAF.js",
     "name": "InvoiceDetails",
     "src": "src/InvoiceDetails.tsx",
     "isDynamicEntry": true,
@@ -35,7 +35,7 @@
     ]
   },
   "src/RetailDocuments.tsx": {
-    "file": "assets/RetailDocuments-gfVIzFxb.js",
+    "file": "assets/RetailDocuments-DjQrB_yS.js",
     "name": "RetailDocuments",
     "src": "src/RetailDocuments.tsx",
     "isDynamicEntry": true,
@@ -43,12 +43,12 @@
       "src/main.tsx"
     ],
     "css": [
-      "assets/RetailDocuments-wxLqOLvc.css",
+      "assets/RetailDocuments-DamRK5kP.css",
       "assets/secondary-DEIhJkrP.css"
     ]
   },
   "src/Secondary.tsx": {
-    "file": "assets/Secondary-ESWvOh9V.js",
+    "file": "assets/Secondary-CaXnHfmw.js",
     "name": "Secondary",
     "src": "src/Secondary.tsx",
     "isDynamicEntry": true,
@@ -76,7 +76,7 @@
     "src": "src/assets/sans-regular.woff"
   },
   "src/main.tsx": {
-    "file": "assets/main-DI1QPRBc.js",
+    "file": "assets/main-BTUUXaA2.js",
     "name": "main",
     "src": "src/main.tsx",
     "isEntry": true,
@@ -88,7 +88,7 @@
       "src/Secondary.tsx"
     ],
     "css": [
-      "assets/main-kbsCnPKC.css"
+      "assets/main-CKxOX8up.css"
     ],
     "assets": [
       "assets/sans-regular-CwZzCAmu.woff",

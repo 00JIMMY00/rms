@@ -18,12 +18,6 @@ const money = new Intl.NumberFormat("en-EG", { minimumFractionDigits: 2, maximum
 const display = (cents: number) => money.format(cents / 100);
 const inputValue = (cents: number) => (cents / 100).toFixed(2);
 
-function dueIn(days: number) {
-  const date = new Date();
-  date.setDate(date.getDate() + days);
-  return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
-}
-
 export function parseTenderCents(raw: string): number | undefined {
   const text = raw
     .trim()
@@ -63,10 +57,9 @@ export function TenderEditor({
   error: string;
   t: Translate;
   allowCredit?: boolean;
-  onPay: (amounts: TenderAmount[], creditDueDate?: string) => void;
+  onPay: (amounts: TenderAmount[], onAccount?: boolean) => void;
 }) {
   const [credit, setCredit] = useState(false);
-  const [dueDate, setDueDate] = useState("");
   const cents = Math.round(due * 100);
   const defaultMethod = (methods.find((m) => m.default) || methods[0])?.mode_of_payment || "";
   const first = methods.find((m) => m.type === "Cash")?.mode_of_payment || defaultMethod;
@@ -137,10 +130,10 @@ export function TenderEditor({
       "The full invoice amount must be covered before confirming.",
       "أكمل المبلغ المتبقي قبل تأكيد الدفع."
     );
-  if (credit && (!dueDate || !remaining))
+  if (credit && !remaining)
     validation = t(
-      "Enter the due date and an amount below the invoice total.",
-      "أدخل تاريخ الاستحقاق ومبلغًا أقل من إجمالي الفاتورة."
+      "Enter an amount below the invoice total.",
+      "أدخل مبلغًا أقل من إجمالي الفاتورة."
     );
   if (!methods.length)
     validation = t("Configure a payment method for this cashier.", "أضف طريقة دفع للكاشير.");
@@ -167,7 +160,7 @@ export function TenderEditor({
         mode_of_payment,
         amount: value / 100,
       })).filter((row) => row.amount > 0),
-      credit ? dueDate : undefined
+      credit
     );
   }
   return (
@@ -242,28 +235,6 @@ export function TenderEditor({
               />
               {t("Leave a balance on account", "ترك رصيد آجل على العميل")}
             </label>
-            {credit && (
-              <>
-              <label>
-                {t("Due date", "تاريخ الاستحقاق")}
-                <input
-                  class="input"
-                  type="date"
-                  min={dueIn(0)}
-                  required
-                  value={dueDate}
-                  disabled={busy}
-                  onInput={(e) => setDueDate(e.currentTarget.value)}
-                />
-              </label>
-              <div class="checkout-quick-amounts">
-                {[0,7,30].map(days => <button type="button" key={days} disabled={busy}
-                  aria-pressed={dueDate===dueIn(days)} onClick={()=>setDueDate(dueIn(days))}>
-                  {days===0 ? t("Today","اليوم") : days+" "+t("days","أيام")}
-                </button>)}
-              </div>
-              </>
-            )}
           </div>
         )}
         {isSplit ? (
@@ -450,7 +421,7 @@ export function TenderEditor({
             (disabled
               ? t("Review the discount before confirming.", "راجع الخصم قبل تأكيد الدفع.")
               : credit
-                ? t("The remaining balance will be due on ", "يستحق الرصيد المتبقي في ") + dueDate
+                ? t("The remaining balance will be posted to the customer’s account.", "سيُسجّل الرصيد المتبقي على حساب العميل.")
                 : t("Fully covered. Ready to confirm.", "المبلغ مكتمل. جاهز للتأكيد."))}
         </div>
       </div>

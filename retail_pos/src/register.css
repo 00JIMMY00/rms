@@ -170,3 +170,7 @@
 .label-preview { display:grid; justify-items:center; padding:12px; border:1px dashed var(--fx-line); border-radius:8px; background:white; color:#111; }
 .label-preview svg { max-width:100%; height:56px; }
 .label-sheet-form .input { width:100%; }
+
+.retail-workspace:has(.pr-register) > .secondary-toolbar {
+  display: none;
+}

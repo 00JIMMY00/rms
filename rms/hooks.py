@@ -90,7 +90,7 @@ doc_events = {**rms_sync_doc_events, "POS Closing Entry": {
 	"validate": "rms.api.retail_credit.preserve_receivable_terms",
 	"before_validate": ["rms.pos_rounding.preserve_consolidated_pos_no_rounding", "rms.api.retail_loyalty.preserve_consolidated_loyalty", "rms.stock.prevent_duplicate_return_stock"],
 }}
-for _dt in ("Quotation", "Sales Order", "Delivery Note", "Sales Invoice", "Purchase Order", "Purchase Receipt", "Purchase Invoice", "Payment Entry"):
+for _dt in ("Material Request", "Quotation", "Sales Order", "Delivery Note", "Sales Invoice", "Purchase Order", "Purchase Receipt", "Purchase Invoice", "Payment Entry"):
 	_events = doc_events.setdefault(_dt, {})
 	_existing = _events.get("validate", [])
 	_events["validate"] = ([_existing] if isinstance(_existing, str) else list(_existing)) + ["rms.api.retail_documents.validate_document"]

@@ -20,7 +20,24 @@ def exchange(source, target, date):
 	return rate
 
 
-def context(customer, session, date=None):
+def available_selling_lists(name=None):
+	filters = {"enabled": 1, "selling": 1}
+	if name is not None:
+		filters["name"] = name
+	return frappe.get_list(
+		"Price List", filters=filters, fields=["name", "currency"], order_by="name", limit_page_length=0
+	)
+
+
+@frappe.whitelist()
+def selling_lists(store: str):
+	current_session(store)
+	return available_selling_lists()
+
+
+def context(customer, session, date=None, price_list=None):
+	if price_list and (not isinstance(price_list, str) or not available_selling_lists(price_list)):
+		frappe.throw(_("Select an available selling price list."))
 	profile = frappe.get_cached_doc("POS Profile", session.pos_profile)
 	party = frappe.get_cached_doc("Customer", customer)
 	group_list = frappe.get_cached_value("Customer Group", party.customer_group, "default_price_list")
@@ -36,10 +53,11 @@ def context(customer, session, date=None):
 		customer_group=party.customer_group,
 		territory=party.territory,
 		transaction_date=date,
-		price_list=party.default_price_list or group_list or profile.selling_price_list,
+		price_list=price_list or party.default_price_list or group_list or profile.selling_price_list,
 		conversion_rate=exchange(currency, base, date),
 		ignore_pricing_rule=profile.ignore_pricing_rule,
-		customer_price_list=party.default_price_list or group_list,
+		use_item_prices=bool(price_list or party.default_price_list or group_list),
+		selected_price_list=price_list,
 	)
 
 
@@ -78,8 +96,10 @@ def line_context(context, row, fallback_currency):
 			== 0,
 		)
 	)
-	price = get_price_list_rate_for(args, item_code) if context.customer_price_list else None
+	price = get_price_list_rate_for(args, item_code) if context.use_item_prices else None
 	if price is None:
+		if context.selected_price_list and context.selected_price_list != row.price_list:
+			frappe.throw(_("No price for {0} ({1}) in {2}.").format(item_code, uom, context.price_list))
 		rate = flt(row.selling_price) * invoice_rate(context, fallback_currency)
 		price_list = None
 	else:

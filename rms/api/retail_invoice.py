@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import frappe
 from frappe import _
-from frappe.utils import flt, nowdate
+from frappe.utils import cint, flt, nowdate
 
 from rms.api import pos, retail_credit, retail_inventory, retail_loyalty, retail_pricing
 from rms.api.retail_register import current_session
@@ -48,6 +48,7 @@ class RetailCart(SalePricing, SimpleNamespace):
 		invoice.posting_date = ctx.transaction_date
 		invoice.currency = ctx.currency
 		invoice.selling_price_list = ctx.price_list
+		invoice.flags.rms_selected_price_list = ctx.selected_price_list
 		invoice.price_list_currency = frappe.get_cached_value("Price List", ctx.price_list, "currency")
 		invoice.conversion_rate = ctx.conversion_rate
 		invoice.plc_conversion_rate = retail_pricing.exchange(
@@ -95,7 +96,9 @@ def price(cart, session):
 		if any(len(r.invoice_title) > 140 for r in lines):
 			frappe.throw(_("Item names may contain up to 140 characters."))
 	model = RetailCart(
-		pricing_context=retail_pricing.context(customer, session, posting_date(cart.get("invoice_details"), session)),
+		pricing_context=retail_pricing.context(
+			customer, session, posting_date(cart.get("invoice_details"), session), cart.get("price_list")
+		),
 		store=session.store,
 		restaurant_brand=brand,
 		order_type=kind,
@@ -157,7 +160,7 @@ def price_details(cart, model):
 		currency=context.currency,
 		base_currency=context.base_currency,
 		conversion_rate=context.conversion_rate,
-		price_list=context.customer_price_list or context.price_list,
+		price_list=context.price_list,
 		lines=[
 			dict(
 				key=original.get("key"),
@@ -255,6 +258,7 @@ def save(
 	expected_currency=None,
 	expected_rate=None,
 	expected_quote=None,
+	on_account=False,
 ):
 	if cart.get("receiptlessReturn"):
 		frappe.throw(_("Use return checkout for this cart."))
@@ -279,6 +283,7 @@ def save(
 				for field in (
 					"store",
 					"customer",
+					*(("price_list",) if snapshot.get("price_list") else ()),
 					"brand",
 					"order_type",
 					"order_notes",
@@ -289,7 +294,7 @@ def save(
 				)
 			},
 			rows if checkout else None,
-			credit_due_date,
+			credit_due_date or ("automatic" if cint(on_account) else None),
 			flt(expected_total) if checkout else None,
 			*(
 				[expected_currency, flt(expected_rate), expected_quote]
@@ -336,6 +341,11 @@ def save(
 	snapshot["_pricing"] = price_details(cart, model)
 	if checkout and expected_quote and snapshot["_pricing"]["quote_hash"] != expected_quote:
 		frappe.throw(_("The cart pricing changed. Review checkout again."))
+	if checkout and cint(on_account) and not credit_due_date:
+		from erpnext.accounts.party import get_due_date
+
+		terms_date = get_due_date(model.pricing_context.transaction_date, "Customer", model.customer, profile.company)
+		credit_due_date = max(nowdate(), str(terms_date))
 	if credit_due_date and model.pricing_context.currency != model.pricing_context.base_currency:
 		frappe.throw(_("Use company currency for an on-account sale."))
 	if checkout:
@@ -428,6 +438,7 @@ def save(
 			),
 		)
 	invoice.flags.rms_pos_rounding_method = rule
+	invoice.flags.rms_selected_price_list = model.pricing_context.selected_price_list
 	invoice.flags.rms_loyalty_validated = True
 	actor = frappe.session.user
 	try:

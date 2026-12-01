@@ -84,6 +84,8 @@ export interface ShellProps {
   store: string;
   currency: string;
   catalogCurrency?: string;
+  catalogBasePrices?: boolean;
+  awaitingListPrice?: boolean;
   orders: Choice[];
   order: string;
   onOrder(name: string): void;
@@ -128,7 +130,7 @@ const pageLinks = [
   ["pos", "store", "Point of sale", "نقطة البيع"],
   ["invoices", "receipt", "Invoices", "الفواتير"],
   ["payments", "wallet", "Payments", "المدفوعات"],
-  ["documents", "list", "Documents", "المستندات"],
+  ["documents", "list", "Purchasing", "المشتريات"],
 ] as const;
 
 function Sidebar({ p, t }: { p: ShellProps; t: Translate }) {
@@ -238,11 +240,11 @@ function Cart({p,t,format,openStudio}: {
     p.busy || p.allowed?.[action] === false;
   const count = p.lines.reduce((sum, line) => sum + line.qty, 0);
   const amount = (value: number | null) =>
-    value === null ? "—" : format(value);
+    p.awaitingListPrice || value === null ? "—" : format(value);
   return (
     <section class={p.returnMode ? "sale-panel refund-cart" : "sale-panel"}>
       {p.batchActions}
-      <DynamicCart p={p} format={format} openStudio={openStudio}/>
+      <DynamicCart p={p} format={amount} openStudio={openStudio}/>
       <div class="register-footer">
         <div class="footer-count">
           <strong>{p.lines.length}</strong>
@@ -295,11 +297,11 @@ function Cart({p,t,format,openStudio}: {
         <div class="footer-totals">
           <div>
             <span>{t("Subtotal", "المجموع")}</span>
-            <b>{format(p.totals.subtotal)}</b>
+            <b>{amount(p.totals.subtotal)}</b>
           </div>
           <div>
             <span>{t("Discount", "الخصم")}</span>
-            <b>−{format(p.totals.discount)}</b>
+            <b>{p.awaitingListPrice ? "—" : "−" + amount(p.totals.discount)}</b>
           </div>
           <div>
             <span>{t("Tax", "الضريبة")}</span>
@@ -309,7 +311,7 @@ function Cart({p,t,format,openStudio}: {
         <div class="footer-total">
           <span>{t("Total", "الإجمالي")}</span>
           <strong dir="ltr">
-            {format(p.totals.total)} <small>{p.currency}</small>
+            {amount(p.totals.total)} <small>{p.currency}</small>
           </strong>
         </div>
         <button
@@ -321,7 +323,7 @@ function Cart({p,t,format,openStudio}: {
             <Icon name="creditcard" size={19} />
             {p.returnMode ? t("Review return", "مراجعة المرتجع") : t("Charge", "تحصيل")}
           </span>
-          <b dir="ltr">{format(p.totals.payable)}</b>
+          <b dir="ltr">{amount(p.totals.payable)}</b>
           <kbd>F9</kbd>
         </button>
       </div>
@@ -426,7 +428,7 @@ function Catalog({
   return (
     <aside class={"catalog-panel " + (mobile ? "mobile-open" : "")}>
       <div class="catalog-heading">
-        <h2>{t("Products", "الأصناف")}</h2>
+        <h2>{p.catalogBasePrices ? t("Products · base prices", "الأصناف · الأسعار الأساسية") : t("Products", "الأصناف")}</h2>
         <small>{filtered.length}</small>
         {p.onCreateItem && <button type="button" class="icon-button" title={t("Create item","إنشاء صنف")} aria-label={t("Create item","إنشاء صنف")} onClick={p.onCreateItem}><Icon name="plus" size={16}/></button>}
         <button
@@ -940,7 +942,7 @@ function Register({
           onClick={() => p.onAction("context")}
         >
           <Icon name="tag" size={15} />
-          <span>{p.priceList || t("Order type", "نوع الطلب")}</span>
+          <span>{t("Price list", "قائمة الأسعار")} · {p.priceList}</span>
           <Icon name="chevronDown" size={12} />
         </button>
         <button
@@ -1021,6 +1023,8 @@ export default function Shell(p: ShellProps) {
         document.querySelector('[role="dialog"], dialog[open]')
       )
         return;
+      // The purchasing register handles its own search and checkout shortcuts.
+      if (p.page === "documents" && document.querySelector(".pr-register")) return;
       if (
         (event.ctrlKey || event.metaKey) &&
         (event.key.toLowerCase() === "k" || (event.shiftKey && event.key.toLowerCase() === "l"))
@@ -1087,7 +1091,7 @@ export default function Shell(p: ShellProps) {
   const heading =
     p.page === "settings"
       ? t("Settings", "الإعدادات")
-      : p.page === "documents" ? t("Documents", "المستندات")
+      : p.page === "documents" ? t("Purchasing", "المشتريات")
       : p.page === "payments"
       ? t("Payments", "المدفوعات")
       : t("Invoices", "الفواتير");

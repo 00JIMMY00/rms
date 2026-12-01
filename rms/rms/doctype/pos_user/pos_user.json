@@ -32,6 +32,7 @@
     "can_cancel_orders",
     "can_payout",
     "can_use_retail_documents",
+    "purchase_payment_methods",
     "rms_column_sales_section_1",
     "can_transfer_tables",
     "can_split_orders",
@@ -200,7 +201,7 @@
     {
       "fieldname": "can_use_retail_documents",
       "fieldtype": "Check",
-      "label": "Use Retail Sales and Purchasing Documents",
+      "label": "Create Retail Material Requests and Purchase Invoices",
       "default": "0"
     },
     {
@@ -311,6 +312,13 @@
       "label": "Allowed Brands",
       "options": "POS User Brand",
       "description": "Leave empty to allow all Brands available in the assigned Stores."
+    },
+    {
+      "fieldname": "purchase_payment_methods",
+      "fieldtype": "Table MultiSelect",
+      "label": "Purchase Payment Methods",
+      "options": "POS User Purchase Method",
+      "description": "Leave empty to allow all eligible methods from the open drawer. Select methods to restrict supplier payouts for this cashier."
     },
     {
       "fieldname": "allowed_order_types",

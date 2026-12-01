@@ -1,24 +1,29 @@
-import { useEffect, useState } from "preact/hooks";
+import { usePurchaseColumns } from "./PurchaseCartColumns";
+import { SupplierPicker, type Supplier } from "./SupplierPicker";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { rpc, transactionId } from "./api";
-import { ActivityDialog, Problem, errorText, useResource, type Translate } from "./SecondaryShared";
-import { FulfillmentEditor } from "./FulfillmentEditor";
+import {
+  ActivityDialog,
+  Problem,
+  errorText,
+  useResource,
+  type Translate,
+} from "./SecondaryShared";
 import { Icon } from "./Icon";
 import "./secondary.css";
 import "./retail-documents.css";
+import "./purchase-history.css";
+import { PurchaseProductShelf } from "./PurchaseProductShelf";
 
 const api = "rms.api.retail_documents.";
-const names: Record<string, string> = {
-  Quotation: "عرض سعر",
-  "Sales Order": "أمر بيع",
-  "Delivery Note": "إذن تسليم",
-  "Sales Invoice": "فاتورة مبيعات",
-  "Purchase Order": "أمر شراء",
-  "Purchase Receipt": "إذن استلام",
-  "Purchase Invoice": "فاتورة شراء",
-  "Payment Entry": "سند دفع",
-};
+const request = "Material Request";
+const invoice = "Purchase Invoice";
 type Row = {
-  zero_prices?: string[];
+  outstanding_amount?: number;
+  date?: string;
+  bill_no?: string;
+  schedule_date?: string;
+  per_received?: number;
   name: string;
   party: string;
   status: string;
@@ -28,17 +33,34 @@ type Row = {
   currency: string;
 };
 type Workspace = {
-  can_submit: boolean;
+  has_more?: boolean;
+  currency: string;
+  tenders: string[];
+  bank_tenders: string[];
+  can_post_purchase?: boolean;
   types: string[];
   kind: string;
   rows: Row[];
   create: string[];
   targets: string[];
-  tenders: string[];
+  can_submit: boolean;
+  can_create_supplier?: boolean;
 };
-type Item = { item_code: string; qty: number };
+type Line = {
+  barcode?: string;
+  item_code: string;
+  item_name: string;
+  qty: string;
+  rate: string;
+  uom?: string;
+  material_request_item?: string;
+  maxQty?: number;
+};
 const link = (kind: string, name: string) =>
-  "/app/" + kind.toLowerCase().replaceAll(" ", "-") + "/" + encodeURIComponent(name);
+  "/app/" +
+  kind.toLowerCase().replaceAll(" ", "-") +
+  "/" +
+  encodeURIComponent(name);
 function useDelayed(value: string) {
   const [term, set] = useState(value);
   useEffect(() => {
@@ -54,16 +76,12 @@ export function Lookup({
   value,
   change,
   label,
-  purchase = false,
-  required = false,
 }: {
   store: string;
   kind: string;
   value: string;
   change(s: string): void;
   label: string;
-  purchase?: boolean;
-  required?: boolean;
 }) {
   const [focused, focus] = useState(false);
   const term = useDelayed(value),
@@ -75,10 +93,9 @@ export function Lookup({
             store,
             kind,
             term,
-            purchase: purchase ? 1 : 0,
           })
         : Promise.resolve([]),
-    [store, kind, term, purchase, focused],
+    [store, kind, term, focused],
   );
   return (
     <label class="rd-field">
@@ -89,8 +106,10 @@ export function Lookup({
         list={id}
         value={value}
         autoComplete="off"
-        required={required}
-        onFocus={() => focus(true)}
+        onFocus={() => {
+          if (focused) matches.reload();
+          else focus(true);
+        }}
         onInput={(e) => change(e.currentTarget.value)}
       />
       <datalist id={id}>
@@ -107,406 +126,1432 @@ export function Lookup({
 
 export default function RetailDocuments({
   store,
-  brand,
-  orderType,
   open,
   t,
 }: {
   store: string;
-  brand: string;
-  orderType: string;
   open: boolean;
+  brand?: string;
+  orderType?: string;
   t: Translate;
 }) {
-  const [kind, selectKind] = useState(""),
-    [search, filter] = useState("");
-  const term = useDelayed(search);
-  const resource = useResource(
-    () => rpc<Workspace>(api + "workspace", { store, kind, search: term }),
-    [store, kind, term],
+  const initial = useResource(
+    () => rpc<Workspace>(api + "workspace", { store }),
+    [store],
   );
-  const data = resource.value,
-    label = (dt: string) => t(dt, names[dt] || dt);
-  const [create, newDoc] = useState(false),
-    [conversion, convert] = useState<{ row: Row; target: string }>();
-  const [party, setParty] = useState(""),
-    [item, setItem] = useState(""),
-    [qty, quantity] = useState("1");
-  const [items, setItems] = useState<Item[]>([]),
-    [date, setDate] = useState("");
-  const [tender, method] = useState(""),
-    [reference, refNo] = useState("");
-  const [posting, post] = useState<Row>();
-  const [acceptZero, allowZero] = useState(false);
-  const [posted, confirmPosted] = useState("");
+  const access = initial.value;
+  const [entry, setEntry] = useState<{
+    kind: string;
+    source?: string;
+    version: number;
+  }>();
+  const [panel, showPanel] = useState("");
+  const [notice, notify] = useState("");
+  useEffect(() => {
+    if (!notice) return;
+    const timeout = setTimeout(() => notify(""), 6000);
+    return () => clearTimeout(timeout);
+  }, [notice]);
+  const beforeReplace = useRef<(() => boolean) | null>(null);
+  const initialKind = access?.create.includes(invoice)
+    ? invoice
+    : access?.create.includes(request)
+      ? request
+      : "";
+  const current = entry?.kind || initialKind;
+  function replace(kind: string, source?: string) {
+    setEntry((prev) => ({ kind, source, version: (prev?.version || 0) + 1 }));
+    showPanel("");
+  }
+  if (initial.error)
+    return <Problem t={t} message={initial.error} retry={initial.reload} />;
+  if (!access)
+    return (
+      <p role="status">{t("Loading purchasing…", "جارٍ تحميل المشتريات…")}</p>
+    );
+  return (
+    <>
+      {open && current ? (
+        <PurchaseEditor
+          key={entry?.version || 0}
+          store={store}
+          kind={current}
+          source={entry?.source}
+          workspace={access}
+          t={t}
+          beforeReplace={beforeReplace}
+          historyOpen={!!panel}
+          openHistory={showPanel}
+          close={(kind) => replace(kind || initialKind)}
+          saved={(name, posted) => {
+            notify(
+              (current === request
+                ? t("Submitted", "تم الاعتماد")
+                : posted
+                  ? t("Posted", "تم الترحيل")
+                  : t("Draft saved", "تم حفظ المسودة")) +
+                " · " +
+                name,
+            );
+            replace(current);
+          }}
+        />
+      ) : (
+        <div class="rh-readonly">
+          <p>
+            {!open
+              ? t(
+                  "Open a shift to enter a purchase.",
+                  "افتح وردية لإدخال عملية شراء.",
+                )
+              : t(
+                  "You have view-only access to purchasing.",
+                  "لديك صلاحية عرض المشتريات فقط.",
+                )}
+          </p>
+          {access.types.map((kind) => (
+            <button class="button secondary" onClick={() => showPanel(kind)}>
+              {kind === invoice
+                ? t("Invoices", "الفواتير")
+                : t("Material requests", "طلبات المواد")}
+            </button>
+          ))}
+        </div>
+      )}
+      {notice && (
+        <div role="status" class="rd-result rh-notice">
+          {notice}
+          <button
+            type="button"
+            aria-label={t("Dismiss", "إغلاق")}
+            onClick={() => notify("")}
+          >
+            <Icon name="x" size={14} />
+          </button>
+        </div>
+      )}
+      {panel && (
+        <HistoryPanel
+          key={panel}
+          store={store}
+          kind={panel}
+          open={open}
+          t={t}
+          close={() => showPanel("")}
+          start={(kind, source) => {
+            if (!beforeReplace.current || beforeReplace.current()) {
+              notify("");
+              replace(kind, source);
+            }
+          }}
+          notify={notify}
+        />
+      )}
+    </>
+  );
+}
+
+type HistoryColumn =
+  | "name"
+  | "party"
+  | "amount"
+  | "outstanding_amount"
+  | "status"
+  | "date"
+  | "bill_no"
+  | "schedule_date"
+  | "per_received";
+
+function HistoryPanel({
+  store,
+  kind,
+  open,
+  t,
+  close,
+  start,
+  notify,
+}: {
+  store: string;
+  kind: string;
+  open: boolean;
+  t: Translate;
+  close(): void;
+  start(kind: string, source?: string): void;
+  notify(text: string): void;
+}) {
+  const buying = kind === invoice;
+  const [query, filter] = useState(""),
+    [offset, move] = useState(0);
+  const term = useDelayed(query);
+  const history = useResource(
+    () =>
+      rpc<Workspace>(api + "workspace", {
+        store,
+        kind,
+        search: term,
+        start: offset,
+      }),
+    [store, kind, term, offset],
+  );
+  const data = history.value;
+  const all: HistoryColumn[] = buying
+    ? [
+        "name",
+        "party",
+        "amount",
+        "outstanding_amount",
+        "status",
+        "date",
+        "bill_no",
+      ]
+    : [
+        "name",
+        "party",
+        "amount",
+        "per_received",
+        "status",
+        "date",
+        "schedule_date",
+      ];
+  const labels: Record<HistoryColumn, string> = {
+    name: buying
+      ? t("Purchase invoice", "فاتورة الشراء")
+      : t("Material request", "طلب المواد"),
+    party: buying ? t("Supplier", "المورد") : t("Requested by", "مقدم الطلب"),
+    amount: buying ? t("Amount", "المبلغ") : t("Quantity", "الكمية"),
+    outstanding_amount: t("Outstanding", "المتبقي"),
+    status: t("Status", "الحالة"),
+    date: t("Date", "التاريخ"),
+    bill_no: t("Supplier invoice no.", "رقم فاتورة المورد"),
+    schedule_date: t("Required by", "مطلوب بحلول"),
+    per_received: t("Received", "المستلم"),
+  };
+  const storageKey =
+    "rms-retail:" +
+    document.getElementById("app")?.dataset.user +
+    ":history-columns:" +
+    kind;
+  const [columns, setColumns] = useState<HistoryColumn[]>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(storageKey) || "null");
+      if (Array.isArray(saved)) {
+        const valid = all.filter((c) => saved.includes(c));
+        if (valid.length) return valid;
+      }
+    } catch {}
+    return all.slice(0, 5);
+  });
+  function toggle(col: HistoryColumn) {
+    const next = all.filter((c) =>
+      c === col ? !columns.includes(c) : columns.includes(c),
+    );
+    if (!next.length) return;
+    setColumns(next);
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(next));
+    } catch {}
+  }
+  const [posting, post] = useState<Row>(),
+    [draftPayments, setDraftPayments] = useState<Payment[]>([]);
   const [busy, working] = useState(false),
     [error, fail] = useState("");
-  const [result, showResult] = useState<{ kind: string; name: string }>();
-  const dt = data?.kind || kind,
-    buying = dt === "Purchase Order";
-  const close = () => {
-    newDoc(false);
-    convert(undefined);
-    post(undefined);
+  const paid = draftPayments.reduce((sum, r) => sum + Number(r.amount), 0);
+  function review(row: Row) {
     fail("");
-  };
-  function start() {
-    setParty("");
-    setItems([]);
-    setItem("");
-    quantity("1");
-    setDate(new Date().toLocaleDateString("en-CA"));
-    fail("");
-    newDoc(true);
+    setDraftPayments(
+      buying && data?.tenders.length
+        ? [{ mode_of_payment: data.tenders[0], amount: "", reference: "" }]
+        : [],
+    );
+    post(row);
   }
   async function submit() {
-    if (busy) return;
-    working(true);
-    fail("");
-    try {
-      const target = conversion?.target || dt;
-      const args = conversion
-        ? { store, source_type: dt, source_name: conversion.row.name, target, tender, reference }
-        : { store, kind: dt, party, date, items, ...(buying ? {} : { brand, order_type: orderType }) };
-      const op = conversion ? "convert" : "create";
-      const key = transactionId("document-" + op, args);
-      const name = await rpc<string>(api + op, { ...args, request_id: key.id });
-      key.completed();
-      confirmPosted("");
-      showResult({ kind: target, name });
-      close();
-      selectKind(target);
-      filter("");
-      resource.reload();
-    } catch (e) {
-      fail(errorText(e));
-    } finally {
-      working(false);
-    }
-  }
-  async function submitDraft() {
     if (!posting || busy) return;
     working(true);
     fail("");
     try {
-      const name = await rpc<string>(api + "submit", {
+      const body = {
         store,
-        kind: dt,
+        kind,
         name: posting.name,
         modified: posting.modified,
-        accept_zero_prices: acceptZero ? 1 : 0,
-      });
-      close();
-      showResult(undefined);
-      confirmPosted(name);
-      resource.reload();
+        ...(buying
+          ? {
+              payments: draftPayments
+                .filter((p) => Number(p.amount) > 0)
+                .map((p) => ({ ...p, amount: Number(p.amount) })),
+              expected_total: posting.amount,
+            }
+          : {}),
+      };
+      const key = transactionId("submit-document", body);
+      await rpc(api + "submit", { ...body, request_id: key.id });
+      key.completed();
+      notify(t("Submitted", "تم الاعتماد") + " · " + posting.name);
+      post(undefined);
+      history.reload();
     } catch (e) {
       fail(errorText(e));
     } finally {
       working(false);
     }
   }
+  function cell(col: HistoryColumn, row: Row) {
+    if (col === "name")
+      return (
+        <a href={link(kind, row.name)} target="_blank" rel="noopener">
+          {row.name} ↗
+        </a>
+      );
+    if (col === "status")
+      return (
+        <span class={"rd-status status-" + row.docstatus}>{row.status}</span>
+      );
+    if (col === "amount")
+      return buying
+        ? money(row.amount) + " " + row.currency
+        : row.amount.toLocaleString();
+    if (col === "outstanding_amount")
+      return row.docstatus === 1
+        ? money(Number(row.outstanding_amount || 0)) + " " + row.currency
+        : "—";
+    if (col === "per_received")
+      return (
+        Number(row.per_received || 0).toLocaleString(undefined, {
+          maximumFractionDigits: 1,
+        }) + "%"
+      );
+    return row[col] || "—";
+  }
+  const title = buying
+    ? t("Purchase invoices", "فواتير الشراء")
+    : t("Material requests", "طلبات المواد");
   return (
-    <section class="rd-view">
-      <div class="rd-tools">
-        <label class="rd-field">
-          {t("Document type", "نوع المستند")}
-          <select
-            class="input"
-            value={dt}
-            onChange={(e) => {
-              selectKind(e.currentTarget.value);
-              filter("");
-            }}
-          >
-            {(data?.types || (dt ? [dt] : [])).map((k) => (
-              <option key={k} value={k}>
-                {label(k)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label class="rd-field rd-grow">
-          {t("Search documents", "بحث المستندات")}
-          <input
-            class="input"
-            type="search"
-            value={search}
-            placeholder={t("Document number or party", "رقم المستند أو الطرف")}
-            onInput={(e) => filter(e.currentTarget.value)}
-          />
-        </label>
-        <button class="button secondary" onClick={() => resource.reload()}>
-          {t("Refresh", "تحديث")}
-        </button>
-        {open && data?.create.includes(dt) && (
-          <button class="button primary" onClick={start}>
-            <Icon name="plus" size={16} />
-            {t("New draft", "مسودة جديدة")}
-          </button>
-        )}
-      </div>
-      {posted && (
-        <p class="rd-result" role="status">
-          {t("Submitted", "تم الاعتماد")} · {posted}
-        </p>
-      )}
-      {result && (
-        <p class="rd-result" role="status">
-          {t("Draft ready for review", "المسودة جاهزة للمراجعة")} ·{" "}
-          <a href={link(result.kind, result.name)} target="_blank" rel="noopener">
-            {t("Open and edit", "فتح وتعديل")} {result.name} ↗
-          </a>
-        </p>
-      )}
-      {resource.error ? (
-        <Problem t={t} message={resource.error} retry={resource.reload} />
-      ) : !data ? (
-        <p role="status">{t("Loading documents…", "جارٍ تحميل المستندات…")}</p>
-      ) : !data.rows.length ? (
-        <div class="rd-empty">
-          <Icon name="list" size={28} />
-          <p>
-            {data.types.length
-              ? t("No matching documents for this store.", "لا توجد مستندات مطابقة لهذا الفرع.")
-              : t("You need ERP document read permissions.", "تحتاج إلى صلاحية قراءة مستندات النظام.")}
-          </p>
-        </div>
-      ) : (
-        <div class="rd-list">
-          {data.rows.map((row) => (
-            <article key={row.name}>
-              <div>
-                <a href={link(dt, row.name)} target="_blank" rel="noopener">
-                  {row.name} ↗
-                </a>
-                <small>{row.party}</small>
-              </div>
-              <strong dir="ltr">
-                {row.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{" "}
-                {row.currency}
-              </strong>
-              <span class="rd-status">{row.status}</span>
-              {open && row.docstatus === 0 && (
-                <div class="rd-draft-actions">
-                  {[
-                    "Quotation",
-                    "Sales Order",
-                    "Delivery Note",
-                    "Purchase Order",
-                    "Purchase Receipt",
-                  ].includes(dt) && (
-                    <FulfillmentEditor
-                      store={store}
-                      kind={dt}
-                      name={row.name}
-                      t={t}
-                      onSaved={resource.reload}
-                    />
-                  )}
-                  {data.can_submit && (
-                    <button
-                      class="button secondary"
-                      onClick={() => {
-                        allowZero(false);
-                        post(row);
-                        fail("");
-                      }}
-                    >
-                      {t("Submit draft", "اعتماد المسودة")}
-                    </button>
-                  )}
-                </div>
-              )}
-              {open && row.docstatus === 1 && data.targets.length > 0 && (
-                <label>
-                  <select
-                    class="input"
-                    aria-label={t("Create linked draft", "إنشاء مسودة مرتبطة") + " " + row.name}
-                    value=""
-                    onChange={(e) => {
-                      const target = e.currentTarget.value;
-                      e.currentTarget.value = "";
-                      if (!target) return;
-                      convert({ row, target });
-                      method(data.tenders[0] || "");
-                      refNo("");
-                      fail("");
-                    }}
-                  >
-                    <option value="">{t("Create from…", "إنشاء من…")}</option>
-                    {data.targets.map((k) => (
-                      <option key={k} value={k}>
-                        {label(k)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-            </article>
-          ))}
-        </div>
-      )}
-      {posting && (
-        <ActivityDialog title={t("Submit document?", "اعتماد المستند؟")} close={close} busy={busy}>
-          <div class="rd-form">
-            <p>
-              {label(dt)} · <b>{posting.name}</b>
-            </p>
-            <div>{posting.party}</div>
-            <strong dir="ltr">
-              {posting.amount.toLocaleString(undefined, { minimumFractionDigits: 2 })} {posting.currency}
-            </strong>
-            {!!posting.zero_prices?.length && (
-              <label class="rd-field">
-                <span>
-                  {t("Zero-priced items", "بنود بدون سعر")} · {posting.zero_prices.join(", ")}
-                </span>
-                <span>
+    <ActivityDialog title={title} close={close} busy={busy}>
+      <section class="rh-history">
+        <div class="rh-tools">
+          <label class="rd-search">
+            <Icon name="search" size={16} />
+            <input
+              type="search"
+              value={query}
+              aria-label={t("Search documents", "بحث المستندات")}
+              placeholder={
+                buying
+                  ? t("Invoice or supplier", "الفاتورة أو المورد")
+                  : t("Request or requester", "الطلب أو مقدم الطلب")
+              }
+              onInput={(e) => {
+                filter(e.currentTarget.value);
+                move(0);
+              }}
+            />
+          </label>
+          <details class="rh-columns">
+            <summary>
+              <Icon name="columns" size={16} />
+              {t("Columns", "الأعمدة")}
+            </summary>
+            <div>
+              {all.map((c) => (
+                <label key={c}>
                   <input
                     type="checkbox"
-                    checked={acceptZero}
-                    onChange={(e) => allowZero(e.currentTarget.checked)}
-                  />{" "}
-                  {t("I approve these items at zero price", "أوافق على اعتماد هذه البنود بسعر صفر")}
-                </span>
-              </label>
+                    checked={columns.includes(c)}
+                    disabled={columns.length === 1 && columns[0] === c}
+                    onChange={() => toggle(c)}
+                  />
+                  {labels[c]}
+                </label>
+              ))}
+            </div>
+          </details>
+          {open && data?.create.includes(kind) && (
+            <button class="button primary" onClick={() => start(kind)}>
+              <Icon name="plus" size={15} />
+              {buying
+                ? t("New purchase", "شراء جديد")
+                : t("Request items", "طلب أصناف")}
+            </button>
+          )}
+        </div>
+        {history.error ? (
+          <Problem t={t} message={history.error} retry={history.reload} />
+        ) : !data ? (
+          <p class="rh-empty" role="status">
+            {t("Loading…", "جارٍ التحميل…")}
+          </p>
+        ) : !data.rows.length ? (
+          <p class="rh-empty">
+            {t("No matching documents", "لا توجد مستندات مطابقة")}
+          </p>
+        ) : (
+          <div class="rh-scroll">
+            <table>
+              <thead>
+                <tr>
+                  {columns.map((c) => (
+                    <th key={c}>{labels[c]}</th>
+                  ))}
+                  {open && <th>{t("Actions", "إجراءات")}</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {data.rows.map((row) => (
+                  <tr key={row.name}>
+                    {columns.map((c) => (
+                      <td key={c}>{cell(c, row)}</td>
+                    ))}
+                    {open && (
+                      <td>
+                        {row.docstatus === 0 && data.can_submit && (
+                          <button
+                            class="button secondary"
+                            onClick={() => review(row)}
+                          >
+                            {t("Submit draft", "اعتماد المسودة")}
+                          </button>
+                        )}
+                        {!buying &&
+                          row.docstatus === 1 &&
+                          Number(row.per_received || 0) < 100 &&
+                          ![
+                            "Stopped",
+                            "Cancelled",
+                            "Closed",
+                            "On Hold",
+                            "Received",
+                          ].includes(row.status) &&
+                          data.targets.includes(invoice) && (
+                            <button
+                              class="button secondary"
+                              onClick={() => start(invoice, row.name)}
+                            >
+                              {t("Create invoice", "إنشاء فاتورة")}
+                            </button>
+                          )}
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {(offset > 0 || data?.has_more) && (
+          <footer>
+            <button
+              class="button secondary"
+              disabled={offset === 0}
+              onClick={() => move(Math.max(0, offset - 60))}
+            >
+              {t("Previous", "السابق")}
+            </button>
+            <span>
+              {offset + 1}–{offset + (data?.rows.length || 0)}
+            </span>
+            <button
+              class="button secondary"
+              disabled={!data?.has_more}
+              onClick={() => move(offset + 60)}
+            >
+              {t("Next", "التالي")}
+            </button>
+          </footer>
+        )}
+      </section>
+      {posting && data && (
+        <ActivityDialog
+          title={t("Submit draft?", "اعتماد المسودة؟")}
+          busy={busy}
+          close={() => post(undefined)}
+        >
+          <div class="rd-form">
+            <strong>{posting.name}</strong>
+            <span>
+              {posting.party} · {posting.amount}{" "}
+              {buying ? posting.currency : t("units", "وحدة")}
+            </span>
+            {buying && (
+              <>
+                <PaymentFields
+                  workspace={data}
+                  payments={draftPayments}
+                  set={setDraftPayments}
+                  t={t}
+                />
+                <strong>
+                  {t("Remaining payable", "المتبقي للمورد")} ·{" "}
+                  {money(posting.amount - paid)} {posting.currency}
+                </strong>
+              </>
             )}
             {error && <Problem t={t} message={error} />}
             <button
               class="button primary"
-              disabled={busy || (!!posting.zero_prices?.length && !acceptZero)}
-              onClick={() => void submitDraft()}
+              disabled={
+                busy ||
+                paid > posting.amount ||
+                draftPayments.some(
+                  (r) =>
+                    Number(r.amount) < 0 ||
+                    (Number(r.amount) > 0 &&
+                      data.bank_tenders.includes(r.mode_of_payment) &&
+                      !r.reference.trim()),
+                )
+              }
+              onClick={() => void submit()}
             >
               {t("Confirm submission", "تأكيد الاعتماد")}
             </button>
           </div>
         </ActivityDialog>
       )}
-      {(create || conversion) && (
-        <ActivityDialog title={conversion ? label(conversion.target) : label(dt)} close={close} busy={busy}>
-          <form
-            class="rd-form"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void submit();
-            }}
-          >
-            {conversion ? (
-              <p>
-                {t("Source document", "المستند الأصلي")} · <b>{conversion.row.name}</b>
-              </p>
-            ) : (
-              <>
-                <Lookup
-                  required
-                  store={store}
-                  kind={buying ? "Supplier" : "Customer"}
-                  label={buying ? t("Supplier", "المورد") : t("Customer", "العميل")}
-                  value={party}
-                  change={setParty}
-                />
-                <label class="rd-field">
-                  {dt === "Quotation" ? t("Valid until", "صالح حتى") : t("Delivery date", "تاريخ التسليم")}
-                  <input
-                    class="input"
-                    type="date"
-                    required
-                    value={date}
-                    onInput={(e) => setDate(e.currentTarget.value)}
-                  />
-                </label>
-                <div class="rd-items">
-                  <Lookup
-                    store={store}
-                    kind="Item"
-                    purchase={buying}
-                    label={t("Item", "الصنف")}
-                    value={item}
-                    change={setItem}
-                  />
-                  <label class="rd-field">
-                    {t("Quantity", "الكمية")}
-                    <input
-                      class="input"
-                      type="number"
-                      min="0.000001"
-                      step="any"
-                      value={qty}
-                      onInput={(e) => quantity(e.currentTarget.value)}
-                    />
-                  </label>
-                  <button
-                    type="button"
-                    class="button secondary"
-                    disabled={!item.trim() || !(Number(qty) > 0)}
-                    onClick={() => {
-                      setItems([...items, { item_code: item.trim(), qty: Number(qty) }]);
-                      setItem("");
-                      quantity("1");
-                    }}
-                  >
-                    {t("Add", "إضافة")}
-                  </button>
-                </div>
-                {items.map((r, i) => (
-                  <div class="rd-line" key={i}>
-                    <span>
-                      {r.item_code} × {r.qty}
-                    </span>
-                    <button
-                      type="button"
-                      class="icon-button"
-                      aria-label={t("Remove", "إزالة") + " " + r.item_code}
-                      onClick={() => setItems(items.filter((_, n) => n !== i))}
-                    >
-                      <Icon name="trash" size={16} />
-                    </button>
-                  </div>
-                ))}
-              </>
-            )}
-            {conversion?.target === "Payment Entry" && (
-              <>
-                <label class="rd-field">
-                  {t("Register payment method", "طريقة دفع نقطة البيع")}
-                  <select
-                    required
-                    class="input"
-                    value={tender}
-                    onChange={(e) => method(e.currentTarget.value)}
-                  >
-                    {data?.tenders.map((s) => <option key={s}>{s}</option>)}
-                  </select>
-                </label>
-                <label class="rd-field">
-                  {t("Bank or payment reference", "مرجع البنك أو الدفع")}
-                  <input
-                    class="input"
-                    maxLength={140}
-                    value={reference}
-                    onInput={(e) => refNo(e.currentTarget.value)}
-                  />
-                </label>
-              </>
-            )}
-            <p>
-              {t(
-                "Open the draft in ERPNext to adjust quantities, shipping address and charges, then submit.",
-                "افتح المسودة في ERPNext لتعديل الكميات وعنوان الشحن والرسوم ثم اعتمدها.",
-              )}
-            </p>
-            {error && <Problem message={error} t={t} />}
-            <button
-              class="button primary"
-              disabled={
-                busy ||
-                (!conversion && (!items.length || !!item.trim())) ||
-                (conversion?.target === "Payment Entry" && !tender)
+    </ActivityDialog>
+  );
+}
+
+type ItemOption = {
+  name: string;
+  title: string;
+  uom?: string;
+  rate?: number;
+  barcode?: string;
+  image?: string;
+};
+type Payment = { mode_of_payment: string; amount: string; reference: string };
+const money = (value: number) =>
+  value.toLocaleString(undefined, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+
+function PaymentFields({
+  workspace,
+  payments,
+  set,
+  t,
+}: {
+  workspace: Workspace;
+  payments: Payment[];
+  set(rows: Payment[]): void;
+  t: Translate;
+}) {
+  const methods = workspace.tenders || [];
+  function update(i: number, change: Partial<Payment>) {
+    set(payments.map((row, n) => (n === i ? { ...row, ...change } : row)));
+  }
+  const next = methods.find(
+    (name) => !payments.some((row) => row.mode_of_payment === name),
+  );
+  return (
+    <div class="pw-payments">
+      {payments.map((row, i) => (
+        <div key={i} class="pw-payment">
+          <label class="rd-field">
+            {t("Payment method", "طريقة الدفع")}
+            <select
+              class="input"
+              aria-label={t("Payment method", "طريقة الدفع")}
+              value={row.mode_of_payment}
+              onChange={(e) =>
+                update(i, {
+                  mode_of_payment: e.currentTarget.value,
+                  reference: "",
+                })
               }
             >
-              {t("Prepare draft", "إعداد المسودة")}
+              {methods
+                .filter(
+                  (name) =>
+                    name === row.mode_of_payment ||
+                    !payments.some((r) => r.mode_of_payment === name),
+                )
+                .map((name) => (
+                  <option key={name}>{name}</option>
+                ))}
+            </select>
+          </label>
+          <label class="rd-field">
+            {t("Amount paid", "المبلغ المدفوع")}
+            <input
+              class="input"
+              type="number"
+              min="0"
+              step="0.01"
+              placeholder="0.00"
+              value={row.amount}
+              onInput={(e) => update(i, { amount: e.currentTarget.value })}
+            />
+          </label>
+          {payments.length > 1 && (
+            <button
+              type="button"
+              class="pw-remove"
+              aria-label={t("Remove payment method", "إزالة طريقة الدفع")}
+              onClick={() => set(payments.filter((_, n) => n !== i))}
+            >
+              <Icon name="trash" size={15} />
             </button>
+          )}
+          {Number(row.amount) > 0 &&
+            workspace.bank_tenders?.includes(row.mode_of_payment) && (
+              <label class="rd-field pw-reference">
+                {t("Payment reference", "مرجع الدفع")}
+                <input
+                  required
+                  class="input"
+                  value={row.reference}
+                  onInput={(e) =>
+                    update(i, { reference: e.currentTarget.value })
+                  }
+                />
+              </label>
+            )}
+        </div>
+      ))}
+      {next && (
+        <button
+          class="pw-add"
+          type="button"
+          onClick={() =>
+            set([
+              ...payments,
+              { mode_of_payment: next, amount: "", reference: "" },
+            ])
+          }
+        >
+          <Icon name="plus" size={14} />
+          {t("Add payment method", "إضافة طريقة دفع")}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function PurchaseEditor({
+  store,
+  kind,
+  source,
+  workspace,
+  t,
+  close,
+  saved,
+  openHistory,
+  historyOpen,
+  beforeReplace,
+}: {
+  store: string;
+  kind: string;
+  source?: string;
+  workspace: Workspace;
+  t: Translate;
+  openHistory(kind: string): void;
+  historyOpen: boolean;
+  beforeReplace: { current: (() => boolean) | null };
+  close(target?: string): void;
+  saved(name: string, posted: boolean): void;
+}) {
+  const buying = kind === invoice;
+  const cartColumns = usePurchaseColumns(buying, t);
+  const visibleColumns = cartColumns.columns;
+  const [selectedSupplier, setSupplier] = useState<Supplier | null>(null);
+  const supplier = selectedSupplier?.name || "";
+  const [date, setDate] = useState(new Date().toLocaleDateString("en-CA"));
+  const [reference, setReference] = useState(""),
+    [search, filter] = useState(""),
+    [lines, setLines] = useState<Line[]>([]);
+  const [payments, setPayments] = useState<Payment[]>(
+    workspace.tenders?.length
+      ? [{ mode_of_payment: workspace.tenders[0], amount: "", reference: "" }]
+      : [],
+  );
+  const [busy, working] = useState(false),
+    [error, fail] = useState("");
+  const term = useDelayed(search);
+  const lookup = (term: string) =>
+    rpc<ItemOption[]>(api + "lookup", {
+      store,
+      kind: "Item",
+      purchase: 1,
+      term,
+    });
+  const [checkout, setCheckout] = useState(false);
+  const [showCatalog, setShowCatalog] = useState(false);
+  const [page, setPage] = useState(0);
+  const scanInput = useRef<HTMLInputElement>(null);
+  const form = useRef<HTMLFormElement>(null);
+  const catalog = useResource(
+    () =>
+      source
+        ? Promise.resolve({
+            items: [] as ItemOption[],
+            has_more: false,
+            currency: workspace.currency,
+          })
+        : rpc<{ items: ItemOption[]; has_more: boolean; currency: string }>(
+            "rms.api.retail_purchase_catalog.catalog",
+            { store, term, start: page },
+          ),
+    [store, term, page, source],
+  );
+  const editSearch = (value: string) => {
+    filter(value);
+    setPage(0);
+  };
+  const preview = useResource(
+    () =>
+      source
+        ? rpc<(Omit<Line, "qty" | "rate"> & { qty: number; rate: number })[]>(
+            "rms.api.retail_request_invoice.preview",
+            { store, source_name: source },
+          )
+        : Promise.resolve([]),
+    [store, source],
+  );
+  useEffect(() => {
+    if (source && preview.value)
+      setLines(
+        preview.value.map((r) => ({
+          ...r,
+          qty: String(r.qty),
+          maxQty: r.qty,
+          rate: String(r.rate || ""),
+        })),
+      );
+  }, [source, preview.value]);
+  const items = lines.map((row) => ({
+    item_code: row.item_code,
+    qty: Number(row.qty),
+    uom: row.uom,
+    ...(buying ? { rate: Number(row.rate) } : {}),
+    ...(source ? { material_request_item: row.material_request_item } : {}),
+  }));
+  const args = {
+    store,
+    party: supplier,
+    items,
+    date,
+    source_name: source,
+    reference,
+  };
+  const ready =
+    buying &&
+    supplier.trim() &&
+    date &&
+    items.length &&
+    items.every((row) => row.qty > 0 && Number(row.rate) > 0);
+  const signature = ready ? JSON.stringify(args) : "";
+  const delayed = useDelayed(signature);
+  const quote = useResource(
+    async () =>
+      delayed
+        ? {
+            ...(await rpc<{ total: number; currency: string }>(
+              api + "purchase_quote",
+              JSON.parse(delayed),
+            )),
+            signature: delayed,
+          }
+        : null,
+    [delayed],
+  );
+  const verified = !!signature && quote.value?.signature === signature;
+  const subtotal = items.reduce(
+    (sum, row) => sum + row.qty * (row.rate || 0),
+    0,
+  );
+  const total = verified ? quote.value!.total : subtotal,
+    currency = verified ? quote.value!.currency : workspace.currency;
+  const paid = payments.reduce((sum, row) => sum + Number(row.amount), 0);
+  const change = (i: number, patch: Partial<Line>) =>
+    setLines((rows) => rows.map((r, n) => (n === i ? { ...r, ...patch } : r)));
+  function add(item: ItemOption) {
+    setLines((rows) => {
+      const index = rows.findIndex(
+        (r) => r.item_code === item.name && r.uom === item.uom,
+      );
+      return index < 0
+        ? [
+            ...rows,
+            {
+              item_code: item.name,
+              item_name: item.title,
+              barcode: item.barcode,
+              uom: item.uom,
+              qty: "1",
+              rate: String(item.rate || ""),
+            },
+          ]
+        : rows.map((r, n) =>
+            n === index ? { ...r, qty: String(Number(r.qty) + 1) } : r,
+          );
+    });
+    editSearch("");
+    fail("");
+  }
+  async function scan(value: string) {
+    if (!value.trim()) return;
+    try {
+      const found = await lookup(value.trim());
+      const match =
+        found.find(
+          (r) =>
+            r.barcode === value.trim() ||
+            r.name.toLowerCase() === value.trim().toLowerCase(),
+        ) || (found.length === 1 ? found[0] : undefined);
+      if (match) add(match);
+      else
+        fail(
+          found.length
+            ? t("Select a matching item below.", "اختر صنفًا مطابقًا أدناه.")
+            : t("Item not found.", "لم يتم العثور على الصنف."),
+        );
+    } catch (e) {
+      fail(errorText(e));
+    }
+  }
+  async function save(posted: boolean) {
+    if (busy || !lines.length || !form.current?.reportValidity()) return;
+    if (buying && !supplier) {
+      fail(t("Choose a supplier.", "اختر موردًا."));
+      return;
+    }
+    working(true);
+    fail("");
+    try {
+      const op = posted ? "post_purchase" : source ? "convert" : "create";
+      const body = posted
+        ? {
+            ...args,
+            expected_total: total,
+            payments: payments
+              .filter((r) => Number(r.amount) > 0)
+              .map((r) => ({ ...r, amount: Number(r.amount) })),
+          }
+        : source
+          ? {
+              store,
+              source_type: request,
+              source_name: source,
+              target: invoice,
+              supplier,
+              items,
+              date,
+              reference,
+            }
+          : {
+              store,
+              kind,
+              party: supplier,
+              items,
+              date,
+              ...(buying ? { reference } : {}),
+            };
+      const key = transactionId("document-" + op, body);
+      const name = await rpc<string>(api + op, { ...body, request_id: key.id });
+      key.completed();
+      saved(name, posted);
+    } catch (e) {
+      fail(errorText(e));
+    } finally {
+      working(false);
+    }
+  }
+  function confirmReplace() {
+    if (
+      (lines.length || supplier || reference || paid) &&
+      !window.confirm(
+        t(
+          "Leave this entry and discard unsaved changes?",
+          "هل تريد مغادرة المستند وتجاهل التعديلات غير المحفوظة؟",
+        ),
+      )
+    )
+      return false;
+    return true;
+  }
+  beforeReplace.current = confirmReplace;
+  function leave(target?: string) {
+    if (confirmReplace()) close(target);
+  }
+  const canPost =
+    buying && (workspace.can_post_purchase ?? workspace.can_submit);
+  function openPayment() {
+    if (
+      busy ||
+      !canPost ||
+      !lines.length ||
+      !form.current?.reportValidity() ||
+      !verified
+    )
+      return;
+    fail("");
+    setCheckout(true);
+  }
+  useEffect(() => {
+    function shortcuts(event: KeyboardEvent) {
+      if (
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        busy ||
+        checkout ||
+        historyOpen ||
+        cartColumns.menuOpen ||
+        document.querySelector(".pr-supplier-list") ||
+        document.querySelector("dialog[open]")
+      )
+        return;
+      if (event.key === "F2" && !source) {
+        event.preventDefault();
+        scanInput.current?.focus();
+      } else if (event.key === "F9" && canPost) {
+        event.preventDefault();
+        openPayment();
+      }
+    }
+    window.addEventListener("keydown", shortcuts);
+    return () => window.removeEventListener("keydown", shortcuts);
+  });
+  const unitCount = lines.reduce((sum, line) => sum + Number(line.qty), 0);
+  return (
+    <section
+      class="pr-register"
+      aria-label={t("Purchasing register", "كاشير المشتريات")}
+    >
+      <form ref={form} class="pr-form" onSubmit={(e) => e.preventDefault()}>
+        <header class="pr-toolbar">
+          <label class="pr-mode">
+            <Icon name="receipt" size={17} />
+            <select
+              aria-label={t("Purchase actions", "إجراءات المشتريات")}
+              value=""
+              disabled={busy}
+              onChange={(e) => {
+                const target = e.currentTarget.value;
+                e.currentTarget.value = "";
+                if (target) leave(target);
+              }}
+            >
+              <option value="">
+                {buying
+                  ? t("New purchase", "شراء جديد")
+                  : t("Request items", "طلب أصناف")}
+              </option>
+              {workspace.create.includes(invoice) && (
+                <option value={invoice}>
+                  {t("New purchase", "شراء جديد")}
+                </option>
+              )}
+              {workspace.create.includes(request) && (
+                <option value={request}>
+                  {t("New material request", "طلب مواد جديد")}
+                </option>
+              )}
+            </select>
+          </label>
+          {!source && (
+            <label class="pr-search">
+              <Icon name="search" size={18} />
+              <input
+                ref={scanInput}
+                aria-label={t("Find items", "بحث الأصناف")}
+                placeholder={t(
+                  "Scan barcode or search an item…",
+                  "امسح الباركود أو ابحث عن صنف…",
+                )}
+                value={search}
+                onInput={(e) => editSearch(e.currentTarget.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    void scan(e.currentTarget.value);
+                  }
+                }}
+              />
+              <kbd>F2</kbd>
+              <Icon name="barcode" size={17} />
+            </label>
+          )}
+          {source && (
+            <span class="pr-origin">
+              {t("Material request", "طلب مواد")} · {source}
+            </span>
+          )}
+          {workspace.types.includes(invoice) && (
+            <button
+              type="button"
+              disabled={busy}
+              class="pr-history-btn"
+              onClick={() => openHistory(invoice)}
+            >
+              <Icon name="receipt" size={16} />
+              {t("Invoices", "الفواتير")}
+            </button>
+          )}
+          {workspace.types.includes(request) && (
+            <button
+              type="button"
+              disabled={busy}
+              class="pr-history-btn"
+              onClick={() => openHistory(request)}
+            >
+              <Icon name="list" size={16} />
+              {t("Material requests", "طلبات المواد")}
+            </button>
+          )}
+          <span class="pr-shift">
+            <i />
+            {t("Shift open", "الوردية مفتوحة")}
+          </span>
+        </header>
+        <div class={"pr-workspace " + (source ? "pr-from-request" : "")}>
+          <div class="pr-cart">
+            <div class="pr-details">
+              {buying && (
+                <>
+                  <SupplierPicker
+                    store={store}
+                    t={t}
+                    canCreate={!!workspace.can_create_supplier}
+                    disabled={busy}
+                    value={selectedSupplier}
+                    change={(value) => {
+                      setSupplier(value);
+                      fail("");
+                    }}
+                  />
+                  <label>
+                    {t("Supplier invoice no.", "رقم فاتورة المورد")}
+                    <input
+                      value={reference}
+                      placeholder={t("Optional", "اختياري")}
+                      onInput={(e) => setReference(e.currentTarget.value)}
+                    />
+                  </label>
+                </>
+              )}
+              <label>
+                {buying
+                  ? t("Invoice date", "تاريخ الفاتورة")
+                  : t("Required by", "مطلوب بحلول")}
+                <input
+                  type="date"
+                  required
+                  value={date}
+                  onInput={(e) => setDate(e.currentTarget.value)}
+                />
+              </label>
+              {!source && (
+                <button
+                  class="pr-catalog-toggle"
+                  type="button"
+                  onClick={() => setShowCatalog(!showCatalog)}
+                >
+                  <Icon name="package" size={16} />
+                  {t("Products", "الأصناف")}
+                </button>
+              )}
+            </div>
+            <div ref={cartColumns.scroll} class="pr-cart-scroll dynamic-cart">
+              <table class="pr-table pr-custom-table" style={{ width: cartColumns.width }}>
+                <colgroup>
+                  {visibleColumns.map((column, index) => (
+                    <col key={column.id} style={{ width: cartColumns.widths[index] }} />
+                  ))}
+                  <col style={{ width: 44 }} />
+                </colgroup>
+                <thead>
+                  <tr>
+                    {visibleColumns.map(cartColumns.header)}
+                    <th class="pr-row-actions" scope="col" aria-label={t("Actions", "الإجراءات")} />
+                  </tr>
+                </thead>
+                <tbody>
+                  {lines.map((line, index) => (
+                    <tr
+                      key={
+                        line.material_request_item || line.item_code + line.uom
+                      }
+                    >
+                      {visibleColumns.map((column) => {
+                        const { id } = column;
+                        const props = cartColumns.cellProps(column);
+                        switch (id) {
+                          case "index":
+                            return (
+                              <td key={id} {...props}>
+                                {String(index + 1).padStart(2, "0")}
+                              </td>
+                            );
+                          case "item":
+                            return (
+                              <td key={id} {...props}>
+                                <div class="pr-item">
+                                  <strong>{line.item_name}</strong>
+                                  {!visibleColumns.some(
+                                    (c) => c.id === "unit",
+                                  ) && <small>{line.uom}</small>}
+                                </div>
+                              </td>
+                            );
+                          case "barcode":
+                            return <td key={id} {...props}>{line.barcode || "—"}</td>;
+                          case "qty":
+                            return (
+                              <td key={id} {...props}>
+                                <div class="pr-step">
+                                  <button
+                                    type="button"
+                                    disabled={Number(line.qty) <= 1}
+                                    aria-label={t(
+                                      "Decrease quantity",
+                                      "تقليل الكمية",
+                                    )}
+                                    onClick={() =>
+                                      change(index, {
+                                        qty: String(
+                                          Math.max(1, Number(line.qty) - 1),
+                                        ),
+                                      })
+                                    }
+                                  >
+                                    −
+                                  </button>
+                                  <input
+                                    aria-label={t("Quantity", "الكمية")}
+                                    required
+                                    type="number"
+                                    step="any"
+                                    min="0.000001"
+                                    max={line.maxQty}
+                                    value={line.qty}
+                                    onInput={(e) =>
+                                      change(index, {
+                                        qty: e.currentTarget.value,
+                                      })
+                                    }
+                                  />
+                                  <button
+                                    type="button"
+                                    disabled={
+                                      line.maxQty !== undefined &&
+                                      Number(line.qty) >= line.maxQty
+                                    }
+                                    aria-label={t(
+                                      "Increase quantity",
+                                      "زيادة الكمية",
+                                    )}
+                                    onClick={() =>
+                                      change(index, {
+                                        qty: String(
+                                          Math.min(
+                                            line.maxQty ?? Infinity,
+                                            Number(line.qty) + 1,
+                                          ),
+                                        ),
+                                      })
+                                    }
+                                  >
+                                    +
+                                  </button>
+                                </div>
+                              </td>
+                            );
+                          case "rate":
+                            return (
+                              <td key={id} {...props}>
+                                <input
+                                  class="pr-rate"
+                                  aria-label={t("Unit cost", "تكلفة الوحدة")}
+                                  type="number"
+                                  step="any"
+                                  min="0.000001"
+                                  placeholder="0.00"
+                                  required
+                                  value={line.rate}
+                                  onInput={(e) =>
+                                    change(index, {
+                                      rate: e.currentTarget.value,
+                                    })
+                                  }
+                                />
+                              </td>
+                            );
+                          case "total":
+                            return (
+                              <td key={id} {...props} class="pr-line-total">
+                                {money(Number(line.qty) * Number(line.rate))}
+                              </td>
+                            );
+                          case "code":
+                            return <td key={id} {...props}>{line.item_code}</td>;
+                          case "unit":
+                            return <td key={id} {...props}>{line.uom}</td>;
+                        }
+                      })}
+                      <td class="pr-row-actions">
+                        <button
+                          class="pr-remove"
+                          type="button"
+                          aria-label={
+                            t("Remove", "إزالة") + " " + line.item_name
+                          }
+                          onClick={() =>
+                            setLines((rows) =>
+                              rows.filter((_, n) => index !== n),
+                            )
+                          }
+                        >
+                          <Icon name="trash" size={15} />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {cartColumns.options}
+              {!lines.length && (
+                <div class="pr-empty">
+                  <Icon name="cart" size={28} />
+                  <strong>
+                    {source
+                      ? t("Open request items", "أصناف الطلب المفتوحة")
+                      : t("No items added yet", "لم تُضف أصناف بعد")}
+                  </strong>
+                  <span>
+                    {source
+                      ? preview.value
+                        ? t("No remaining quantities", "لا توجد كميات متبقية")
+                        : t("Loading…", "جارٍ التحميل…")
+                      : t(
+                          "Scan an item or select it from Products.",
+                          "امسح الباركود أو اختر صنفًا من القائمة.",
+                        )}
+                  </span>
+                </div>
+              )}
+            </div>
+            {preview.error && <Problem t={t} message={preview.error} />}
+            {quote.error && signature === delayed && (
+              <Problem t={t} message={quote.error} retry={quote.reload} />
+            )}
+            {error && !checkout && <Problem t={t} message={error} />}
+            <footer class="pr-footer">
+              <div class="pr-lines">
+                <strong>
+                  {lines.length} {t("lines", "بنود")}
+                </strong>
+                <small>
+                  {unitCount} {t("units", "وحدات")}
+                </small>
+              </div>
+              {buying ? (
+                <button
+                  class="pr-draft"
+                  type="button"
+                  disabled={busy || !lines.length || !!paid}
+                  onClick={() => void save(false)}
+                >
+                  <Icon name="hold" size={15} />
+                  {t("Save draft", "حفظ المسودة")}
+                </button>
+              ) : (
+                <button
+                  class="pr-pay"
+                  type="button"
+                  disabled={busy || !lines.length}
+                  onClick={() => void save(false)}
+                >
+                  <Icon name="check" size={16} />
+                  {t("Submit request", "اعتماد الطلب")}
+                </button>
+              )}
+              <div class="pr-payable">
+                {buying && (
+                  <>
+                    <small>
+                      {verified
+                        ? t("Total", "الإجمالي")
+                        : t("Subtotal", "المجموع")}
+                    </small>
+                    <strong>{money(total)}</strong>
+                    <small>{currency}</small>
+                  </>
+                )}
+              </div>
+              {canPost && (
+                <button
+                  type="button"
+                  class="pr-pay"
+                  disabled={busy || !verified}
+                  onClick={openPayment}
+                >
+                  <Icon name="creditcard" size={19} />
+                  {t("Pay supplier", "دفع للمورد")}
+                  <kbd>F9</kbd>
+                </button>
+              )}
+            </footer>
+          </div>
+          {!source && (
+            <PurchaseProductShelf
+              t={t}
+              open={showCatalog}
+              close={() => setShowCatalog(false)}
+              count={lines.length}
+            >
+              <div class="pr-product-scroll">
+                {catalog.error ? (
+                  <Problem
+                    t={t}
+                    message={catalog.error}
+                    retry={catalog.reload}
+                  />
+                ) : !catalog.value ? (
+                  <p>{t("Loading…", "جارٍ التحميل…")}</p>
+                ) : catalog.value.items.length === 0 ? (
+                  <p>
+                    {t(
+                      "No matching purchase items",
+                      "لا توجد أصناف شراء مطابقة",
+                    )}
+                  </p>
+                ) : (
+                  catalog.value.items.map((item) => {
+                    const line = lines.find(
+                      (r) => r.item_code === item.name && r.uom === item.uom,
+                    );
+                    return (
+                      <button
+                        class={"pr-product " + (line ? "pr-selected" : "")}
+                        type="button"
+                        key={item.name + item.uom}
+                        onClick={() => add(item)}
+                      >
+                        <span class="pr-thumb">
+                          <Icon name="package" size={21} />
+                          {item.image && (
+                            <img
+                              alt=""
+                              src={item.image}
+                              loading="lazy"
+                              onError={(e) => {
+                                e.currentTarget.hidden = true;
+                              }}
+                            />
+                          )}
+                          {line && <b>{line.qty}</b>}
+                        </span>
+                        <span class="pr-product-name">
+                          <strong>{item.title}</strong>
+                          <small>{item.uom}</small>
+                        </span>
+                        {item.rate != null && (
+                          <span class="pr-catalog-price">
+                            <strong>{money(item.rate)}</strong>
+                            <small>{catalog.value?.currency}</small>
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+              {(page > 0 || catalog.value?.has_more) && (
+                <div class="pr-pages">
+                  <button
+                    type="button"
+                    disabled={page === 0}
+                    onClick={() => setPage(0)}
+                  >
+                    {t("First page", "الصفحة الأولى")}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!catalog.value?.has_more}
+                    onClick={() =>
+                      setPage(page + (catalog.value?.items.length || 0))
+                    }
+                  >
+                    {t("Next", "التالي")}
+                  </button>
+                </div>
+              )}
+            </PurchaseProductShelf>
+          )}
+        </div>
+      </form>
+      {checkout && (
+        <ActivityDialog
+          title={t("Pay supplier", "دفع للمورد")}
+          close={() => {
+            setCheckout(false);
+            fail("");
+          }}
+          busy={busy}
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!busy && verified && Math.round((total - paid) * 100) >= 0)
+                void save(true);
+            }}
+          >
+            <div class="pw-total">
+              <span>
+                {selectedSupplier?.title} · {t("Invoice total", "إجمالي الفاتورة")}
+              </span>
+              <strong>
+                {money(total)} <small>{currency}</small>
+              </strong>
+            </div>
+            <fieldset class="pr-pay-fields" disabled={busy}>
+              <PaymentFields
+                workspace={workspace}
+                payments={payments}
+                set={setPayments}
+                t={t}
+              />
+            </fieldset>
+            {!workspace.tenders.length && (
+              <p class="pr-pay-hint">
+                {t(
+                  "No payment methods available for this shift. You can post this invoice unpaid.",
+                  "لا توجد طرق دفع متاحة في هذه الوردية. يمكنك ترحيل الفاتورة دون دفع.",
+                )}
+              </p>
+            )}
+            <div class="pw-bal">
+              <span>{t("Total paid", "إجمالي المدفوع")}</span>
+              <b>{money(paid)}</b>
+              <strong>{t("Remaining payable", "المتبقي للمورد")}</strong>
+              <strong>{money(total - paid)}</strong>
+            </div>
+            {error && <Problem t={t} message={error} />}
+            <div class="pw-actions">
+              <button
+                type="button"
+                disabled={busy}
+                class="button secondary"
+                onClick={() => {
+                  setCheckout(false);
+                  fail("");
+                }}
+              >
+                {t("Back to cart", "العودة للسلة")}
+              </button>
+              <button
+                type="submit"
+                class="button primary"
+                disabled={
+                  busy || !verified || Math.round((total - paid) * 100) < 0
+                }
+              >
+                {t("Post purchase", "ترحيل الشراء")}
+              </button>
+            </div>
           </form>
         </ActivityDialog>
       )}

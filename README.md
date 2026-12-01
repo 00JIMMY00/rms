@@ -42,7 +42,7 @@ Vite writes the versioned assets and manifest into `rms/public/retail-pos`. Ship
 
 Press **F4** to search by customer name or phone. Select a result to use it immediately, or choose **Details** to edit its linked phone numbers, default contact email and addresses. **New customer** opens the same editor. **Save and select** applies the customer to the active cart. If the server quote changes the total, the cashier reviews both amounts before accepting. **Use store default** restores the POS profile’s walk-in customer.
 
-**Customer account** shows the store company’s posted Sales Invoice balances, credit balances and unallocated Payment Entry receipts separately by account currency. Access follows RMS sales-history access and ERPNext document permissions. Enrolled customers also show their loyalty program and current points. The customer and POS profile price lists are shown for reference. The existing RMS selling-product rules still determine line prices.
+**Customer account** shows the store company’s posted Sales Invoice balances, credit balances and unallocated Payment Entry receipts separately by account currency. Access follows RMS sales-history access and ERPNext document permissions. Enrolled customers also show their loyalty program and current points. Use **Price list** in the register toolbar to choose the selling price list for the current cart.
 
 Customer group and tax ID editing require ERPNext Customer create or write permission. Customer, Contact and Address updates use the existing RMS store authorization and linked-record checks. The editor uses existing DocTypes and requires no schema migration.
 
@@ -50,8 +50,16 @@ Customer group and tax ID editing require ERPNext Customer create or write permi
 
 On an existing site, run `bench --site YOUR_SITE migrate` after updating RMS. Enable **Allow Partial Payment** on the cashier’s POS Profile, configure its cash or bank payment accounts, and enable the methods that may be used for returns.
 
-- In **F9 Checkout**, choose a named customer, select **Leave a balance on account**, enter the amount received and choose a due date. Enter zero to leave the entire sale on account. RMS posts an individual Sales Invoice so the balance is available before the shift closes. Credit sales use the company currency and ERPNext’s customer credit limit.
+- In **F9 Checkout**, choose a named customer, select **Leave a balance on account**, and enter the amount received. ERPNext calculates the due date automatically. Enter zero to leave the entire sale on account. RMS posts an individual Sales Invoice so the balance is available before the shift closes. Credit sales use the company currency and ERPNext’s customer credit limit.
 - In **Invoices**, choose **Settle invoices** beside an outstanding sale. The same action is available under **F4 → Details → Customer account**. Select a new receipt, an existing advance or a credit note and enter the amount to apply to each invoice. Excess money from a new receipt remains available as an advance. Typing a payment reference has no effect on allocations.
 - In **Invoices → Return invoice**, select the original lines and quantities or choose **Return all remaining items**. The preview shows how much reduces the unpaid balance and how much can be refunded to eligible methods. Choose **Issue customer credit** to leave the remainder as a reusable ERPNext credit note. Only money received or refunded affects the till.
 
 Later collections require ERPNext Payment Entry create and submit permissions. Applying an advance or credit note requires Payment Reconciliation write permission. The cashier also needs an open session, checkout access and read access to the customer and selected accounting documents. Existing return approval rules apply.
+
+### Purchasing at the register
+
+Open **Purchasing** during a shift to request items or record a supplier invoice. A submitted purchase material request can supply the items for a purchase invoice directly. Enable **Create Retail Material Requests and Purchase Invoices** on the POS User and grant the corresponding ERPNext document permissions.
+
+Enter the invoice date, supplier invoice number and supplier above the cart. Open **Invoices** or **Material requests** in the toolbar to browse documents while keeping the current entry open. Use the column selector to choose which fields to display. Scan a barcode, type the item code or select an item from the purchasing catalog. Check quantities and unit costs, then press **F9** to choose a payment method and enter the amount paid. Add another method to split the payment. **Post purchase** receives stock, posts the invoice and records the supplier payments together. The balance stays outstanding on the invoice. Payment posting requires payout access and ERPNext Payment Entry permissions. The cashier can use eligible methods from the open shift. To restrict a cashier to a subset, select those methods under **POS User → Purchase Payment Methods**. **Save draft** defers posting.
+
+If Buying Settings require a purchase order, enable **Allow Purchase Invoice Creation Without Purchase Order** on suppliers approved for direct invoicing.

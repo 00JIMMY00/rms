@@ -90,6 +90,9 @@ function App() {
   const {display,openDisplay} = useCustomerDisplay();
   const [dialog, show] = useState<Dialog>(null);
   const [returnQuote, setReturnQuote] = useState<{amount:number; methods:string[];currency:string;conversion_rate:number;quote_hash:string}>();
+  const [sellingLists, setSellingLists] = useState<{name:string; currency:string}[]>();
+  const [listError, setListError] = useState("");
+  const [listRevision, retryLists] = useState(0);
   const [refundMethod, setRefundMethod] = useState("");
   const [busy, working] = useState(false);
   const guard = useRef(false);
@@ -119,6 +122,17 @@ function App() {
   const catalogKey = JSON.stringify([draft?.store, draft?.brand, draft?.order_type, revision]);
   const store = ws?.boot.store?.name || "";
   const currency = ws?.profile?.currency || ws?.boot.currency || "";
+
+  useEffect(() => {
+    if (!store || dialog !== "context" || !open || !permitted.can_checkout) return;
+    let active = true;
+    setSellingLists(undefined);
+    setListError("");
+    rpc<{name:string; currency:string}[]>("rms.api.retail_pricing.selling_lists", {store})
+      .then(rows => { if (active) setSellingLists(rows); })
+      .catch(error => { if (active) setListError(errorMessage(error)); });
+    return () => { active = false; };
+  }, [dialog, store, open, permitted.can_checkout, listRevision]);
 
   const scope = JSON.stringify([session?.name, draft?.name || draft?.client_id, draft?.modified]);
   const inspectedIndex = draft?.lines.findIndex((row) => row.key === inspectedId) ?? -1;
@@ -563,6 +577,7 @@ function App() {
   const total = prices?.total ?? draft.grand_total ?? subtotal;
   const rounding = ws.boot.brands?.find((b) => b.name === draft.brand)?.pos_rounding_method;
   const payable = roundPayable(total,rounding);
+  const awaitingListPrice = !!draft.price_list && !!draft.lines.length && !prices;
   const missing = storeProblem || ws.profileError || ws.ordersError || catalogError || quoteError;
   return (
     <>
@@ -591,7 +606,9 @@ function App() {
           void run(() => (draft.lines.length ? perform("switch", draft) : resume(name)));
         }}
         customer={draft.customer || t("Choose customer", "اختر العميل")}
-        priceList={prices?.price_list || ws.profile?.selling_price_list || "—"}
+        priceList={prices?.price_list || draft.price_list || ws.profile?.selling_price_list || "—"}
+        catalogBasePrices={!!draft.price_list}
+        awaitingListPrice={awaitingListPrice}
         products={catalogReady === catalogKey ? products : []}
         categories={categories}
         lines={draft.lines.map((row) => ({
@@ -649,7 +666,7 @@ function App() {
           if (draft.name) saveAnnotations(draft.name, lines);
           setDraft({ ...draft, lines });
         } : undefined}
-        rowInspector={inspected && <ItemInspector key={inspected.key} line={{...inspected,title:inspected.invoice_title || inspected.title,price:quotedLines.get(inspected.key)?.rate ?? inspected.price}}
+        rowInspector={inspected && <ItemInspector key={inspected.key} line={{...inspected,priceList:quotedLines.get(inspected.key)?.price_list || inspected.priceList,title:inspected.invoice_title || inspected.title,price:quotedLines.get(inspected.key)?.rate ?? inspected.price}}
           editPrice={permitted.can_maintain_retail_prices && editable(inspected) ? ()=>show("editPrice") : undefined}
           product={catalogIndex.get(inspected.product)} parent={catalogIndex.get(inspected.option_parent || "")}
           lang={lang} currency={saleCurrency} editable={editable(inspected)} index={inspectedIndex} count={draft.lines.length}
@@ -669,7 +686,7 @@ function App() {
           hold: !draft.receiptlessReturn && permitted.can_checkout && permitted.can_view_open_orders,
           new: !draft.lines.length || permitted.can_view_open_orders,
           clear: (!draft.name || permitted.can_cancel_orders),
-          pay: permitted.can_checkout,
+          pay: permitted.can_checkout && !awaitingListPrice,
           customer: true,
         }}
       >
@@ -722,6 +739,9 @@ function App() {
       {(error || (missing && page === "pos")) && (
         <div class="retail-alert" role="alert">
           <span>{error || missing}</span>
+          {quoteError && draft.price_list && !dialog && (
+            <button onClick={() => action("context")}>{t("Change price list", "تغيير قائمة الأسعار")}</button>
+          )}
           {error && (draft.name) && (
             <button onClick={() => show("reload")}>{t("Reload order", "إعادة تحميل الطلب")}</button>
           )}
@@ -797,8 +817,8 @@ function App() {
             subtitle={prices && saleCurrency!==prices.base_currency ? `${(payable*prices.conversion_rate).toFixed(2)} ${prices.base_currency} · 1 ${saleCurrency} = ${prices.conversion_rate} ${prices.base_currency}` : t("Retail sale","بيع تجزئة")} currency={saleCurrency} methods={ws.profile?.payments || []}
             t={t} disabled={false} busy={busy} error={error}
             allowCredit={prices?.currency===prices?.base_currency && !!ws.profile?.allow_partial_payment && !!draft.customer && draft.customer !== ws.profile.customer}
-            onPay={(payments,credit_due_date,redemption)=>void run(async()=>{
-              const result=await rpc<{pos_invoice:string}>(invoiceApi+"save",{cart:{...draft,...redemption},payments,credit_due_date,expected_currency:prices?.currency,expected_rate:prices?.conversion_rate,expected_quote:prices?.quote_hash,expected_total:roundPayable(draft.grand_total || 0,rounding)});
+            onPay={(payments,on_account,redemption)=>void run(async()=>{
+              const result=await rpc<{pos_invoice:string}>(invoiceApi+"save",{cart:{...draft,...redemption},payments,on_account,expected_currency:prices?.currency,expected_rate:prices?.conversion_rate,expected_quote:prices?.quote_hash,expected_total:roundPayable(draft.grand_total || 0,rounding)});
               setReceipt({invoice:result.pos_invoice, order:result.pos_invoice});
               reset();show("receipt");refresh(n=>n+1);await held();
             })}>
@@ -882,8 +902,35 @@ function App() {
       )}
       {dialog === "context" &&
         custom(
-          t("Order details", "بيانات الطلب"),
+          t("Price list and order details", "قائمة الأسعار وبيانات الطلب"),
           <>
+            <label>
+              {t("Selling price list", "قائمة أسعار البيع")}
+              <select class="input" value={draft.price_list || ""}
+                disabled={!open || !permitted.can_checkout || busy || !sellingLists}
+                onChange={e => {
+                  const value = e.currentTarget.value;
+                  const updated = {...draft, price_list:value || undefined, subtotal:undefined, tax_total:undefined, grand_total:undefined};
+                  void run(async () => {
+                    setListError("");
+                    try {
+                      if (updated.lines.length) {
+                        const amounts = await quoteOrder(updated);
+                        setQuote({...amounts, draft:updated});
+                      }
+                      setDraft(updated);
+                    } catch (error) {
+                      setListError(errorMessage(error));
+                    }
+                  });
+                }}>
+                <option value="">{t("Automatic · customer or POS default", "تلقائي · قائمة العميل أو نقطة البيع")}</option>
+                {draft.price_list && !sellingLists?.some(list => list.name === draft.price_list) &&
+                  <option value={draft.price_list}>{draft.price_list}</option>}
+                {sellingLists?.map(list => <option key={list.name} value={list.name}>{list.name} · {list.currency}</option>)}
+              </select>
+            </label>
+            {listError && <div role="alert">{listError} {!sellingLists && <button class="button secondary" onClick={() => retryLists(n => n + 1)}>{t("Retry", "إعادة المحاولة")}</button>}</div>}
             <label>
               {t("Brand", "البراند")}
               <select
@@ -920,7 +967,6 @@ function App() {
             </label>
             <p>
               {[
-                ws.profile?.selling_price_list,
                 kind?.tax_template,
                 draft.dining_table,
                 draft.external_reference,
@@ -930,6 +976,7 @@ function App() {
             </p>
             <button
               class="button primary"
+              disabled={busy}
               onClick={() => {
                 if ((kind?.require_table || kind?.require_external_reference)) {
                   nextAction(undefined);

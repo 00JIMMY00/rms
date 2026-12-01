@@ -8,7 +8,7 @@ type Tender = ComponentProps<typeof TenderEditor>;
 
 export function LoyaltyCheckout({ offer, onPay, ...props }: Omit<Tender, "onPay"> & {
   offer?: LoyaltyOffer;
-  onPay: (payments: Parameters<Tender["onPay"]>[0], dueDate?: string, redemption?: Redemption) => void;
+  onPay: (payments: Parameters<Tender["onPay"]>[0], onAccount?: boolean, redemption?: Redemption) => void;
 }) {
   const [raw, change] = useState("");
   const { t, due, currency } = props;
@@ -29,7 +29,7 @@ export function LoyaltyCheckout({ offer, onPay, ...props }: Omit<Tender, "onPay"
     </section>}
     <TenderEditor {...props} disabled={props.disabled || !valid}
       due={Math.max(0,due - (valid ? value : 0))}
-      onPay={(payments,date) => onPay(payments,date, offer && points ? {
+      onPay={(payments,onAccount) => onPay(payments,onAccount, offer && points ? {
         loyalty_points: points, loyalty_program: offer.program, loyalty_value: value
       } : undefined)} />
   </>;

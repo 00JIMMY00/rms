@@ -1,0 +1,72 @@
+.pr-toolbar .pr-history-btn {
+  display: inline-flex;
+  gap: 0.35rem;
+  align-items: center;
+  white-space: nowrap;
+  padding: 5px 8px;
+  background: var(--fx-bg);
+  border: 1px solid var(--fx-line);
+  border-radius: 5px;
+  color: var(--fx-text);
+  font-size: 0.85rem;
+}
+
+.pr-cart-scroll .pr-table.pr-custom-table {
+  table-layout: fixed;
+}
+
+.pr-cart-scroll .pr-custom-table :is(td, th):first-child {
+  display: table-cell;
+}
+
+.pr-cart-scroll .pr-custom-table th {
+  padding-block: 2px;
+  font-weight: 700;
+}
+
+.pr-custom-table .dynamic-cart-head.is-drag-source {
+  background: var(--fx-accent-soft);
+  color: var(--fx-accent);
+}
+
+.pr-custom-table.pr-table tbody td {
+  width: auto;
+  color: var(--fx-text);
+  overflow-wrap: anywhere;
+}
+
+.pr-custom-table .pr-item {
+  flex-wrap: wrap;
+}
+
+.pr-custom-table [data-pinned],
+.pr-custom-table .pr-row-actions {
+  position: sticky;
+  background: var(--fx-panel);
+  z-index: 1;
+}
+
+.pr-custom-table .pr-row-actions {
+  inset-inline-end: 0;
+}
+
+.pr-custom-table tbody tr:nth-child(even) :is([data-pinned], .pr-row-actions) {
+  background: var(--fx-bg);
+}
+
+.pr-custom-table thead th {
+  z-index: 2;
+}
+
+.pr-custom-table thead :is([data-pinned], .pr-row-actions) {
+  background: var(--fx-bg);
+  z-index: 3;
+}
+
+.pr-cart-scroll .pr-column-menu button {
+  justify-content: flex-start;
+}
+
+.pr-custom-table .dynamic-cart-resizer[aria-disabled="true"] {
+  pointer-events: none;
+}

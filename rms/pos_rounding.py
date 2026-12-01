@@ -100,6 +100,13 @@ def apply_pos_brand_rounding(doc, method=None):
 class POSInvoiceRoundingMixin:
 	"""Keep brand rounding in place whenever ERPNext recalculates POS totals."""
 
+	def set_pos_fields(self, for_validate=False):
+		profile = super().set_pos_fields(for_validate)
+		if self.flags.rms_selected_price_list:
+			# ERPNext reapplies the customer/profile list on every invoice validation.
+			self.selling_price_list = self.flags.rms_selected_price_list
+		return profile
+
 	def calculate_taxes_and_totals(self):
 		method = getattr(getattr(self, "flags", None), "rms_pos_rounding_method", None)
 		if method:

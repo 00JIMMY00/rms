@@ -9,3 +9,4 @@ execute:frappe.get_attr("rms.setup.ensure_retail_invoice_fields")()
 execute:frappe.get_attr("rms.patches.preserve_pos_manager_payout_access")()
 execute:frappe.get_attr("rms.api.retail_inventory.install_fields")()
 execute:frappe.get_attr("rms.api.retail_documents.install")()
+execute:frappe.get_attr("rms.api.retail_documents.install")() # register material requests
