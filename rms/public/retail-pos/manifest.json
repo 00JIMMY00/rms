@@ -1,6 +1,10 @@
 {
+  "_secondary-DEIhJkrP.css": {
+    "file": "assets/secondary-DEIhJkrP.css",
+    "src": "_secondary-DEIhJkrP.css"
+  },
   "src/BarcodeLabels.tsx": {
-    "file": "assets/BarcodeLabels-CpguE74G.js",
+    "file": "assets/BarcodeLabels-BRL5eqLp.js",
     "name": "BarcodeLabels",
     "src": "src/BarcodeLabels.tsx",
     "isDynamicEntry": true,
@@ -9,7 +13,7 @@
     ]
   },
   "src/CameraScan.tsx": {
-    "file": "assets/CameraScan-CRBIqNax.js",
+    "file": "assets/CameraScan-De-2GlJC.js",
     "name": "CameraScan",
     "src": "src/CameraScan.tsx",
     "isDynamicEntry": true,
@@ -17,8 +21,34 @@
       "src/main.tsx"
     ]
   },
+  "src/InvoiceDetails.tsx": {
+    "file": "assets/InvoiceDetails-CHn9KLCP.js",
+    "name": "InvoiceDetails",
+    "src": "src/InvoiceDetails.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "src/main.tsx",
+      "src/RetailDocuments.tsx"
+    ],
+    "css": [
+      "assets/secondary-DEIhJkrP.css"
+    ]
+  },
+  "src/RetailDocuments.tsx": {
+    "file": "assets/RetailDocuments-gfVIzFxb.js",
+    "name": "RetailDocuments",
+    "src": "src/RetailDocuments.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "src/main.tsx"
+    ],
+    "css": [
+      "assets/RetailDocuments-wxLqOLvc.css",
+      "assets/secondary-DEIhJkrP.css"
+    ]
+  },
   "src/Secondary.tsx": {
-    "file": "assets/Secondary-B-WVzS1d.js",
+    "file": "assets/Secondary-ESWvOh9V.js",
     "name": "Secondary",
     "src": "src/Secondary.tsx",
     "isDynamicEntry": true,
@@ -26,7 +56,7 @@
       "src/main.tsx"
     ],
     "css": [
-      "assets/Secondary-DEIhJkrP.css"
+      "assets/secondary-DEIhJkrP.css"
     ]
   },
   "src/assets/arabic-bold.woff": {
@@ -46,13 +76,15 @@
     "src": "src/assets/sans-regular.woff"
   },
   "src/main.tsx": {
-    "file": "assets/main-qWOp98g0.js",
+    "file": "assets/main-DI1QPRBc.js",
     "name": "main",
     "src": "src/main.tsx",
     "isEntry": true,
     "dynamicImports": [
       "src/CameraScan.tsx",
       "src/BarcodeLabels.tsx",
+      "src/InvoiceDetails.tsx",
+      "src/RetailDocuments.tsx",
       "src/Secondary.tsx"
     ],
     "css": [

@@ -31,6 +31,7 @@
     "can_edit_open_orders",
     "can_cancel_orders",
     "can_payout",
+    "can_use_retail_documents",
     "rms_column_sales_section_1",
     "can_transfer_tables",
     "can_split_orders",
@@ -195,6 +196,12 @@
       "fieldtype": "Check",
       "label": "Cancel Active Orders",
       "default": "1"
+    },
+    {
+      "fieldname": "can_use_retail_documents",
+      "fieldtype": "Check",
+      "label": "Use Retail Sales and Purchasing Documents",
+      "default": "0"
     },
     {
       "fieldname": "can_payout",

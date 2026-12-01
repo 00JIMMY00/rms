@@ -299,8 +299,9 @@ class SellingProduct(Document):
 			}
 		).insert(ignore_permissions=True)
 
-	def resolve_price(self, store, order_type, restaurant_brand, strict=True):
+	def resolve_price(self, store, order_type, restaurant_brand, strict=True, *, include_source=False, date=None):
 		"""Return the applicable price list; the lowest numeric Priority wins."""
+		date = date or frappe.utils.nowdate()
 		matches = []
 		for row in self.selling_prices:
 			if row.store and row.store != store:
@@ -325,10 +326,13 @@ class SellingProduct(Document):
 				"Item Price",
 				{"item_code": self.item, "price_list": price_list, "uom": self.uom, "selling": 1,
 					"batch_no": ["is", "not set"], "customer": ["is","not set"], "supplier": ["is","not set"],
-					"valid_upto": ["is","not set"], "valid_from": ["<=", frappe.utils.nowdate()]},
+					"valid_upto": ["is","not set"], "valid_from": ["<=", date]},
 				"price_list_rate",
 			)
-			return {"selling_price": rate if rate is not None else row.selling_price, "price_list": price_list, "source_row":row.name}
+			price = {"selling_price": rate if rate is not None else row.selling_price, "price_list": price_list}
+			if include_source:
+				price["source_row"] = row.name
+			return price
 
 		currency = self.get_price_currencies(store)[0]
 		if self.selling_price is None:
@@ -340,7 +344,7 @@ class SellingProduct(Document):
 			"Item Price",
 			{"item_code": self.item, "price_list": price_list, "uom": self.uom, "selling": 1,
 					"batch_no": ["is", "not set"], "customer": ["is","not set"], "supplier": ["is","not set"],
-					"valid_upto": ["is","not set"], "valid_from": ["<=", frappe.utils.nowdate()]},
+					"valid_upto": ["is","not set"], "valid_from": ["<=", date]},
 			"price_list_rate",
 		)
 		return {"selling_price": rate if rate is not None else self.selling_price, "price_list": price_list}

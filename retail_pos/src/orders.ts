@@ -92,6 +92,7 @@ export interface GuestCheck {
 export interface OrderDraft extends OrderContext {
   customer: string;
   client_id?: string;
+  invoice_details?: import("./InvoiceDetails").Details;
   lines: CartLine[];
   name?: string;
   modified?: string;

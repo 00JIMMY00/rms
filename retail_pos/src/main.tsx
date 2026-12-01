@@ -46,6 +46,8 @@ import "./register.css";
 
 const CameraScan = lazy(()=>import("./CameraScan"));
 const BarcodeLabels = lazy(()=>import("./BarcodeLabels"));
+const InvoiceDetails = lazy(() => import("./InvoiceDetails"));
+const RetailDocuments = lazy(() => import("./RetailDocuments"));
 const Secondary = lazy(() => import("./Secondary"));
 
 const root = document.getElementById("app")!;
@@ -106,7 +108,6 @@ function App() {
   const [editingKey, setEditingKey] = useState("");
   const [next, nextAction] = useState<Stage>();
   const target = useRef("");
-  const [note, setNote] = useState("");
   const [receipt, setReceipt] = useState<{ invoice: string; order: string }>();
   const [quote, setQuote] = useState<PriceQuote & {draft:OrderDraft}>();
   const [quoteError, pricingError] = useState("");
@@ -500,7 +501,6 @@ function App() {
       if (!draft.receiptlessReturn) inform(t("Select the customer and returned items, then review the return.", "اختر العميل والأصناف المرتجعة ثم راجع المرتجع."));
       return;
     }
-    if (id === "note") setNote(draft.order_notes || "");
     show(id);
   }
   const prices = quote?.draft === draft ? quote : undefined;
@@ -577,6 +577,7 @@ function App() {
           }
         }}
         returnMode={draft.receiptlessReturn}
+        canUseDocuments={!!permitted.can_use_retail_documents}
         canViewInvoices={!!permitted.can_view_sales_history}
         cashier={session?.user_full_name || root.dataset.name || root.dataset.user || ""}
         store={ws.boot.store?.title || ""}
@@ -683,6 +684,10 @@ function App() {
             context={() => action("context")}
             session={() => action("session")}
           />
+        ) : page === "documents" && store && permitted.can_use_retail_documents ? (
+          <Suspense fallback={<p role="status">{t("Loading…", "جارٍ التحميل…")}</p>}>
+            <RetailDocuments key={store} store={store} brand={draft.brand} orderType={draft.order_type} open={open} t={t}/>
+          </Suspense>
         ) : (page === "invoices" || page === "payments") && store ? (
           <Suspense
             fallback={
@@ -936,28 +941,10 @@ function App() {
             </button>
           </>
         )}
-      {dialog === "note" &&
-        custom(
-          t("A note for this order", "ملاحظة لهذا الطلب"),
-          <>
-            <textarea
-              class="input"
-              data-autofocus
-              maxLength={2000}
-              value={note}
-              onInput={(e) => setNote(e.currentTarget.value)}
-            />
-            <button
-              class="button primary"
-              onClick={() => {
-                setDraft({ ...draft, order_notes: note });
-                close();
-              }}
-            >
-              {t("Save note", "حفظ الملاحظة")}
-            </button>
-          </>
-        )}
+      {dialog === "note" && (
+        <Suspense fallback={null}><InvoiceDetails draft={draft} t={t} close={close}
+          save={(order_notes, invoice_details) => {setDraft({...draft, order_notes, invoice_details});close();}}/></Suspense>
+      )}
       {(dialog === "clear" || dialog === "reload") &&
         custom(
           dialog === "reload"

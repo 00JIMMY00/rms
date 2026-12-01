@@ -30,7 +30,7 @@ KITCHEN_MUTATION_ROLES = {"Kitchen Operator", "POS Manager", "System Manager"}
 KITCHEN_CANCELLATION_ACKNOWLEDGEMENT = "Acknowledge Cancellation"
 POS_DISCOUNT_APPROVAL_ACTION = "POS Order Discount"
 POS_CAPABILITIES = (
-	"can_view_tables", "can_view_open_orders", "can_view_sales_history", "can_reprint_receipts",
+	"can_use_retail_documents", "can_payout", "can_view_tables", "can_view_open_orders", "can_view_sales_history", "can_reprint_receipts",
 	"can_checkout", "can_edit_open_orders", "can_apply_manual_discount", "can_cancel_orders", "can_transfer_tables",
 	"can_split_orders", "can_merge_orders", "can_request_returns", "can_access_kitchen",
 	"can_prepare_orders", "can_pick_orders", "can_acknowledge_cancellations",
@@ -161,7 +161,7 @@ def get_pos_capabilities(user=None):
 	if not pos_user:
 		return dict.fromkeys((*POS_CAPABILITIES, "can_approve_discount"), False)
 	values = frappe.db.get_value("POS User", pos_user, list(POS_CAPABILITIES), as_dict=True) or {}
-	operation_permissions = {"can_create_retail_items", "can_maintain_retail_prices", "can_void_items", "can_void_waste", "can_request_returns", "can_return_waste"}
+	operation_permissions = {"can_use_retail_documents", "can_payout", "can_create_retail_items", "can_maintain_retail_prices", "can_void_items", "can_void_waste", "can_request_returns", "can_return_waste"}
 	return {**{fieldname: bool(values.get(fieldname, 0) if fieldname in operation_permissions else
 		1 if values.get(fieldname) is None else values.get(fieldname)) for fieldname in POS_CAPABILITIES},
 		"can_approve_discount": can_approve_discount and bool(values.get("can_supervise_discounts"))}

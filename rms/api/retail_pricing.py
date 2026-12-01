@@ -20,13 +20,13 @@ def exchange(source, target, date):
 	return rate
 
 
-def context(customer, session):
+def context(customer, session, date=None):
 	profile = frappe.get_cached_doc("POS Profile", session.pos_profile)
 	party = frappe.get_cached_doc("Customer", customer)
 	group_list = frappe.get_cached_value("Customer Group", party.customer_group, "default_price_list")
 	currency = party.default_currency or profile.currency
 	base = frappe.get_cached_value("Company", profile.company, "default_currency")
-	date = nowdate()
+	date = str(date or nowdate())
 	return frappe._dict(
 		customer=customer,
 		company=profile.company,
@@ -172,7 +172,7 @@ def _maintenance_context(cart, line_key):
 	model = retail_invoice.price(cart, session)
 	row = model.items[index]
 	product = frappe.get_doc("Selling Product", row.selling_product)
-	source = product.resolve_price(session.store, model.order_type, model.restaurant_brand)
+	source = product.resolve_price(session.store, model.order_type, model.restaurant_brand, include_source=True)
 	price_list = row.price_list
 	if price_list == source["price_list"]:
 		if row.uom != product.uom or row.batch_no:

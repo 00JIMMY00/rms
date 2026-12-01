@@ -250,7 +250,9 @@ class SalePricing:
 			):
 				frappe.throw(_("Product {0} is disabled for this Order Type.").format(product.title))
 
-			price = product.resolve_price(self.store, self.order_type, self.restaurant_brand)
+			pricing = getattr(self, "pricing_context", None)
+			price = product.resolve_price(self.store, self.order_type, self.restaurant_brand,
+				**({"date": pricing.transaction_date} if pricing else {}))
 			row.item = product.item
 			row.selling_price = price["selling_price"]
 			row.price_list = price["price_list"]

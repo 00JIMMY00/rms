@@ -10,6 +10,7 @@ from frappe.utils import flt, nowdate
 
 from rms.api import pos, retail_credit, retail_inventory, retail_loyalty, retail_pricing
 from rms.api.retail_register import current_session
+from rms.api.retail_documents import posting_date
 from rms.rms.doctype.pos_order.pos_order import SalePricing
 from rms.reservation_payments import DEPOSIT_METHOD
 from rms.snapshots import parse_json_rows
@@ -20,7 +21,7 @@ from rms.taxes import prevent_pos_item_price_autoinsert
 class RetailCart(SalePricing, SimpleNamespace):
 	def resolve_retail_unit(self, row, product, price):
 		uom = row.requested_uom or product.uom
-		row.stock_factor, row.selling_price = retail_inventory.unit_price(product,uom,row.batch_no,price)
+		row.stock_factor, row.selling_price = retail_inventory.unit_price(product,uom,row.batch_no,price,self.pricing_context.transaction_date)
 		row.uom = uom
 		if row.serial_no or row.batch_no:
 			has_serial,has_batch = frappe.get_cached_value("Item",product.item,["has_serial_no","has_batch_no"])
@@ -44,6 +45,7 @@ class RetailCart(SalePricing, SimpleNamespace):
 
 	def prepare_priced_invoice(self, invoice):
 		ctx = self.pricing_context
+		invoice.posting_date = ctx.transaction_date
 		invoice.currency = ctx.currency
 		invoice.selling_price_list = ctx.price_list
 		invoice.price_list_currency = frappe.get_cached_value("Price List", ctx.price_list, "currency")
@@ -93,7 +95,7 @@ def price(cart, session):
 		if any(len(r.invoice_title) > 140 for r in lines):
 			frappe.throw(_("Item names may contain up to 140 characters."))
 	model = RetailCart(
-		pricing_context=retail_pricing.context(customer, session),
+		pricing_context=retail_pricing.context(customer, session, posting_date(cart.get("invoice_details"), session)),
 		store=session.store,
 		restaurant_brand=brand,
 		order_type=kind,
@@ -175,7 +177,7 @@ def quote(cart: dict):
 	session = current_session(cart["store"])
 	model = price(cart, session)
 	details = price_details(cart, model)
-	details["loyalty"] = retail_loyalty.offer(model.customer, frappe.get_cached_doc("POS Profile", session.pos_profile), details["conversion_rate"])
+	details["loyalty"] = retail_loyalty.offer(model.customer, frappe.get_cached_doc("POS Profile", session.pos_profile), details["conversion_rate"], model.pricing_context.transaction_date)
 	return details
 
 
@@ -280,6 +282,7 @@ def save(
 					"brand",
 					"order_type",
 					"order_notes",
+					*(("invoice_details",) if snapshot.get("invoice_details") else ()),
 					"pendingDiscount",
 					*(("loyalty_points", "loyalty_value", "loyalty_program") if cart.get("loyalty_points") else ()),
 					"lines",
@@ -403,10 +406,13 @@ def save(
 			remarks=cart.get("order_notes"),
 			due_date=credit_due_date or nowdate(),
 			outstanding_amount=credit,
-			posting_date=nowdate(),
+			posting_date=model.pricing_context.transaction_date,
 			account_for_change_amount=profile.account_for_change_amount,
 		)
 	)
+	if cart.get("invoice_details") or (prior and json.loads(prior.rms_retail_cart or "{}").get("invoice_details")):
+		from rms.api.retail_documents import apply_invoice_details
+		apply_invoice_details(invoice, cart.get("invoice_details"), session)
 	from erpnext.accounts.doctype.sales_invoice.sales_invoice import get_bank_cash_account
 
 	invoice.set("payments", [])

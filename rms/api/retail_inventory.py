@@ -83,7 +83,8 @@ def unit_factor(item, uom):
 	return value
 
 
-def unit_price(product, uom, batch, price):
+def unit_price(product, uom, batch, price, date=None):
+	date = date or nowdate()
 	factor = unit_factor(product.item, uom)
 	if uom != product.uom and (product.with_recipe or product.modifier_groups):
 		frappe.throw(_("Use the configured selling unit for a product with a recipe or modifiers."))
@@ -96,7 +97,7 @@ def unit_price(product, uom, batch, price):
 			and (valid_from is null or valid_from<=%s) and (valid_upto is null or valid_upto>=%s)
 		order by ifnull(batch_no,'') desc, valid_from desc, creation desc limit 1
 	""",
-		(product.item, price["price_list"], uom, batch or "", nowdate(), nowdate()),
+		(product.item, price["price_list"], uom, batch or "", date, date),
 	)
 	return factor, flt(rates[0][0]) if rates else flt(price["selling_price"]) * factor / unit_factor(
 		product.item, product.uom

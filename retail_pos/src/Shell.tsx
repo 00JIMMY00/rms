@@ -14,7 +14,7 @@ import "./reference.css";
 import "./future.css";
 import {Commands, type Command} from "./Commands";
 
-export type Page = "pos" | "invoices" | "payments" | "settings";
+export type Page = "pos" | "invoices" | "payments" | "settings" | "documents";
 export type ShellAction =
   | "new"
   | "customer"
@@ -78,6 +78,7 @@ export interface ShellProps {
   onLanguage(): void;
   page: Page;
   onPage(page: Page): void;
+  canUseDocuments?: boolean;
   canViewInvoices?: boolean;
   cashier: string;
   store: string;
@@ -127,6 +128,7 @@ const pageLinks = [
   ["pos", "store", "Point of sale", "نقطة البيع"],
   ["invoices", "receipt", "Invoices", "الفواتير"],
   ["payments", "wallet", "Payments", "المدفوعات"],
+  ["documents", "list", "Documents", "المستندات"],
 ] as const;
 
 function Sidebar({ p, t }: { p: ShellProps; t: Translate }) {
@@ -159,7 +161,7 @@ function Sidebar({ p, t }: { p: ShellProps; t: Translate }) {
         </svg>
       </button>
       <nav>
-        {pageLinks.map(([page, icon, en, ar]) => (
+        {pageLinks.filter(([page]) => page !== "documents" || p.canUseDocuments).map(([page, icon, en, ar]) => (
           <button
             key={page}
             disabled={page === "invoices" && p.canViewInvoices === false}
@@ -262,11 +264,11 @@ function Cart({p,t,format,openStudio}: {
           <button
             class={p.note ? "tool-active" : ""}
             disabled={disabled("note")}
-            title={t("Order note", "ملاحظة الطلب")}
+            title={t("Invoice details and note", "تفاصيل وملاحظة الفاتورة")}
             onClick={() => p.onAction("note")}
           >
             <Icon name="note" size={16} />
-            <span>{t("Note", "ملاحظة")}</span>
+            <span>{t("Details", "التفاصيل")}</span>
           </button>
           <button
             disabled={!p.lines.length || disabled("hold")}
@@ -1085,6 +1087,7 @@ export default function Shell(p: ShellProps) {
   const heading =
     p.page === "settings"
       ? t("Settings", "الإعدادات")
+      : p.page === "documents" ? t("Documents", "المستندات")
       : p.page === "payments"
       ? t("Payments", "المدفوعات")
       : t("Invoices", "الفواتير");

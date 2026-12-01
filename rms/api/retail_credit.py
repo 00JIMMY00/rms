@@ -391,8 +391,12 @@ def shift_receipts(session):
 			pe.creation, pe.mode_of_payment, case when s.source_type='Till Deposit' then -pe.paid_amount else pe.received_amount end as amount
 		from `tabRetail Settlement` s join `tabPayment Entry` pe on pe.name = s.source_name
 		where s.cashier_session=%s and s.source_type in ('Receipt','Till Deposit') and pe.docstatus=1
+		union all
+		select pe.name, pe.party, pe.creation, pe.mode_of_payment,
+			case when pe.payment_type='Pay' then -pe.paid_amount else pe.received_amount end as amount
+		from `tabPayment Entry` pe where pe.rms_document_session=%s and pe.docstatus=1
 	""",
-		session,
+		(session, session),
 		as_dict=True,
 	)
 

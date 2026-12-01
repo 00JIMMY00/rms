@@ -15,7 +15,8 @@ def cents(value):
     return Decimal(str(value or 0)).quantize(Decimal(".01"), rounding=ROUND_HALF_UP)
 
 
-def program_for(customer, profile, lock=False):
+def program_for(customer, profile, lock=False, date=None):
+    date = getdate(date)
     if not customer or customer == profile.customer:
         return None
     name = frappe.db.get_value("Customer", customer, "loyalty_program", for_update=lock)
@@ -24,21 +25,21 @@ def program_for(customer, profile, lock=False):
     program = frappe.get_doc("Loyalty Program", name)
     if (
         program.company != profile.company
-        or getdate(program.from_date) > getdate()
-        or (program.to_date and getdate(program.to_date) < getdate())
+        or getdate(program.from_date) > date
+        or (program.to_date and getdate(program.to_date) < date)
     ):
         return None
     return program
 
 
-def lots(customer, program, company, lock=False):
+def lots(customer, program, company, lock=False, date=None):
     # Locking reads see balances committed while a concurrent checkout held the customer lock.
     rows = frappe.db.sql(
         """select name, loyalty_points, redeem_against, expiry_date, loyalty_program_tier
 		from `tabLoyalty Point Entry` where customer=%s and loyalty_program=%s and company=%s
-		and expiry_date >= %s and posting_date <= %s order by expiry_date, creation, name"""
+		and expiry_date >= %s and posting_date <= %s and (loyalty_points <= 0 or posting_date <= %s) order by expiry_date, creation, name"""
         + (" for update" if lock else ""),
-        (customer, program, company, nowdate(), nowdate()),
+        (customer, program, company, nowdate(), nowdate(), date or nowdate()),
         as_dict=True,
     )
     spent = {}
@@ -54,11 +55,11 @@ def lots(customer, program, company, lock=False):
     ]
 
 
-def offer(customer, profile, fx=1):
-    program = program_for(customer, profile)
+def offer(customer, profile, fx=1, date=None):
+    program = program_for(customer, profile, date=date)
     if not program:
         return None
-    balance, _lots = lots(customer, program.name, profile.company)
+    balance, _lots = lots(customer, program.name, profile.company, date=date)
     return dict(
         program=program.name,
         balance=balance,
@@ -69,7 +70,7 @@ def offer(customer, profile, fx=1):
 
 def configure_sale(invoice, profile, cart, total, checkout):
     program = (
-        program_for(invoice.customer, profile, lock=checkout) if checkout else None
+        program_for(invoice.customer, profile, lock=checkout, date=invoice.posting_date) if checkout else None
     )
     raw = cart.get("loyalty_points") or 0
     points = cint(raw)
@@ -85,7 +86,7 @@ def configure_sale(invoice, profile, cart, total, checkout):
                 "Configure the customer's loyalty program, redemption account and cost center."
             )
         )
-    balance, _lots = lots(invoice.customer, program.name, profile.company, lock=True)
+    balance, _lots = lots(invoice.customer, program.name, profile.company, lock=True, date=invoice.posting_date)
     base_amount = cents(points * Decimal(str(program.conversion_factor)))
     amount = cents(base_amount / Decimal(str(invoice.conversion_rate or 1)))
     if points > balance or amount <= 0 or amount > cents(total):
@@ -184,7 +185,7 @@ def post(invoice):
         left = invoice.loyalty_points or 0
         if left:
             balance, buckets = lots(
-                invoice.customer, invoice.loyalty_program, invoice.company, lock=True
+                invoice.customer, invoice.loyalty_program, invoice.company, lock=True, date=invoice.posting_date
             )
             if left > balance:
                 frappe.throw(_("The customer's loyalty balance has changed."))
@@ -210,6 +211,7 @@ def post(invoice):
             company=invoice.company,
             include_expired_entry=True,
             current_transaction_amount=eligible,
+            expiry_date=invoice.posting_date,
         )
         expiry = (
             add_days(invoice.posting_date, details.expiry_duration)
