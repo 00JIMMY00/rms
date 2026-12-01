@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { HistorySearch, RecordValue, TransactionFooter, TransactionHeading } from "./TransactionLayout";
 import { registerPath } from "./routes";
 import { Icon } from "./Icon";
 import { rpc } from "./api";
@@ -133,6 +134,7 @@ function PendingApproval({
 export function PaymentActivity({
   store,
   sessionName,
+  openSession,
   lang,
   currency,
   permissions,
@@ -150,6 +152,17 @@ export function PaymentActivity({
   const [method, setMethod] = useState("");
   const activity = route.params.get("activity");
   const filter = activity === "received" ? "receive" : activity === "paid" ? "pay" : "all";
+  const entry = ["receive", "pay", "deposit"].includes(requestedMode) || page === "expenses";
+  const reference = route.params.get("record");
+  const [search, setSearch] = useState("");
+  const heading = useRef<HTMLHeadingElement>(null);
+  const origin = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const target = !reference && origin.current?.isConnected && origin.current.getClientRects().length
+      ? origin.current : heading.current;
+    target?.focus({ preventScroll: true });
+    if (!reference) origin.current = null;
+  }, [reference, entry]);
   const [showCount, setShowCount] = useState(30);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -165,17 +178,17 @@ export function PaymentActivity({
   );
   const expenses = useResource(
     () =>
-      sessionName && direction === "pay"
+      entry && sessionName && direction === "pay"
         ? rpc<ExpenseContext>("get_expense_context")
         : Promise.resolve(null),
-    [sessionName, direction]
+    [entry, sessionName, direction]
   );
   const bookings = useResource(
     () =>
-      sessionName && direction === "receive" && canReceive
+      entry && sessionName && direction === "receive" && canReceive
         ? rpc<Booking[]>("rms.api.table_service.get_reservations", { store })
         : Promise.resolve(null),
-    [store, sessionName, direction, canReceive]
+    [entry, store, sessionName, direction, canReceive]
   );
   const movements = ledger.value?.movements || [];
   const received = movements.filter((row) => row.amount > 0),
@@ -186,7 +199,11 @@ export function PaymentActivity({
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
-  const shown = filter === "all" ? movements : filter === "receive" ? received : paid;
+  const term = search.trim().toLocaleLowerCase();
+  const filtered = filter === "all" ? movements : filter === "receive" ? received : paid;
+  const shown = filtered.filter(row => !term || [row.reference, row.title, row.method].some(value => value?.toLocaleLowerCase().includes(term)));
+  const record = movements.filter(row => row.reference === reference);
+  const money = (value: number) => fmt.format(value) + " " + currency;
   const isDeposit = direction === "deposit";
   const methods = isDeposit ? Object.keys(ledger.value?.deposit_options || {}) : ledger.value?.methods || [];
   const mode = methods.includes(method) ? method : methods[0] || "";
@@ -266,21 +283,26 @@ export function PaymentActivity({
     setError("");
     setNotice("");
   }, [direction, requestedMode]);
-  useEffect(() => setShowCount(30), [filter]);
+  useEffect(() => setShowCount(30), [filter, search]);
   const setMode = (value: string) => route.go(paymentPath(value, filter));
   return (
-    <section class="secondary-view">
-      <div class="secondary-page-heading">
-        <div>
-          <h1>{t("Payments", "المدفوعات")}</h1>
-          <p>{t("Receipts, payments, and transaction history.", "سندات القبض والصرف وسجل الحركات.")}</p>
-        </div>
-        <span class="secondary-subtle-label">
-          <Icon name="wallet" size={17} />
-          {t("Cashbook", "دفتر النقدية")}
-        </span>
-      </div>
+    <section class="pi-screen payment-screen">
+      <div class="pi-inner">
+      <TransactionHeading heading={heading} title={reference || (entry ? t("New payment", "دفعة جديدة") : t("Payments", "المدفوعات"))}
+        context={[store, sessionName].filter(Boolean).join(" · ")} icon="wallet">
+        {openSession && <button type="button" class="button secondary" disabled={busy} onClick={openSession}>
+          {t("Cashier session", "وردية الكاشير")}
+        </button>}
+        {entry || reference ? <button type="button" disabled={busy} class="button secondary"
+          onClick={() => route.go(paymentPath(reference ? requestedMode : "", filter), { up: true })}>
+          {reference && entry ? t("Back to entry", "العودة للإدخال") : t("Payment history", "سجل المدفوعات")}
+        </button> : sessionName && <button type="button" class="button primary" onClick={() => setMode(canReceive ? "receive" : "pay")}>
+          <Icon name="plus" size={16} />{t("New payment", "دفعة جديدة")}
+        </button>}
+      </TransactionHeading>
       {ledger.error && <Problem t={t} message={ledger.error} retry={ledger.reload} />}
+      <details class="payment-summary" hidden={entry || !!reference || !sessionName}>
+        <summary>{t("Session totals", "إجماليات الوردية")}</summary>
       <div class="secondary-metrics secondary-metrics-three">
         <Metric
           featured
@@ -302,28 +324,37 @@ export function PaymentActivity({
           foot={paid.length + " " + t("payments", "سندات صرف")}
         />
       </div>
+      </details>
+      {reference && sessionName && <section class="payment-record rh-history">
+        {record.length ? <>
+          {record.map((row, i) => <div class="payment-values" key={i}>
+            <RecordValue label={t("Direction", "الاتجاه")} value={row.amount < 0 ? t("Paid", "صرف") : t("Received", "قبض")} />
+            <RecordValue label={t("Party or category", "الطرف أو الفئة")} value={row.title} />
+            <RecordValue label={t("Amount", "المبلغ")} value={money(Math.abs(row.amount))} />
+            <RecordValue label={t("Payment method", "طريقة الدفع")} value={row.method} />
+            <RecordValue label={t("Date", "التاريخ")} value={row.date.slice(0, 16)} />
+          </div>)}
+          <TransactionFooter><span>{t("Net movement", "صافي الحركة")}</span><strong><bdi>{money(record.reduce((sum, row) => sum + row.amount, 0))}</bdi></strong></TransactionFooter>
+        </> : !ledger.error && <p class="rh-empty" role="status">{ledger.value ? t("Payment unavailable in this session", "الدفعة غير متاحة في هذه الوردية") : t("Loading…", "جارٍ التحميل…")}</p>}
+      </section>}
       {!sessionName ? (
         <div class="secondary-panel secondary-empty">
           <Icon name="wallet" />
           <h3>{t("Open a cashier session to record payments.", "افتح وردية لتسجيل المدفوعات.")}</h3>
         </div>
       ) : (
-        <div class="secondary-payments-layout">
+        <div class={"payment-workspace" + (entry ? " payment-entry" : "")} hidden={!!reference}>
           <form
-            class="secondary-panel secondary-payment-form"
+            class="payment-form" hidden={!entry}
             onSubmit={(e) => {
               e.preventDefault();
               void save();
             }}
           >
-            <div class="secondary-panel-heading">
-              <h2>{t("New transaction", "عملية جديدة")}</h2>
-              <Icon name="plus" size={18} />
-            </div>
             <div class="secondary-direction">
               <button
                 type="button"
-                class={isReceive ? "is-active" : ""}
+                aria-pressed={isReceive} class={isReceive ? "is-active" : ""}
                 disabled={!canReceive || busy}
                 onClick={() => setMode("receive")}
               >
@@ -332,14 +363,14 @@ export function PaymentActivity({
               </button>
               <button
                 type="button"
-                class={direction==="pay" ? "is-active" : ""}
+                aria-pressed={direction === "pay"} class={direction==="pay" ? "is-active" : ""}
                 disabled={busy}
                 onClick={() => setMode("pay")}
               >
                 <Icon name="minus" size={17} />
                 {t("Pay", "صرف")}
               </button>
-              {Object.keys(ledger.value?.deposit_options || {}).length > 0 && <button type="button" disabled={busy} class={isDeposit ? "is-active" : ""} onClick={()=>setMode("deposit")}>{t("Deposit out","إيداع من الدرج")}</button>}
+              {Object.keys(ledger.value?.deposit_options || {}).length > 0 && <button type="button" disabled={busy} aria-pressed={isDeposit} class={isDeposit ? "is-active" : ""} onClick={()=>setMode("deposit")}>{t("Deposit out","إيداع من الدرج")}</button>}
             </div>
             <label class="secondary-field">
               <span>
@@ -435,13 +466,6 @@ export function PaymentActivity({
                 {notice}
               </p>
             )}
-            <button
-              class="secondary-button secondary-button-primary secondary-submit"
-              disabled={busy || !party || !mode || !Number(amount)}
-            >
-              <Icon name="check" size={18} />
-              {isReceive ? t("Record receipt", "تسجيل سند قبض") : isDeposit ? t("Post deposit","ترحيل الإيداع") : t("Record payment", "تسجيل سند صرف")}
-            </button>
             {ledger.value?.can_make_payment_entry && (
               <a target="_blank" rel="noopener" href="/app/payment-entry/new-payment-entry-1">
                 {t(
@@ -463,74 +487,60 @@ export function PaymentActivity({
                   }}
                 />
               ))}
+            <TransactionFooter>
+              <span>{t("Amount", "المبلغ")} <strong><bdi>{money(Number(amount) || 0)}</bdi></strong></span>
+            <button
+              class="button primary"
+              disabled={busy || !mode}
+            >
+              <Icon name="check" size={18} />
+              {isReceive ? t("Record receipt", "تسجيل سند قبض") : isDeposit ? t("Post deposit","ترحيل الإيداع") : t("Record payment", "تسجيل سند صرف")}
+            </button>
+            </TransactionFooter>
           </form>
-          <div class="secondary-panel secondary-ledger">
-            <div class="secondary-panel-heading">
-              <div>
-                <h2>{t("Transaction history", "سجل الحركات")}</h2>
-                <p>
-                  {t("Current cashier session", "وردية الكاشير الحالية")} · {sessionName}
-                </p>
-              </div>
-              <span class="secondary-count">{movements.length}</span>
+          <section class="rh-history payment-history" aria-label={t("Transaction history", "سجل الحركات")}>
+            {entry && <h2>{t("Recent transactions", "أحدث الحركات")}</h2>}
+            <div class="rh-tools">
+              <HistorySearch label={t("Search", "بحث")} value={search} change={setSearch}
+                placeholder={t("Party, reference, or method", "الطرف أو المرجع أو طريقة الدفع")} />
+              <label class="rh-filter">{t("Direction", "الاتجاه")}
+                <select value={filter} onChange={e => route.go(paymentPath(requestedMode, e.currentTarget.value))}>
+                  <option value="all">{t("All", "الكل")}</option><option value="receive">{t("Received", "المقبوضات")}</option>
+                  <option value="pay">{t("Paid", "المدفوعات")}</option>
+                </select>
+              </label>
             </div>
-            <div class="secondary-filter-tabs secondary-ledger-tabs">
-              {[
-                ["all", t("All", "الكل")],
-                ["receive", t("Received", "المقبوضات")],
-                ["pay", t("Paid", "المدفوعات")],
-              ].map(([key, label]) => (
-                <button
-                  key={key}
-                  class={filter === key ? "is-active" : ""}
-                  onClick={() => route.go(paymentPath(requestedMode, key))}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            <div class="secondary-ledger-rows">
-              {shown.slice(0, showCount).map((row, index) => (
-                <div key={row.reference + index} class="secondary-ledger-row">
-                  <div class={"secondary-transaction-icon" + (row.amount < 0 ? " is-outgoing" : "")}>
-                    <Icon name={row.amount < 0 ? "minus" : "plus"} size={19} />
-                  </div>
-                  <div class="secondary-transaction-person">
-                    <strong>{row.title}</strong>
-                    <span>
-                      {row.reference} · {row.method}
-                    </span>
-                  </div>
-                  <div class={"secondary-transaction-amount" + (row.amount >= 0 ? " is-incoming" : "")}>
-                    <strong dir="ltr">
-                      {row.amount < 0 ? "−" : "+"}
-                      {fmt.format(Math.abs(row.amount))}
-                    </strong>
-                    <span>
-                      {row.date.slice(0, 16)} · {currency}
-                    </span>
-                  </div>
-                </div>
-              ))}
-              {shown.length > showCount && (
-                <button class="secondary-button" onClick={() => setShowCount((count) => count + 30)}>
-                  {t("Show more", "عرض المزيد")}
-                </button>
-              )}
-              {!shown.length && (
-                <div class="secondary-empty">
-                  <Icon name="wallet" size={28} />
-                  <h3>
-                    {ledger.value
-                      ? t("No transactions yet", "لا توجد حركات بعد")
-                      : t("Loading transactions…", "جارٍ تحميل الحركات…")}
-                  </h3>
-                </div>
-              )}
-            </div>
-          </div>
+            {shown.length > 0 ? <div class="rh-scroll" role="region" tabIndex={0} aria-label={t("Transactions", "الحركات")}>
+              <table><thead><tr>
+                {[t("Reference", "المرجع"), t("Party or category", "الطرف أو الفئة"), t("Date", "التاريخ"), t("Payment method", "طريقة الدفع"), t("Amount", "المبلغ")].map(label => <th scope="col" key={label}>{label}</th>)}
+              </tr></thead><tbody>
+                {shown.slice(0, showCount).map((row, i) => {
+                  const params = new URLSearchParams(route.params);
+                  params.set("record", row.reference);
+                  const target = registerPath("payments", ...(requestedMode ? [requestedMode] : [])) + "?" + params;
+                  return <tr key={row.reference + i}>
+                    <td><a class="rh-record" href={target} onClick={e => {
+                      if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+                      e.preventDefault();
+                      origin.current = e.currentTarget;
+                      route.go(target);
+                    }}><bdi>{row.reference}</bdi></a></td>
+                    <td><bdi>{row.title}</bdi></td>
+                    <td><bdi>{row.date.slice(0, 16)}</bdi></td>
+                    <td>{row.method}</td>
+                    <td><bdi>{row.amount > 0 ? "+" : ""}{money(row.amount)}</bdi></td>
+                  </tr>;
+                })}
+              </tbody></table>
+            </div> : !ledger.error && <p class="rh-empty" role="status">{!ledger.value ? t("Loading transactions…", "جارٍ تحميل الحركات…") :
+              movements.length ? t("No matching transactions", "لا توجد حركات مطابقة") : t("No transactions yet", "لا توجد حركات بعد")}</p>}
+            {shown.length > showCount && <footer><button class="button secondary" onClick={() => setShowCount(count => count + 30)}>
+              {t("Show more", "عرض المزيد")}
+            </button></footer>}
+          </section>
         </div>
       )}
+      </div>
     </section>
   );
 }

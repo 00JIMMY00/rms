@@ -127,7 +127,7 @@
 .app-shell.dense-register.future-register .refund-cart .dynamic-cart-table tbody tr:is(:hover,.is-selected) td {background:color-mix(in srgb,var(--fx-danger) 20%,var(--fx-danger-soft))}
 
 /* Keep the full cart in the refund palette until the cashier exits return mode. */
-.future-register .sale-panel.refund-cart {
+.future-register .refund-cart {
   --fx-panel: #392027;
   --fx-elevated: #50272f;
   --fx-footer: #50232c;
@@ -140,7 +140,7 @@
   --fx-hover: #63323c;
   --fx-danger-soft: #48232b;
 }
-.future-register[data-theme="day"] .sale-panel.refund-cart {
+.future-register[data-theme="day"] .refund-cart {
   --fx-panel: #ffe2e4;
   --fx-elevated: #ffccd1;
   --fx-footer: #ffc4cb;

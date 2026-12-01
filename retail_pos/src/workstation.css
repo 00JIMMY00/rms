@@ -1,9 +1,10 @@
-/* Selling workspace. The cart and catalog share a header baseline and scroll independently. */
+/* Selling workspace. The cart and catalog scroll independently below the register toolbar. */
 .app-shell.dense-register.future-register {
   --station-control: 36px;
   --station-radius: 7px;
   --station-gap: 8px;
 
+  .retail-workspace { container-type: inline-size; }
   .register-toolbar {
     height: auto;
     min-height: 56px;
@@ -12,12 +13,15 @@
     padding: 8px 12px;
   }
   .workstation-title {
-    flex: 0 1 190px;
-    min-width: 0;
+    flex: 0 1 150px;
+    min-width: 100px;
     line-height: 1.25;
   }
   .workstation-title h1 {
     margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     color: var(--fx-text);
     font-size: 1.15rem;
     letter-spacing: -.025em;
@@ -31,11 +35,14 @@
     font-size: .75rem;
   }
   .register-search {
-    flex: 1 1 20rem;
+    order: 0;
+    flex: 1 1 21rem;
+    min-width: 15rem;
     max-width: none;
     height: var(--station-control);
     border-radius: var(--station-radius);
   }
+  .register-search > input { text-overflow: ellipsis; }
   .register-search input::placeholder { opacity: 1; }
   .register-toolbar > .toolbar-icon, .sale-context > button,
   .sale-context .order-select-wrapper, .workspace-status {
@@ -44,6 +51,7 @@
     border-radius: var(--station-radius);
   }
   .register-toolbar > .toolbar-icon {
+    order: 0;
     display: inline-flex;
     flex: none;
     width: auto;
@@ -72,7 +80,7 @@
     border: 1px solid var(--fx-line);
     border-radius: var(--station-radius);
   }
-  .sale-context, .catalog-heading {
+  .catalog-heading {
     display: flex;
     align-items: center;
     gap: 6px;
@@ -84,13 +92,18 @@
     flex-shrink: 0;
   }
   .sale-context {
-    overflow-x: auto;
-    scrollbar-width: thin;
+    display: flex;
+    align-items: center;
+    flex: 0 1 610px;
+    min-width: min-content;
+    gap: 6px;
+    border-radius: var(--station-radius);
   }
+  .sale-context.refund-cart { background: var(--fx-panel); }
   .sale-context > * { order: initial; }
   .sale-context .order-select-wrapper {
     flex: 0 1 160px;
-    min-width: 92px;
+    min-width: 95px;
     width: auto;
     gap: 2px;
   }
@@ -100,6 +113,7 @@
     border: 0;
     background-color: transparent;
     font-size: .875rem;
+    font-weight: 600;
     padding-inline: 2px 20px;
     text-overflow: ellipsis;
   }
@@ -112,12 +126,12 @@
   }
   .sale-context .shell-chooser {
     width: auto;
-    flex: 1 1 220px;
-    max-width: 290px;
+    flex: 1 1 158px;
+    min-width: 100px;
     padding-inline-end: 8px;
     gap: 7px;
   }
-  .sale-context .toolbar-prices { flex-basis: 190px; max-width: 260px; }
+  .sale-context .toolbar-prices { flex-basis: 158px; }
   .sale-context .context-value { display: grid; gap: 1px; line-height: 1.1; }
   .context-value small { font-size: .6875rem; color: var(--fx-muted); }
   .context-value b {
@@ -128,7 +142,7 @@
     text-align: match-parent;
   }
   .sale-context .shell-chooser kbd { padding: 2px 4px; font-size: .625rem; }
-  .sale-context .layout-launcher { margin-inline-start: auto; }
+  .sale-context .layout-launcher { min-width: var(--station-control); }
   .catalog-heading > svg { color: var(--fx-accent); flex: none; }
   .catalog-heading h2 { font-size: 1rem; font-weight: 700; }
   .catalog-heading > small {
@@ -240,6 +254,14 @@
     padding-inline: 3px;
   }
 }
+@container (max-width: 1240px) {
+  .app-shell.dense-register.future-register {
+    .register-toolbar { flex-wrap: wrap; }
+    .sale-context { order: 1; flex: 0 0 min(100%, 610px); }
+    .workstation-title { flex: 1 1 100px; }
+    .register-search { flex-basis: 15rem; max-width: 23rem; }
+  }
+}
 @media (max-width: 899px) {
   .app-shell.dense-register.future-register {
     .workstation-title { flex-basis: 130px; }
@@ -254,6 +276,14 @@
     }
   }
 }
+@media (min-width: 651px) and (max-width: 760px) {
+  .app-shell.dense-register.future-register {
+    .register-toolbar { gap: 6px; }
+    .workstation-title { flex-basis: 100px; }
+    .register-search { flex-basis: 12.5rem; min-width: 12.5rem; }
+    .register-toolbar .catalog-toggle span { display: none; }
+  }
+}
 @media (pointer: coarse) {
   .app-shell.dense-register.future-register {
     --station-control: 44px;
@@ -265,7 +295,6 @@
       min-height: 44px;
     }
     .register-search > button { flex: 0 0 44px; }
-    .sale-context .layout-launcher { min-width: 44px; }
     .footer-actions button { min-width: 44px; min-height: 44px; }
     .register-footer { height: auto; grid-template-rows: auto auto; }
     .search-results .search-result { min-height: 44px; }
@@ -323,20 +352,21 @@
     .register-toolbar {
       display: grid;
       grid-template-columns: minmax(0, 1fr) auto auto auto;
-      grid-template-areas: "title shift theme commands" "search search search catalog";
+      grid-template-areas: "title shift theme commands" "search search search catalog" "sale sale sale sale";
       padding: 4px 6px;
       gap: 4px;
     }
-    .workstation-title { grid-area: title; }
+    .workstation-title { grid-area: title; min-width: 0; }
     .workstation-title h1 { font-size: 1rem; }
     .register-toolbar .workspace-status { grid-area: shift; border: 0; padding-inline: 5px; }
-    .register-search { grid-area: search; width: 100%; min-width: 0; }
+    .register-search { grid-area: search; width: 100%; min-width: 0; max-width: none; }
     .register-search > svg { display: block; }
+    .register-search .search-results { inset-inline: 0; min-width: 0; }
     .register-toolbar .catalog-toggle { grid-area: catalog; }
     .register-toolbar .theme-toggle { grid-area: theme; }
     .register-toolbar .command-launcher { grid-area: commands; }
     .catalog-toggle span { display: none; }
-    .sale-context { padding-inline: 4px; gap: 4px; }
+    .sale-context { grid-area: sale; min-width: 0; gap: 4px; }
     .sale-context .order-select-wrapper { flex: 1 1 100px; min-width: 74px; }
     .sale-context .shell-chooser { min-width: 0; gap: 4px; padding-inline-end: 4px; }
     .sale-context .shell-chooser kbd { display: none; }
@@ -368,7 +398,6 @@
     }
     .sale-context .toolbar-prices > svg:first-child { display: block; margin: 0; }
     .sale-context .toolbar-prices :is(span, svg:last-child) { display: none; }
-    .sale-context .layout-launcher { min-width: var(--station-control); }
     .sale-context .shell-chooser span { font-size: .8125rem; }
     .register-footer {
       height: auto;

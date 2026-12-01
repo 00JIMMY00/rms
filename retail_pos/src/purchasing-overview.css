@@ -1,0 +1,88 @@
+.purchasing-scope {
+  padding: 6px 10px;
+  border: 1px solid var(--fx-line);
+  border-radius: 6px;
+  color: var(--fx-muted);
+  background: var(--fx-elevated);
+}
+.purchasing-metric-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 14px;
+  max-width: 960px;
+}
+.purchasing-metric-card {
+  display: grid;
+  gap: 18px;
+  padding: 18px;
+  border: 1px solid var(--fx-line);
+  border-radius: 10px;
+  background: var(--fx-panel);
+}
+.purchasing-metric-card header,
+.purchasing-metric-total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.purchasing-metric-card h2 {
+  font-size: 1.1rem;
+}
+.purchasing-metric-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 7px;
+  background: var(--fx-accent-soft);
+  color: var(--fx-accent);
+}
+.purchasing-metric-total {
+  align-items: baseline;
+  color: var(--fx-muted);
+}
+.purchasing-metric-total strong {
+  color: var(--fx-text);
+  font-size: 2.1rem;
+  line-height: 1.1;
+}
+.purchasing-metric-card dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.purchasing-metric-card dl > div {
+  padding: 10px;
+  border-radius: 7px;
+  background: var(--fx-elevated);
+}
+.purchasing-metric-card dt {
+  color: var(--fx-muted);
+  font-size: .8125rem;
+}
+.purchasing-metric-card dd {
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+.purchasing-card-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  background: var(--fx-accent-soft);
+  color: var(--fx-accent);
+  font-size: .875rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+.purchasing-card-link:hover {
+  outline: 1px solid var(--fx-accent);
+}
+[dir="rtl"] .purchasing-card-link svg {
+  transform: scaleX(-1);
+}

@@ -56,6 +56,7 @@ website_route_rules = [
 		"payments/<any(receive,pay,deposit):mode>",
 		"settings",
 		"purchasing",
+		"purchasing/overview",
 		"purchasing/invoices",
 		"purchasing/invoices/<string:invoice_name>",
 		"purchasing/material-requests",

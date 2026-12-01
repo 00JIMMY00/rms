@@ -279,6 +279,38 @@ def workspace(store, kind=None, search="", start=0, status="", from_date=None, t
 
 
 @frappe.whitelist()
+def purchasing_metrics(store):
+	pos.require_pos_action("can_use_retail_documents")
+	context = store_context(store)
+	scope = {"rms_document_store": store, "company": context.company}
+
+	def count(kind, **filters):
+		return frappe.get_list(
+			kind, filters={**scope, **filters}, fields=["count(name) as total"], order_by=""
+		)[0].total
+
+	metrics = {}
+	if frappe.has_permission("Purchase Invoice", "read"):
+		kind = "Purchase Invoice"
+		metrics["invoices"] = {
+			"total": count(kind),
+			"drafts": count(kind, docstatus=0),
+			"outstanding": count(kind, docstatus=1, outstanding_amount=[">", 0]),
+		}
+	if frappe.has_permission("Material Request", "read"):
+		kind = "Material Request"
+		metrics["requests"] = {
+			"total": count(kind),
+			"drafts": count(kind, docstatus=0),
+			"awaiting_receipt": count(
+				kind, docstatus=1, per_received=["<", 100],
+				status=["not in", ["Cancelled", "Stopped", "Closed", "On Hold", "Received"]],
+			),
+		}
+	return metrics
+
+
+@frappe.whitelist()
 def purchase_invoice_details(store, name):
 	pos.require_pos_action("can_use_retail_documents")
 	context = store_context(store)

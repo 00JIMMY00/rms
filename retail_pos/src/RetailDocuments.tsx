@@ -13,9 +13,10 @@ import {
 import { Icon } from "./Icon";
 import "./secondary.css";
 import "./retail-documents.css";
-import "./purchase-history.css";
-import "./purchase-invoice.css";
+import { HistorySearch, RecordValue, TransactionFooter, TransactionHeading } from "./TransactionLayout";
 import { PurchaseProductShelf } from "./PurchaseProductShelf";
+import PurchasingOverview from "./PurchasingOverview";
+import { useKeyboardScanner } from "./useKeyboardScanner";
 
 const api = "rms.api.retail_documents.";
 const request = "Material Request";
@@ -153,6 +154,7 @@ export default function RetailDocuments({
   t: Translate;
   route: RegisterRoute;
 }) {
+  const overview = route.section === "overview";
   const initial = useResource(
     () => rpc<Workspace>(api + "workspace", { store, include_rows: 0 }),
     [store],
@@ -173,16 +175,16 @@ export default function RetailDocuments({
     return () => clearTimeout(timeout);
   }, [notice]);
   useLayoutEffect(() => {
-    if (panel) return;
+    if (panel || overview) return;
     rememberEditor({ kind: requestedKind, source: requestedSource });
-  }, [panel, requestedKind, requestedSource]);
+  }, [panel, overview, requestedKind, requestedSource]);
   const beforeReplace = useRef<(() => boolean) | null>(null);
   const initialKind = access?.create.includes(invoice)
     ? invoice
     : access?.create.includes(request)
       ? request
       : "";
-  const editor = panel ? lastEditor : { kind: requestedKind, source: requestedSource };
+  const editor = panel || overview ? lastEditor : { kind: requestedKind, source: requestedSource };
   const current = editor ? editor.kind || initialKind : "";
   const editorPath = (kind: string, source?: string) =>
     source ? registerPath("documents", "from-request", source)
@@ -209,7 +211,7 @@ export default function RetailDocuments({
   }
   return (
     <>
-      {editor && <div class="pr-entry" hidden={!!panel}>
+      {editor && <div class="pr-entry" hidden={!!panel || overview}>
         {open && access.create.includes(current) ? (
           <PurchaseEditor
             key={current + ":" + editor.source + ":" + revision}
@@ -219,7 +221,7 @@ export default function RetailDocuments({
             workspace={access}
             t={t}
             beforeReplace={beforeReplace}
-            historyOpen={!!panel}
+            historyOpen={!!panel || overview}
             openList={() => route.go(listPath(editor.source ? request : current))}
             listLabel={editor.source || current === request
               ? t("Material requests", "طلبات المواد") : t("Purchase invoices", "فواتير الشراء")}
@@ -277,6 +279,7 @@ export default function RetailDocuments({
           </button>
         </div>
       )}
+      {overview && <PurchasingOverview store={store} t={t} route={route} revision={revision} />}
       {panel && (
         <PurchasingRecords
           key={panel}
@@ -553,20 +556,9 @@ function PurchasingRecords({
   const list = (
     <section class="rh-history" aria-label={title}>
       <div class="rh-tools">
-        <label class="rh-filter rh-search">
-          {t("Search", "بحث")}
-          <span class="rd-search">
-            <Icon name="search" size={16} />
-            <input
-              type="search"
-              value={filters.search}
-              placeholder={buying
-                ? t("Invoice, supplier, or reference", "الفاتورة أو المورد أو المرجع")
-                : t("Request or requester", "الطلب أو مقدم الطلب")}
-              onInput={(e) => changeFilters({ search: e.currentTarget.value })}
-            />
-          </span>
-        </label>
+        <HistorySearch label={t("Search", "بحث")} value={filters.search}
+          placeholder={buying ? t("Invoice, supplier, or reference", "الفاتورة أو المورد أو المرجع") : t("Request or requester", "الطلب أو مقدم الطلب")}
+          change={search => changeFilters({ search })} />
         <label class="rh-filter">
           {labels.status}
           <select aria-label={labels.status} value={filters.status} onChange={(e) => changeFilters({ status: e.currentTarget.value })}>
@@ -633,7 +625,7 @@ function PurchasingRecords({
             <thead>
               <tr>
                 {columns.map((c) => (
-                  <th key={c} scope="col">{labels[c]}</th>
+                  <th key={c} data-column={c} scope="col">{labels[c]}</th>
                 ))}
                 {showActions && <th scope="col">{t("Actions", "إجراءات")}</th>}
               </tr>
@@ -642,7 +634,7 @@ function PurchasingRecords({
               {data.rows.map((row) => (
                 <tr key={row.name} class={buying ? "rh-invoice-row" : undefined}>
                   {columns.map((c) => (
-                    <td key={c}>{cell(c, row)}</td>
+                    <td key={c} data-column={c}>{cell(c, row)}</td>
                   ))}
                   {showActions && (
                     <td>
@@ -740,25 +732,18 @@ function PurchasingRecords({
     <>
       <section class="pi-screen pi-history" aria-labelledby="purchase-history-title" hidden={!!viewing}>
         <div class="pi-inner">
-          <header class="pi-heading">
-            <div class="pi-title">
-              <div class="pi-heading-icon"><Icon name={buying ? "receipt" : "list"} size={24} /></div>
-              <div>
-                <h1 id="purchase-history-title" ref={heading} tabIndex={-1}>{title}</h1>
-                <small dir="auto">{store}</small>
-              </div>
-            </div>
+          <TransactionHeading title={title} context={store} icon={buying ? "receipt" : "list"} id="purchase-history-title" heading={heading}>
             {open && (access.create.includes(kind) || resume) && (
-              <div class="rh-heading-actions">
+              <>
                 {resume && <button type="button" class="button secondary" onClick={resume}>
                   {t("Resume entry", "متابعة الإدخال")}
                 </button>}
                 {access.create.includes(kind) && <button type="button" class="button primary" onClick={() => start(kind)}>
                   <Icon name="plus" size={16} />{addLabel}
                 </button>}
-              </div>
+              </>
             )}
-          </header>
+          </TransactionHeading>
           {list}
         </div>
       </section>
@@ -1098,6 +1083,10 @@ function PurchaseEditor({
       fail(errorText(e));
     }
   }
+  useKeyboardScanner(scanInput, !readOnly && !source && !busy && !checkout && !historyOpen && !cartColumns.menuOpen, (code, submit) => {
+    editSearch(code);
+    if (submit) void scan(code);
+  });
   async function save(posted: boolean) {
     if (readOnly || !saved || busy || !lines.length || !form.current?.reportValidity()) return;
     if (buying && !supplier) {
@@ -1327,9 +1316,7 @@ function PurchaseEditor({
               {buying && (
                 <>
                   {readOnly ? (
-                    <label>{t("Supplier", "المورد")}
-                      <input readOnly value={savedInvoice?.supplier || ""} dir="auto" />
-                    </label>
+                    <RecordValue label={t("Supplier", "المورد")} value={savedInvoice?.supplier} />
                   ) : <SupplierPicker
                     store={store}
                     t={t}
@@ -1341,29 +1328,27 @@ function PurchaseEditor({
                       fail("");
                     }}
                   />}
-                  <label>
+                  {readOnly ? <RecordValue label={t("Supplier invoice no.", "رقم فاتورة المورد")} value={savedInvoice?.reference} /> : <label>
                     {t("Supplier invoice no.", "رقم فاتورة المورد")}
                     <input
-                      readOnly={readOnly}
-                      value={readOnly ? (savedInvoice?.reference || "") : reference}
-                      placeholder={readOnly ? "—" : t("Optional", "اختياري")}
+                      value={reference}
+                      placeholder={t("Optional", "اختياري")}
                       onInput={(e) => setReference(e.currentTarget.value)}
                     />
-                  </label>
+                  </label>}
                 </>
               )}
-              <label>
+              {readOnly ? <RecordValue label={t("Invoice date", "تاريخ الفاتورة")} value={savedInvoice?.date} /> : <label>
                 {buying
                   ? t("Invoice date", "تاريخ الفاتورة")
                   : t("Required by", "مطلوب بحلول")}
                 <input
-                  type={readOnly ? "text" : "date"}
-                  readOnly={readOnly}
-                  required={!readOnly}
-                  value={readOnly ? (savedInvoice?.date || "") : date}
+                  type="date"
+                  required
+                  value={date}
                   onInput={(e) => setDate(e.currentTarget.value)}
                 />
-              </label>
+              </label>}
               {!source && !readOnly && (
                 <button
                   class="pr-catalog-toggle"
@@ -1568,7 +1553,7 @@ function PurchaseEditor({
               <Problem t={t} message={quote.error} retry={quote.reload} />
             )}
             {error && !checkout && <Problem t={t} message={error} />}
-            <footer class="pr-footer">
+            <TransactionFooter className="pr-footer">
               <div class="pr-lines">
                 <strong>
                   {lines.length} {t("lines", "بنود")}
@@ -1629,7 +1614,7 @@ function PurchaseEditor({
                   <kbd>F9</kbd>
                 </button>
               )}
-            </footer>
+            </TransactionFooter>
           </div>
           {!source && !readOnly && (
             <PurchaseProductShelf

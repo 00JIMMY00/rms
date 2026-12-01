@@ -9,6 +9,7 @@ export type SecondaryProps = {
   route: RegisterRoute;
   store: string;
   sessionName?: string | null;
+  openSession?: () => void;
   currency: string;
   lang?: "en" | "ar";
   permissions?: Record<string, boolean>;

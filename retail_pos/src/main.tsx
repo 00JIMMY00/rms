@@ -597,7 +597,13 @@ function App() {
         }}
         returnMode={draft.receiptlessReturn}
         canUseDocuments={!!permitted.can_use_retail_documents}
-        activePurchasingList={page === "documents" ? purchasingList(route.section) : undefined}
+        purchasingOverview={page === "documents" && route.section === "overview"}
+        activePurchasingList={page === "documents" && route.section !== "overview" ? purchasingList(route.section) : undefined}
+        onPurchasingOverview={() => {
+          if (busy) return;
+          route.go(registerPath("documents", "overview"));
+          showError("");
+        }}
         onPurchasingList={(list) => {
           if (busy) return;
           route.go(registerPath("documents", list));
@@ -660,6 +666,7 @@ function App() {
         dialogOpen={!!dialog}
         onAction={action}
         onAdd={useProduct}
+        canScan={!!open && !!permitted.can_checkout}
         onScan={scanCode}
         onSearch={(search)=>draft ? rpc<Product[]>("rms.api.retail_register.catalog",{
           store:draft.store,brand:draft.brand,order_type:draft.order_type,search
@@ -730,6 +737,7 @@ function App() {
               route={route}
               store={store}
               sessionName={session?.name}
+              openSession={() => action("session")}
               currency={currency}
               lang={lang}
               permissions={permitted}

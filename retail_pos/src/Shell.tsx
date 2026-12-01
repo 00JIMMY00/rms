@@ -16,6 +16,7 @@ import "./workstation.css";
 import "./sidebar.css";
 import {Commands, type Command} from "./Commands";
 import { registerPath, type PurchasingList } from "./routes";
+import { useKeyboardScanner } from "./useKeyboardScanner";
 
 export type Page = "pos" | "invoices" | "payments" | "settings" | "documents";
 export type ShellAction =
@@ -83,6 +84,8 @@ export interface ShellProps {
   onPage(page: Page): void;
   canUseDocuments?: boolean;
   activePurchasingList?: PurchasingList;
+  purchasingOverview?: boolean;
+  onPurchasingOverview(): void;
   onPurchasingList(list: PurchasingList): void;
   canViewInvoices?: boolean;
   cashier: string;
@@ -117,6 +120,7 @@ export interface ShellProps {
   onAction(action: ShellAction): void;
   onAdd(product: ShellProduct): void;
   onSearch(code:string):Promise<ShellProduct[]>;
+  canScan: boolean;
   onScan(code:string, fallback?:ShellProduct):Promise<string|undefined>;
   onCreateItem?():void;
   onQuantity(id: string, qty: number): void;
@@ -132,14 +136,14 @@ export interface ShellProps {
 
 type Translate = (en: string, ar: string) => string;
 const pageLinks = [
-  ["pos", "store", "Point of sale", "نقطة البيع"],
-  ["invoices", "receipt", "Invoices", "الفواتير"],
-  ["payments", "wallet", "Payments", "المدفوعات"],
+  ["pos", "store", "Point of sale", "نقطة البيع", "Scan items and make a sale", "امسح الأصناف وأتمم عملية البيع"],
+  ["invoices", "receipt", "Invoices", "الفواتير", "View sales invoices and returns", "اعرض فواتير البيع والمرتجعات"],
+  ["payments", "wallet", "Payments", "المدفوعات", "View and record payments", "اعرض المدفوعات وسجّلها"],
 ] as const;
 
 const purchasingLinks = [
-  ["invoices", "receipt", "Purchase Invoice", "فاتورة الشراء"],
-  ["material-requests", "list", "Material Request", "طلب المواد"],
+  ["invoices", "receipt", "Purchase Invoice", "فاتورة الشراء", "Browse supplier invoices and balances", "تصفح فواتير الموردين والأرصدة"],
+  ["material-requests", "list", "Material Request", "طلب المواد", "View requests and track what is still due to arrive", "اعرض طلبات المواد وتابع الأصناف التي لم تصل بعد"],
 ] as const;
 
 function Sidebar({ p, t }: { p: ShellProps; t: Translate }) {
@@ -156,12 +160,20 @@ function Sidebar({ p, t }: { p: ShellProps; t: Translate }) {
   const wide = expanded || purchasingExpanded;
   const sidebarToggle = useRef<HTMLButtonElement>(null);
   const purchasingToggle = useRef<HTMLButtonElement>(null);
+  const wasOnOverview = useRef(p.purchasingOverview);
+  useLayoutEffect(() => {
+    if (wasOnOverview.current && !p.purchasingOverview && !expanded) setPurchasingExpanded(false);
+    wasOnOverview.current = p.purchasingOverview;
+  }, [p.purchasingOverview, expanded]);
   function collapse() {
     setExpanded(false);
     setPurchasingExpanded(false);
   }
+  function leaveNavigation() {
+    if (!expanded) setPurchasingExpanded(false);
+  }
   function openPage(page: Page) {
-    collapse();
+    leaveNavigation();
     p.onPage(page);
   }
   async function fullscreen() {
@@ -185,6 +197,7 @@ function Sidebar({ p, t }: { p: ShellProps; t: Translate }) {
           aria-hidden="true"
           onPointerDown={(event) => event.preventDefault()}
           onClick={() => {
+            if (expanded) return;
             collapse();
             sidebarToggle.current?.focus();
           }}
@@ -195,12 +208,12 @@ function Sidebar({ p, t }: { p: ShellProps; t: Translate }) {
         data-expanded={wide ? "true" : undefined}
         onBlur={(event) => {
           if (
-            wide && event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)
+            purchasingExpanded && !expanded && event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)
             && window.matchMedia("(max-width: 650px)").matches
           ) collapse();
         }}
         onKeyDown={(event) => {
-          if (event.key !== "Escape" || !wide) return;
+          if (event.key !== "Escape" || !wide || expanded) return;
           event.stopPropagation();
           collapse();
           sidebarToggle.current?.focus();
@@ -219,7 +232,10 @@ function Sidebar({ p, t }: { p: ShellProps; t: Translate }) {
             type="button"
             ref={sidebarToggle}
             class="register-sidebar-toggle"
-            title={toggleLabel}
+            title={wide ? toggleLabel : t(
+              "Expand sidebar · Keep navigation open while switching screens",
+              "توسيع الشريط الجانبي · أبقِ التنقل مفتوحًا عند تبديل الشاشات",
+            )}
             aria-label={toggleLabel}
             aria-expanded={wide}
             aria-controls="register-sidebar-content"
@@ -231,13 +247,13 @@ function Sidebar({ p, t }: { p: ShellProps; t: Translate }) {
         <div class="register-sidebar-content" id="register-sidebar-content">
           <nav aria-label={t("Register navigation", "التنقل في نقطة البيع")}>
             <ul class="register-nav-tree">
-              {pageLinks.map(([page, icon, en, ar]) => (
+              {pageLinks.map(([page, icon, en, ar, help, helpAr]) => (
                 <li key={page}>
                   <button
                     type="button"
                     disabled={page === "invoices" && p.canViewInvoices === false}
                     class={"register-nav-item" + (p.page === page ? " active" : "")}
-                    title={t(en, ar)}
+                    title={t(en, ar) + " · " + t(help, helpAr)}
                     aria-label={t(en, ar)}
                     aria-current={p.page === page ? "page" : undefined}
                     onClick={() => openPage(page)}
@@ -253,28 +269,33 @@ function Sidebar({ p, t }: { p: ShellProps; t: Translate }) {
                     type="button"
                     ref={purchasingToggle}
                     class={"register-nav-item register-nav-parent" + (p.page === "documents" ? " active" : "")}
-                    title={t("Purchasing", "المشتريات")}
+                    title={t("Purchasing · View store metrics, invoices, and material requests", "المشتريات · اعرض مؤشرات الفرع والفواتير وطلبات المواد")}
+                    aria-current={p.purchasingOverview ? "page" : undefined}
                     aria-label={t("Purchasing", "المشتريات")}
                     aria-expanded={purchasingExpanded}
                     aria-controls="purchasing-links"
-                    onClick={() => setPurchasingExpanded(!purchasingExpanded)}
+                    onClick={() => {
+                      setPurchasingExpanded(!p.purchasingOverview || !purchasingExpanded);
+                      p.onPurchasingOverview();
+                    }}
                   >
                     <Icon name="package" size={20} />
                     <span>{t("Purchasing", "المشتريات")}</span>
                     <Icon name={purchasingExpanded ? "chevronDown" : "chevronRight"} size={15} />
                   </button>
                   <ul class="register-nav-children" id="purchasing-links" hidden={!purchasingExpanded}>
-                    {purchasingLinks.map(([list, icon, en, ar]) => (
+                    {purchasingLinks.map(([list, icon, en, ar, help, helpAr]) => (
                       <li key={list}>
                         <a
                           class="register-nav-item"
                           href={registerPath("documents", list)}
+                          title={t(en, ar) + " · " + t(help, helpAr)}
                           aria-current={p.activePurchasingList === list ? "location" : undefined}
                           onClick={(event) => {
                             if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
                             event.preventDefault();
-                            collapse();
-                            purchasingToggle.current?.focus();
+                            leaveNavigation();
+                            if (!expanded) purchasingToggle.current?.focus();
                             p.onPurchasingList(list);
                           }}
                         >
@@ -325,7 +346,7 @@ function Sidebar({ p, t }: { p: ShellProps; t: Translate }) {
               class="register-nav-item"
               title={t("Keyboard shortcuts", "اختصارات الكيبورد")}
               aria-label={t("Keyboard shortcuts", "اختصارات الكيبورد")}
-              onClick={() => { collapse(); p.onAction("help"); }}
+              onClick={() => { leaveNavigation(); p.onAction("help"); }}
             >
               <Icon name="keyboard" size={19} />
               <span>{t("Keyboard shortcuts", "اختصارات الكيبورد")}</span>
@@ -335,7 +356,7 @@ function Sidebar({ p, t }: { p: ShellProps; t: Translate }) {
               class="register-nav-item register-sidebar-profile"
               title={[p.cashier, p.store].filter(Boolean).join(" · ")}
               aria-label={t("Cashier profile", "ملف الكاشير")}
-              onClick={() => { collapse(); p.onAction("profile"); }}
+              onClick={() => { leaveNavigation(); p.onAction("profile"); }}
             >
               <span class="register-sidebar-avatar">{initials || <Icon name="user" size={15} />}</span>
               <span class="register-sidebar-profile-name" dir="auto">{p.cashier || t("Profile", "الملف الشخصي")}</span>
@@ -356,13 +377,12 @@ function Sidebar({ p, t }: { p: ShellProps; t: Translate }) {
   );
 }
 
-function Cart({ p, t, format, openStudio, focusSearch, children }: {
+function Cart({ p, t, format, openStudio, focusSearch }: {
   p: ShellProps;
   t: Translate;
   format(n: number): string;
   openStudio(): void;
   focusSearch(): void;
-  children: ComponentChildren;
 }) {
   const disabled = (action: ShellAction) =>
     p.busy || p.allowed?.[action] === false;
@@ -371,7 +391,6 @@ function Cart({ p, t, format, openStudio, focusSearch, children }: {
     p.awaitingListPrice || value === null ? "—" : format(value);
   return (
     <section class={p.returnMode ? "sale-panel refund-cart" : "sale-panel"}>
-      <div class="sale-context">{children}</div>
       {p.batchActions}
       <DynamicCart p={p} format={amount} openStudio={openStudio} focusSearch={focusSearch} />
       <div class="register-footer">
@@ -903,12 +922,24 @@ function Register({
     setSelected(0);
   }
   useEffect(()=>{if(!scanFeedback)return; const timer=setTimeout(()=>setScanFeedback(undefined),1800); return ()=>clearTimeout(timer);},[scanFeedback]);
+  async function scanProduct(code: string, fallback?: ShellProduct) {
+    const title = await p.onScan(code, fallback);
+    if (title) setScanFeedback({ title, token: Date.now() });
+  }
   function submitSearch() {
     if (!text || p.busy) return;
     const item = /^\d+$/.test(text) ? undefined : options[searchIndex];
-    void p.onScan(query.trim(),item).then(title=>{if(title) setScanFeedback({title,token:Date.now()});});
+    void scanProduct(query.trim(), item);
     setQuery("");setSelected(0);
   }
+  useKeyboardScanner(search, p.canScan && !p.busy && !p.dialogOpen && !columnsOpen && !commandsOpen && !mobileOpen, (code, submit) => {
+    setQuery(code);
+    setSelected(0);
+    setSearchOpen(!submit);
+    if (submit) {
+      void scanProduct(code).finally(() => setQuery((current) => current === code ? "" : current));
+    }
+  });
   return (
     <>
       <div class="register-toolbar">
@@ -934,8 +965,8 @@ function Register({
               "البحث بالاسم أو الباركود"
             )}
             placeholder={t(
-              "Scan barcode or search an item…",
-              "امسح الباركود أو ابحث عن صنف…"
+              "Scan or search items…",
+              "امسح أو ابحث عن صنف…"
             )}
             value={query}
             onFocus={() => setSearchOpen(true)}
@@ -1034,47 +1065,7 @@ function Register({
             </div>
           )}
         </div>
-        <button
-          class={
-            "toolbar-icon catalog-toggle " + (catalogVisible ? "active" : "")
-          }
-          title={t("Show / hide product catalog", "إظهار / إخفاء الأصناف")}
-          aria-label={t(
-            "Toggle product catalog",
-            "إظهار أو إخفاء كاتالوج الأصناف"
-          )}
-          ref={catalogToggle}
-          aria-pressed={catalogVisible}
-          onClick={toggleCatalog}
-        >
-          <Icon name="grid" size={18} />
-          <span>{t("Catalog", "الكتالوج")}</span>
-        </button>
-        <button class="toolbar-icon theme-toggle" title={night?t("Switch to daylight theme","التبديل للمظهر النهاري"):t("Switch to night theme","التبديل للمظهر الليلي")} onClick={toggleTheme}><Icon name={night?"sun":"moon"} size={17}/></button>
-        <button
-          class="toolbar-icon command-launcher"
-          title={t("Quick actions · Ctrl+K", "إجراءات سريعة · Ctrl+K")}
-          aria-label={t("Quick actions", "إجراءات سريعة")}
-          onClick={() => setCommandsOpen(true)}
-        >
-          <Icon name="command" size={17} />
-          <span>{t("Quick actions", "إجراءات سريعة")}</span>
-        </button>
-        <button
-          class={"workspace-status "+(p.workspaceSaved===false?"storage-error":"")}
-          disabled={!allowed("session")}
-          title={t("Cashier session", "وردية الكاشير")}
-          onClick={() => p.onAction("session")}
-        >
-          <i aria-hidden="true" />{p.workspaceSaved===false?t("Unsaved","غير محفوظ"):p.sessionLabel}
-        </button>
-      </div>
-      <div
-        class={
-          "pos-layout " + (!p.preferences.showCatalog ? "catalog-hidden " : "") + (p.rowInspector ? "has-inspector" : "")
-        }
-      >
-        <Cart key={p.order} p={p} t={t} format={format} openStudio={()=>setColumnsOpen(true)} focusSearch={focus}>
+        <div class={p.returnMode ? "sale-context refund-cart" : "sale-context"}>
           <label
             class="order-select-wrapper"
             title={t("Switch order", "تبديل الطلب")}
@@ -1145,7 +1136,48 @@ function Register({
             <span>{t("Layout", "تخطيط")}</span>
             <small>{layout.columns.filter(column => column.visible).length}</small>
           </button>
-        </Cart>
+        </div>
+        <button
+          class={
+            "toolbar-icon catalog-toggle " + (catalogVisible ? "active" : "")
+          }
+          title={t("Show / hide product catalog", "إظهار / إخفاء الأصناف")}
+          aria-label={t(
+            "Toggle product catalog",
+            "إظهار أو إخفاء كاتالوج الأصناف"
+          )}
+          ref={catalogToggle}
+          aria-pressed={catalogVisible}
+          onClick={toggleCatalog}
+        >
+          <Icon name="grid" size={18} />
+          <span>{t("Catalog", "الكتالوج")}</span>
+        </button>
+        <button class="toolbar-icon theme-toggle" title={night?t("Switch to daylight theme","التبديل للمظهر النهاري"):t("Switch to night theme","التبديل للمظهر الليلي")} onClick={toggleTheme}><Icon name={night?"sun":"moon"} size={17}/></button>
+        <button
+          class="toolbar-icon command-launcher"
+          title={t("Quick actions · Ctrl+K", "إجراءات سريعة · Ctrl+K")}
+          aria-label={t("Quick actions", "إجراءات سريعة")}
+          onClick={() => setCommandsOpen(true)}
+        >
+          <Icon name="command" size={17} />
+          <span>{t("Quick actions", "إجراءات سريعة")}</span>
+        </button>
+        <button
+          class={"workspace-status "+(p.workspaceSaved===false?"storage-error":"")}
+          disabled={!allowed("session")}
+          title={t("Cashier session", "وردية الكاشير")}
+          onClick={() => p.onAction("session")}
+        >
+          <i aria-hidden="true" />{p.workspaceSaved===false?t("Unsaved","غير محفوظ"):p.sessionLabel}
+        </button>
+      </div>
+      <div
+        class={
+          "pos-layout " + (!p.preferences.showCatalog ? "catalog-hidden " : "") + (p.rowInspector ? "has-inspector" : "")
+        }
+      >
+        <Cart key={p.order} p={p} t={t} format={format} openStudio={()=>setColumnsOpen(true)} focusSearch={focus} />
         {p.rowInspector ? <aside class="catalog-panel mobile-open">{p.rowInspector}</aside> : <Catalog
           key={p.store + ":" + p.cashier}
           p={p}
