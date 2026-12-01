@@ -22,6 +22,7 @@ export async function rpc<T>(method: string, args: Record<string, unknown> = {})
     headers: {
       "Content-Type": "application/json",
       Accept: "application/json",
+      "X-RMS-Operator": encodeURIComponent(document.getElementById("app")?.dataset.user || ""),
       "X-Frappe-CSRF-Token":
         document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content || "",
     },

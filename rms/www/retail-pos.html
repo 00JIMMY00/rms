@@ -10,7 +10,7 @@
   {% for file in styles %}<link rel="stylesheet" href="/assets/rms/retail-pos/{{ file | e }}">{% endfor %}
 </head>
 <body>
-  <div id="app" data-user="{{ operator | e }}" data-name="{{ operator_name | e }}"></div>
+  <div id="app" data-locked="{{ 1 if terminal_locked else 0 }}" data-user="{{ operator | e }}" data-name="{{ operator_name | e }}"></div>
   <script type="module" src="/assets/rms/retail-pos/{{ entry | e }}"></script>
 </body>
 </html>

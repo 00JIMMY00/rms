@@ -173,3 +173,5 @@ has_permission = {
 	"Print Dispatch Job": "rms.api.printing.has_print_dispatch_job_permission",
 }
 
+
+auth_hooks = ["rms.cashier_access.guard_request"]

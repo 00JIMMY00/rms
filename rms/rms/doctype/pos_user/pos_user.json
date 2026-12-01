@@ -35,12 +35,16 @@
     "can_merge_orders",
     "rms_approval_section",
     "can_apply_manual_discount",
+    "can_supervise_discounts",
     "max_manual_discount_percent",
     "can_void_items",
     "can_void_waste",
     "rms_column_rms_approval_section_1",
     "can_request_returns",
+    "can_return_without_invoice",
     "can_return_waste",
+    "pin_configured",
+    "terminal_locked",
     "discount_approval_section",
     "discount_approval_password",
     "scope_section",
@@ -356,6 +360,34 @@
       "label": "Assigned User Roles",
       "read_only": 1,
       "description": "Effective account roles. POS permissions can restrict access; they do not replace the required account roles."
+    },
+    {
+      "fieldname": "pin_configured",
+      "label": "Cashier PIN configured",
+      "fieldtype": "Check",
+      "read_only": 1,
+      "no_copy": 1,
+      "default": "0"
+    },
+    {
+      "fieldname": "terminal_locked",
+      "label": "Register locked",
+      "fieldtype": "Check",
+      "read_only": 1,
+      "no_copy": 1,
+      "default": "0"
+    },
+    {
+      "fieldname": "can_return_without_invoice",
+      "label": "Return Without Original Invoice",
+      "fieldtype": "Check",
+      "default": "1"
+    },
+    {
+      "fieldname": "can_supervise_discounts",
+      "label": "Approve Discount Exceptions (Managers)",
+      "fieldtype": "Check",
+      "default": "1"
     }
   ],
   "permissions": [

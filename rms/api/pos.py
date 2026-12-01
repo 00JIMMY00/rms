@@ -34,7 +34,7 @@ POS_CAPABILITIES = (
 	"can_checkout", "can_edit_open_orders", "can_apply_manual_discount", "can_cancel_orders", "can_transfer_tables",
 	"can_split_orders", "can_merge_orders", "can_request_returns", "can_access_kitchen",
 	"can_prepare_orders", "can_pick_orders", "can_acknowledge_cancellations",
-	"can_void_items", "can_void_waste", "can_return_waste",
+	"can_void_items", "can_void_waste", "can_return_waste", "can_return_without_invoice", "can_supervise_discounts",
 )
 POS_USER_SCOPES = {
 	"brand": ("POS User Brand", "restaurant_brand", "allowed_brands"),
@@ -143,15 +143,12 @@ def _user_has_store_access(user, store):
 		return bool(frappe.db.exists("POS User Store", {
 			"parent": pos_user, "parenttype": "POS User", "store": store,
 		}))
-	if frappe.db.exists("POS User", {"user": user}):
-		return False
-	assigned = frappe.get_all("Store User Assignment", filters={
-		"parent": store, "parenttype": "Store", "enabled": 1,
-	}, pluck="user")
-	return not assigned or user in assigned
+	return False
 
 
 def require_pos_role():
+	from rms.cashier_access import profile
+	profile()
 	if frappe.session.user == "Guest" or not (set(frappe.get_roles(frappe.session.user)) & POS_ROLES):
 		frappe.throw(_("You do not have a POS role."), frappe.PermissionError)
 
@@ -162,15 +159,12 @@ def get_pos_capabilities(user=None):
 	can_approve_discount = bool(roles & {"POS Manager", "System Manager"})
 	pos_user = get_active_pos_user(user)
 	if not pos_user:
-		values = {fieldname: True for fieldname in POS_CAPABILITIES}
-		for fieldname in ("can_void_items", "can_void_waste", "can_request_returns", "can_return_waste"):
-			values[fieldname] = can_approve_discount
-		return {**values, "can_approve_discount": can_approve_discount}
+		return dict.fromkeys((*POS_CAPABILITIES, "can_approve_discount"), False)
 	values = frappe.db.get_value("POS User", pos_user, list(POS_CAPABILITIES), as_dict=True) or {}
 	operation_permissions = {"can_void_items", "can_void_waste", "can_request_returns", "can_return_waste"}
 	return {**{fieldname: bool(values.get(fieldname, 0) if fieldname in operation_permissions else
 		1 if values.get(fieldname) is None else values.get(fieldname)) for fieldname in POS_CAPABILITIES},
-		"can_approve_discount": can_approve_discount}
+		"can_approve_discount": can_approve_discount and bool(values.get("can_supervise_discounts"))}
 
 
 @frappe.whitelist()
@@ -336,14 +330,7 @@ def assert_store_access(store_name):
 		}):
 			frappe.throw(_("You are not assigned to this Store as a POS User."), frappe.PermissionError)
 		return store
-	allowed = frappe.get_all(
-		"Store User Assignment",
-		filters={"parent": store_name, "parenttype": "Store", "enabled": 1},
-		pluck="user",
-	)
-	if allowed and frappe.session.user not in allowed:
-		frappe.throw(_("You are not allowed to work at this Store."), frappe.PermissionError)
-	return store
+	frappe.throw(_("An enabled POS User is required."), frappe.PermissionError)
 
 
 def get_user_session(store_name=None, *, local_only=True, user=None, exclude=None):
@@ -2379,14 +2366,14 @@ def pos_discount_approval_context_hash(order_name, requester, store, discount_ty
 	return hashlib.sha256(json.dumps(context, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
-def get_pos_discount_approvers(store, exclude_user=None):
+def get_pos_discount_approvers(store, exclude_user=None, discount=True):
 	users = frappe.get_all("User", filters={"enabled": 1}, fields=["name", "full_name"], order_by="full_name asc")
 	approvers = []
 	for user in users:
 		if user.name == exclude_user:
 			continue
 		roles = set(frappe.get_roles(user.name))
-		if roles & {"POS Manager", "System Manager"} and _user_has_store_access(user.name, store):
+		if roles & {"POS Manager", "System Manager"} and _user_has_store_access(user.name, store) and (not discount or get_pos_capabilities(user.name)["can_approve_discount"]):
 			approvers.append({"user": user.name, "full_name": user.full_name or user.name})
 	return approvers
 
@@ -2396,8 +2383,8 @@ def discount_exceeds_pos_user_limit(user, discount_type, discount_value, discoun
 		["can_apply_manual_discount", "max_manual_discount_percent"], as_dict=True)
 	if pos_user and not pos_user.can_apply_manual_discount:
 		frappe.throw(_("Your POS User permissions do not allow manual discounts."), frappe.PermissionError)
-	if not pos_user and set(frappe.get_roles(user)) & {"POS Manager", "System Manager"}:
-		return False
+	if not pos_user:
+		frappe.throw(_("An enabled POS User is required."), frappe.PermissionError)
 	base = flt(subtotal) if discount_scope == "Net Total" else flt(grand_total)
 	value = flt(discount_value)
 	effective_percent = value if discount_type == "Percentage" else (value / base * 100 if base else 0)
@@ -2446,10 +2433,9 @@ def get_pos_discount_approval(doc, discount_type, discount_value, discount_reaso
 			frappe.throw(_("The order changed since this approval request. Request a new code for the current totals."))
 	if challenge.store != doc.store or challenge.requester != requester:
 		frappe.throw(_("This manager code was issued for a different cashier or Store."), frappe.PermissionError)
-	approver_roles = set(frappe.get_roles(challenge.approver))
-	if challenge.approver == requester or not (approver_roles & {"POS Manager", "System Manager"}):
+	if challenge.approver == requester or not get_pos_capabilities(challenge.approver)["can_approve_discount"]:
 		frappe.throw(_("A different POS Manager must approve this discount."), frappe.PermissionError)
-	if "System Manager" not in approver_roles and not _user_has_store_access(challenge.approver, doc.store):
+	if not _user_has_store_access(challenge.approver, doc.store):
 		frappe.throw(_("The approving manager no longer has access to this Store."), frappe.PermissionError)
 	challenge.verify_code(approval_code, consume=consume)
 	return challenge.approver
@@ -2582,7 +2568,7 @@ def request_pos_discount_approval_code(order_name, approver, discount_type='Perc
 @frappe.whitelist()
 def issue_pos_discount_approval_code(order_name, discount_type="Percentage", discount_value=0, discount_reason="", guest_check_name=None):
 	approver = frappe.session.user
-	if not (set(frappe.get_roles(approver)) & {"POS Manager", "System Manager"}):
+	if not get_pos_capabilities(approver)["can_approve_discount"]:
 		frappe.throw(_("Only a POS Manager can issue a discount approval code."), frappe.PermissionError)
 	doc = frappe.get_doc("POS Order", order_name)
 	assert_store_access(doc.store)
@@ -3809,7 +3795,7 @@ def request_pos_return(source_pos_invoice, items, payments, action_reason=None,
 
 def verify_pos_return_manager_password(store, approver, password):
 	requester = frappe.session.user
-	eligible_approvers = {row["user"] for row in get_pos_discount_approvers(store, exclude_user=requester)}
+	eligible_approvers = {row["user"] for row in get_pos_discount_approvers(store, exclude_user=requester, discount=False)}
 	if approver not in eligible_approvers:
 		frappe.throw(_("Choose a POS Manager with access to this Store."), frappe.PermissionError)
 	if not password:

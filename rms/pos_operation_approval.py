@@ -32,7 +32,7 @@ def digest(context):
 def eligible_managers(context):
 	from rms.api import pos
 	result = []
-	for manager in pos.get_pos_discount_approvers(context['store'], exclude_user=context['requester']):
+	for manager in pos.get_pos_discount_approvers(context['store'], exclude_user=context['requester'], discount=False):
 		if manager_allowed(manager['user'], context): result.append(manager)
 	return result
 

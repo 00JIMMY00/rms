@@ -98,14 +98,9 @@ class CashierSession(Document):
 				"parent": pos_user, "parenttype": "POS User", "store": self.store,
 			}):
 				frappe.throw(_("This POS User is not assigned to the selected Store."))
-		else:
-			allowed_users = frappe.get_all(
-				"Store User Assignment",
-				filters={"parent": self.store, "parenttype": "Store", "enabled": 1},
-				pluck="user",
-			)
-			if allowed_users and self.user not in allowed_users:
-				frappe.throw(_("This User is not allowed to open a session for the Store."))
+		elif not previous:
+			frappe.throw(_("An enabled POS User is required to open a cashier session."), frappe.PermissionError)
+
 
 	def validate_open_session(self):
 		if self.status not in ("Open", "Closing"):

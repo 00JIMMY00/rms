@@ -10,6 +10,10 @@ class POSUser(Document):
 		frappe.publish_realtime("rms_pos_permissions_changed", {"user": self.user}, user=self.user, after_commit=True)
 
 	def validate(self):
+		previous = self.get_doc_before_save()
+		for field in ("terminal_locked", "pin_configured"):
+			if frappe.utils.cint(self.get(field)) != frappe.utils.cint(previous.get(field) if previous else 0):
+				frappe.throw(_("Use the cashier PIN and lock controls to change terminal access."))
 		self.validate_user()
 		self.validate_employee()
 		self.validate_stores()

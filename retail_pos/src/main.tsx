@@ -427,7 +427,7 @@ function App() {
       return;
     }
     if (id === "returnMode") {
-      if (!open || draft.name || !permitted.can_request_returns) return;
+      if (!open || draft.name || !permitted.can_request_returns || !permitted.can_return_without_invoice) return;
       setDraft({...draft, receiptlessReturn:!draft.receiptlessReturn});
       if (!draft.receiptlessReturn) inform(t("Select the customer and returned items, then review the return.", "اختر العميل والأصناف المرتجعة ثم راجع المرتجع."));
       return;
@@ -587,7 +587,7 @@ function App() {
           discount={open && permitted.can_apply_manual_discount ? () => action("discount") : undefined}/>}
         allowed={{
           discount: permitted.can_apply_manual_discount,
-          returnMode: open && !draft.name && permitted.can_request_returns && permitted.can_checkout,
+          returnMode: open && !draft.name && permitted.can_request_returns && permitted.can_return_without_invoice && permitted.can_checkout,
           hold: !draft.receiptlessReturn && permitted.can_checkout && permitted.can_view_open_orders,
           new: !draft.lines.length || permitted.can_view_open_orders,
           clear: (!draft.name || permitted.can_cancel_orders),
@@ -619,7 +619,7 @@ function App() {
               currency={currency}
               lang={lang}
               permissions={permitted}
-              startReturn={open && permitted.can_request_returns && permitted.can_checkout ? () => {
+              startReturn={open && permitted.can_request_returns && permitted.can_return_without_invoice && permitted.can_checkout ? () => {
                 navigate("pos");
                 if (draft.receiptlessReturn) return;
                 if (draft.lines.length || draft.name) {
@@ -962,6 +962,14 @@ function App() {
             <button class="button primary" onClick={() => show("session")}>
               {t("Cashier session", "وردية الكاشير")}
             </button>
+            <button class="button secondary" disabled={busy} onClick={()=>void run(async()=>{
+              await rpc("rms.cashier_access.lock");
+              localStorage.setItem("rms:terminal-change",String(Date.now()));
+              location.reload();
+            })}>{t("Lock register","قفل نقطة البيع")}</button>
+            <button class="button secondary" disabled={busy} onClick={()=>void run(switchCashier)}>
+              {t("Switch cashier","تبديل الكاشير")}
+            </button>
             <a href="/app" class="button secondary">
               {t("Open Desk", "فتح المكتب")}
             </a>
@@ -972,4 +980,39 @@ function App() {
   );
 }
 
-render(<App />, root);
+async function switchCashier() {
+  await rpc("frappe.handler.logout");
+  localStorage.setItem("rms:terminal-change",String(Date.now()));
+  location.replace("/login?redirect-to=%2Fretail-pos");
+}
+
+function LockedRegister() {
+  const t = translate(document.documentElement.lang === "ar" ? "ar" : "en");
+  const [pin,setPin] = useState("");
+  const [error,setError] = useState("");
+  const [busy,setBusy] = useState(false);
+  async function act(switchUser:boolean) {
+    if (busy) return;
+    setBusy(true);setError("");
+    try {
+      if (switchUser) await switchCashier();
+      else {
+        await rpc("rms.cashier_access.unlock",{pwd:pin});
+        location.reload();
+      }
+    } catch (e) {setError(errorMessage(e));setPin("");setBusy(false);}
+  }
+  return <main class="app-shell future-register"><OrderModal title={t("Register locked","نقطة البيع مقفلة")} onClose={()=>{}} busy>
+    <form class="refund-review" onSubmit={e=>{e.preventDefault();void act(false);}}>
+      <strong>{root.dataset.name}</strong>
+      <label>{t("Cashier PIN","الرقم السري للكاشير")} <input type="password" inputMode="numeric" autoComplete="off" autoFocus required maxLength={12} value={pin} onInput={e=>setPin(e.currentTarget.value)}/></label>
+      {error && <p role="alert">{error}</p>}
+      <button class="button primary" disabled={busy || !pin}>{t("Unlock","فتح القفل")}</button>
+      <button type="button" class="button secondary" disabled={busy} onClick={()=>void act(true)}>{t("Switch cashier","تبديل الكاشير")}</button>
+    </form>
+  </OrderModal></main>;
+}
+
+window.addEventListener("storage",e=>{if(e.key==="rms:terminal-change")location.reload();});
+window.addEventListener("pageshow",e=>{if(e.persisted)location.reload();});
+render(root.dataset.locked==="1" ? <LockedRegister/> : <App />, root);

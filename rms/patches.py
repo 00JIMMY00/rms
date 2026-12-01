@@ -108,3 +108,10 @@ def restore_retail_invoice_line_links():
 		frappe.db.set_value("POS Invoice Item", row.invoice_line, "rms_pos_order_item", row.order_line,
 			update_modified=False)
 	return len(rows)
+
+
+def preserve_pos_manager_payout_access():
+	"""Move the former role-based payout grant onto existing manager profiles once."""
+	for row in frappe.get_all("POS User", filters={"enabled": 1, "can_payout": 0}, fields=["name", "user"]):
+		if {"POS Manager", "System Manager"}.intersection(frappe.get_roles(row.user)):
+			frappe.db.set_value("POS User", row.name, "can_payout", 1)

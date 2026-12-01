@@ -609,6 +609,8 @@ class TestPOSOrderOperations(unittest.TestCase):
 					discount_type="Amount", discount_value=1, discount_reason="Service recovery")
 		order.save.assert_not_called()
 
+	@patch("rms.api.pos.require_pos_action", new=lambda field: None)
+	@patch("rms.api.pos.discount_exceeds_pos_user_limit", new=lambda *args: False)
 	def test_payment_uses_the_active_sessions_stale_opening_entry_validator(self):
 		order = SimpleNamespace(name="ORDER-1", store="STORE-1", restaurant_brand="BRAND-1", cashier_session="SESSION-1", status="Confirmed",
 			pos_invoice=None, customer="CUSTOMER-1", subtotal=81.49, grand_total=80.49, items=[frappe._dict(name="LINE-1", item="ITEM-1",
@@ -805,13 +807,10 @@ class TestPOSOrderOperations(unittest.TestCase):
 		self.assertEqual(get_doc.call_count, 1)
 		get_print.assert_not_called()
 
-	def test_pos_user_capability_defaults_keep_legacy_pos_roles_working(self):
+	def test_role_without_pos_user_has_no_capabilities(self):
 		with patch("rms.api.pos.get_active_pos_user", return_value=None), patch("rms.api.pos.frappe.get_roles", return_value=["POS Cashier"]):
 			capabilities = get_pos_capabilities("cashier@example.com")
-		privileged = {"can_approve_discount", "can_void_items", "can_void_waste", "can_request_returns", "can_return_waste"}
-		self.assertTrue(all(value for name, value in capabilities.items() if name not in privileged))
-		self.assertTrue(all(not capabilities[name] for name in privileged))
-		self.assertFalse(capabilities["can_approve_discount"])
+		self.assertFalse(any(capabilities.values()))
 
 	def test_disabled_pos_user_capability_blocks_api_action(self):
 		values = {fieldname: 1 for fieldname in (
@@ -1053,8 +1052,8 @@ class TestPOSOrderOperations(unittest.TestCase):
 
 	def test_store_access_context_includes_store_name_for_session_and_order_creation(self):
 		store = frappe._dict(name="STORE-1", enabled=1, pos_profile="PROFILE-1", company="COMPANY-1")
-		with patch("frappe.db.get_value", side_effect=[store, None]) as get_value, \
-				patch("frappe.db.exists", return_value=False), \
+		with patch("frappe.db.get_value", side_effect=[store, "POS-USER-1"]) as get_value, \
+				patch("frappe.db.exists", return_value=True), \
 				patch("frappe.get_all", return_value=[]), \
 				patch("frappe.session", frappe._dict(user="cashier@example.com")):
 			self.assertEqual(assert_store_access("STORE-1").name, "STORE-1")
@@ -1203,6 +1202,7 @@ class TestPOSOrderOperations(unittest.TestCase):
 				merge_orders("ORDER-1", "ORDER-2")
 		self.assertEqual(target.name, "ORDER-1")
 
+	@patch("rms.api.pos.require_pos_action", new=lambda field: None)
 	def test_split_must_leave_a_positive_line_on_the_source_order(self):
 		source = SimpleNamespace(name="ORDER-1", items=[
 			frappe._dict(name="ROW-1", qty=2, uom="Nos", sent_to_kitchen=1),
@@ -1213,6 +1213,7 @@ class TestPOSOrderOperations(unittest.TestCase):
 			with self.assertRaisesRegex(frappe.ValidationError, "At least one order line must remain"):
 				split_order("ORDER-1", '{"ROW-1": 2, "ROW-2": 1}')
 
+	@patch("rms.api.pos.require_pos_action", new=lambda field: None)
 	def test_split_order_assigns_guest_labels_to_both_checks(self):
 		source = frappe.new_doc("POS Order")
 		source.name = "ORDER-1"

@@ -13,6 +13,7 @@ from rms.taxes import prevent_pos_item_price_autoinsert
 
 def prepare(cart, session):
 	pos.require_pos_action("can_request_returns")
+	pos.require_pos_capability("can_return_without_invoice")
 	if cart.get("name") or not cart.get("customer"):
 		frappe.throw(_("Choose a customer and use a new cart for this return."))
 	model = retail_invoice.price(cart, session)
@@ -51,6 +52,7 @@ def submit(cart: dict, outcome: str, expected_total, method=None):
 	from erpnext.accounts.doctype.sales_invoice.sales_invoice import get_bank_cash_account
 
 	pos.require_pos_action("can_request_returns")
+	pos.require_pos_capability("can_return_without_invoice")
 	session = current_session(cart["store"])
 	if frappe.db.get_value("Cashier Session", session.name, "status", for_update=True) != "Open":
 		frappe.throw(_("Open the cashier session."))

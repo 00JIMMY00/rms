@@ -1,6 +1,6 @@
 {
   "src/Secondary.tsx": {
-    "file": "assets/Secondary-kRRRM2Se.js",
+    "file": "assets/Secondary-x5K4f3Fj.js",
     "name": "Secondary",
     "src": "src/Secondary.tsx",
     "isDynamicEntry": true,
@@ -28,7 +28,7 @@
     "src": "src/assets/sans-regular.woff"
   },
   "src/main.tsx": {
-    "file": "assets/main-BKL9w-F3.js",
+    "file": "assets/main-C9Ni8GGA.js",
     "name": "main",
     "src": "src/main.tsx",
     "isEntry": true,

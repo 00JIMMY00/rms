@@ -32,7 +32,7 @@ def get_expense_context():
 		order_by="creation desc",
 	)
 	from rms.api.pos import get_pos_discount_approvers
-	return {"approvers": get_pos_discount_approvers(session.store, exclude_user=frappe.session.user), "company": store.company, "currency": frappe.db.get_value("Company", store.company, "default_currency"),
+	return {"approvers": get_pos_discount_approvers(session.store, exclude_user=frappe.session.user, discount=False), "company": store.company, "currency": frappe.db.get_value("Company", store.company, "default_currency"),
 		"categories": categories, "pending_expenses": pending}
 
 
@@ -75,9 +75,6 @@ def _get_expense_payment_account(company, mode_of_payment):
 
 
 def _can_post_expense_directly(user):
-	roles = set(frappe.get_roles(user))
-	if roles & {"POS Manager", "System Manager"}:
-		return True
 	pos_user = get_active_pos_user(user)
 	return bool(pos_user and frappe.db.get_value("POS User", pos_user, "can_payout"))
 
@@ -212,7 +209,7 @@ def request_shift_expense_approval_code(expense_name, approver, resend=0):
 	if doc.status != 'Pending Approval':
 		frappe.throw(_('Only a pending Shift Expense can be approved.'))
 	from rms.api.pos import get_pos_discount_approvers
-	if approver not in {row['user'] for row in get_pos_discount_approvers(doc.store, exclude_user=doc.owner)}:
+	if approver not in {row['user'] for row in get_pos_discount_approvers(doc.store, exclude_user=doc.owner, discount=False)}:
 		frappe.throw(_('Choose a different POS Manager with access to this Store.'), frappe.PermissionError)
 	existing = frappe.db.get_value('Approval Challenge', dict(subject_doctype='Shift Expense', subject_name=doc.name,
 		action=EXPENSE_APPROVAL_ACTION, requester=doc.owner, approver=approver, status='Issued', expires_at=['>', now_datetime()]),
