@@ -3,6 +3,7 @@ import { PriceEditor } from "./PriceEditor";
 import { LoyaltyCheckout, type LoyaltyOffer } from "./LoyaltyCheckout";
 import { render, type ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
+import { registerPath, useRegisterRoute } from "./routes";
 import Shell, { type Page, type ShellAction, type ShellProduct } from "./Shell";
 import { rpc } from "./api";
 import { restoreLayoutPreferences } from "./cartLayout";
@@ -78,6 +79,7 @@ function App() {
     const saved = readJSON<typeof defaults>("localStorage", userKey + ":layout");
     return restoreLayoutPreferences({
       ...defaults,
+      density: matchMedia("(pointer: coarse)").matches ? "comfortable" : defaults.density,
       ...saved,
       columns: { ...defaults.columns, ...saved?.columns },
     });
@@ -86,7 +88,9 @@ function App() {
   const [draftSaved, markDraftSaved] = useState(true);
   const [ws, station] = useState<Workstation>();
   const [draft, setDraft] = useState<OrderDraft>();
-  const [page, navigate] = useState<Page>("pos");
+  const route = useRegisterRoute();
+  const page = route.page;
+  const navigate = (next: Page) => route.go(registerPath(next));
   const {display,openDisplay} = useCustomerDisplay();
   const [dialog, show] = useState<Dialog>(null);
   const [returnQuote, setReturnQuote] = useState<{amount:number; methods:string[];currency:string;conversion_rate:number;quote_hash:string}>();
@@ -586,7 +590,7 @@ function App() {
         onLanguage={() => language(lang === "en" ? "ar" : "en")}
         page={page}
         onPage={(p) => {
-          if (!busy) {
+          if (!busy && p !== page) {
             navigate(p);
             showError("");
           }
@@ -703,8 +707,10 @@ function App() {
           />
         ) : page === "documents" && store && permitted.can_use_retail_documents ? (
           <Suspense fallback={<p role="status">{t("Loading…", "جارٍ التحميل…")}</p>}>
-            <RetailDocuments key={store} store={store} brand={draft.brand} orderType={draft.order_type} open={open} t={t}/>
+            <RetailDocuments key={store} store={store} brand={draft.brand} orderType={draft.order_type} open={open} t={t} route={route}/>
           </Suspense>
+        ) : page === "invoices" && !permitted.can_view_sales_history ? (
+          <p class="secondary-view">{t("You don’t have access to invoice history.", "ليس لديك صلاحية عرض سجل الفواتير.")}</p>
         ) : (page === "invoices" || page === "payments") && store ? (
           <Suspense
             fallback={
@@ -715,6 +721,7 @@ function App() {
           >
             <Secondary
               page={page}
+              route={route}
               store={store}
               sessionName={session?.name}
               currency={currency}
@@ -731,6 +738,8 @@ function App() {
               } : undefined}
             />
           </Suspense>
+        ) : page === "documents" ? (
+          <p class="secondary-view">{storeProblem || t("You don’t have access to purchasing.", "ليس لديك صلاحية المشتريات.")}</p>
         ) : page === "invoices" || page === "payments" ? (
           <p class="secondary-view">{storeProblem}</p>
         ) : null}

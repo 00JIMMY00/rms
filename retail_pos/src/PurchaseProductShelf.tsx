@@ -23,7 +23,7 @@ export function PurchaseProductShelf({
   const user = document.getElementById("app")?.dataset.user || "";
   const key = "rms-retail:" + user + ":purchase-catalog-view";
   const [view, setView] = useState<ShelfView>(() =>
-    readJSON<string>("localStorage", key) === "grid" ? "grid" : "list",
+    readJSON<string>("localStorage", key) === "list" ? "list" : "grid",
   );
   const changeView = (choice: ShelfView) => {
     setView(choice);
@@ -36,7 +36,7 @@ export function PurchaseProductShelf({
       aria-label={t("Purchase products", "أصناف الشراء")}
     >
       <header>
-        <span>{t("Products", "الأصناف")}</span>
+        <h2><Icon name="grid" size={17} />{t("Products", "الأصناف")}</h2>
         <div
           class="pr-view-options"
           role="group"

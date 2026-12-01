@@ -242,6 +242,7 @@ def workspace(store, kind=None, search="", start=0):
 		has_more=has_more,
 		can_create_supplier=bool(frappe.has_permission("Supplier", "create")),
 		can_submit=bool(kind and frappe.has_permission(kind, "submit")),
+		can_write=bool(kind and frappe.has_permission(kind, "write")),
 		create=[
 			dt
 			for dt in types
@@ -257,6 +258,38 @@ def workspace(store, kind=None, search="", start=0):
 		bank_tenders=bank_tenders,
 		currency=frappe.get_cached_value("Company", context.company, "default_currency"),
 		can_post_purchase=bool(frappe.has_permission("Purchase Invoice", "submit")),
+	)
+
+
+@frappe.whitelist()
+def purchase_invoice_details(store, name):
+	pos.require_pos_action("can_use_retail_documents")
+	context = store_context(store)
+	doc = frappe.get_doc("Purchase Invoice", name)
+	doc.check_permission("read")
+	if doc.rms_document_store != store or doc.company != context.company:
+		frappe.throw(_("Document is outside the selected store."), frappe.PermissionError)
+	return dict(
+		supplier=doc.supplier_name or doc.supplier,
+		date=doc.posting_date,
+		reference=doc.bill_no,
+		due_date=doc.due_date,
+		status=doc.status,
+		docstatus=int(doc.docstatus),
+		modified=str(doc.modified),
+		currency=doc.currency,
+		subtotal=doc.net_total,
+		taxes=doc.total_taxes_and_charges,
+		rounding=doc.rounding_adjustment if doc.rounded_total else 0,
+		total=doc.rounded_total or doc.grand_total,
+		outstanding=doc.outstanding_amount if doc.docstatus == 1 else None,
+		can_edit=doc.docstatus == 0 and doc.has_permission("write"),
+		can_submit=doc.docstatus == 0 and doc.has_permission("submit"),
+		items=[
+			dict(code=row.item_code, title=row.item_name, qty=row.qty, uom=row.uom,
+			     barcode=row.get("barcode"), rate=row.rate, amount=row.amount)
+			for row in doc.items
+		],
 	)
 
 

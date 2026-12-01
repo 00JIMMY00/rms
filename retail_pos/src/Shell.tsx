@@ -12,6 +12,7 @@ import { LayoutStudio } from "./LayoutStudio";
 import { heightFor, layoutFor, withLayout, type CartLayout, type SavedView } from "./cartLayout";
 import "./reference.css";
 import "./future.css";
+import "./workstation.css";
 import {Commands, type Command} from "./Commands";
 
 export type Page = "pos" | "invoices" | "payments" | "settings" | "documents";
@@ -233,8 +234,13 @@ function Sidebar({ p, t }: { p: ShellProps; t: Translate }) {
   );
 }
 
-function Cart({p,t,format,openStudio}: {
-  p: ShellProps; t: Translate; format(n:number):string; openStudio():void;
+function Cart({ p, t, format, openStudio, focusSearch, children }: {
+  p: ShellProps;
+  t: Translate;
+  format(n: number): string;
+  openStudio(): void;
+  focusSearch(): void;
+  children: ComponentChildren;
 }) {
   const disabled = (action: ShellAction) =>
     p.busy || p.allowed?.[action] === false;
@@ -243,8 +249,9 @@ function Cart({p,t,format,openStudio}: {
     p.awaitingListPrice || value === null ? "—" : format(value);
   return (
     <section class={p.returnMode ? "sale-panel refund-cart" : "sale-panel"}>
+      <div class="sale-context">{children}</div>
       {p.batchActions}
-      <DynamicCart p={p} format={amount} openStudio={openStudio}/>
+      <DynamicCart p={p} format={amount} openStudio={openStudio} focusSearch={focusSearch} />
       <div class="register-footer">
         <div class="footer-count">
           <strong>{p.lines.length}</strong>
@@ -279,6 +286,7 @@ function Cart({p,t,format,openStudio}: {
           >
             <Icon name="hold" size={16} />
             <span>{t("Hold", "تعليق")}</span>
+            <kbd>F8</kbd>
           </button>
           {p.allowed?.returnMode && <button aria-pressed={!!p.returnMode} class={p.returnMode ? "tool-active" : ""}
             disabled={p.busy} title={t("Return without invoice", "إرجاع بدون فاتورة")} onClick={() => p.onAction("returnMode")}>
@@ -428,6 +436,7 @@ function Catalog({
   return (
     <aside class={"catalog-panel " + (mobile ? "mobile-open" : "")}>
       <div class="catalog-heading">
+        <Icon name="grid" size={17} />
         <h2>{p.catalogBasePrices ? t("Products · base prices", "الأصناف · الأسعار الأساسية") : t("Products", "الأصناف")}</h2>
         <small>{filtered.length}</small>
         {p.onCreateItem && <button type="button" class="icon-button" title={t("Create item","إنشاء صنف")} aria-label={t("Create item","إنشاء صنف")} onClick={p.onCreateItem}><Icon name="plus" size={16}/></button>}
@@ -462,7 +471,7 @@ function Catalog({
           aria-pressed={onlyFavorites}
           onClick={() => setOnlyFavorites(!onlyFavorites)}
         >
-          ★
+          <Icon name="star" size={16} />
         </button>
         <div class="view-toggle">
           {(["grid", "list"] as const).map((mode) => (
@@ -534,7 +543,7 @@ function Catalog({
               </div>
               <div class="product-info">
                 <strong>{product.title}</strong>
-                <small>{product.uom}</small>
+                <small dir="auto">{[product.item_code, product.uom].filter(Boolean).join(" · ")}</small>
                 <div>
                   <b>
                     {product.price !== null
@@ -564,7 +573,7 @@ function Catalog({
                 aria-pressed={favorite}
                 onClick={() => toggleFavorite(product.name)}
               >
-                {favorite ? "★" : "☆"}
+                <Icon name="star" size={15} />
               </button>
             </div>
           );
@@ -614,6 +623,7 @@ function Register({
   const [mobileOpen, setMobileOpen] = useState(false);
   const [isNarrow, setIsNarrow] = useState(() => matchMedia("(max-width: 899px)").matches);
   const search = useRef<HTMLInputElement>(null);
+  const catalogToggle = useRef<HTMLButtonElement>(null);
   const catalogVisible = isNarrow ? mobileOpen : p.preferences.showCatalog;
   const [commandsOpen, setCommandsOpen] = useState(false);
   const night = p.preferences.theme !== "day";
@@ -735,19 +745,27 @@ function Register({
     return () => media.removeEventListener("change", handle);
   }, []);
   useLayoutEffect(() => {
-    if (!mobileOpen) return;
+    if (!mobileOpen || p.dialogOpen || columnsOpen || commandsOpen) return;
     const handle = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !p.dialogOpen && !columnsOpen)
+      if (event.key === "Escape" && !event.defaultPrevented) {
         setMobileOpen(false);
+        catalogToggle.current?.focus();
+      }
     };
     document.addEventListener("keydown", handle);
     return () => document.removeEventListener("keydown", handle);
-  }, [mobileOpen, p.dialogOpen, columnsOpen]);
+  }, [mobileOpen, p.dialogOpen, columnsOpen, commandsOpen]);
   useEffect(() => {
     setQuery("");
     setSearchOpen(false);
     setMobileOpen(false);
   }, [p.order, p.store]);
+  useLayoutEffect(() => {
+    if (mobileOpen) document.querySelector<HTMLButtonElement>(".close-catalog")?.focus();
+  }, [mobileOpen]);
+  useLayoutEffect(() => {
+    if (searchActive) document.getElementById("shell-option-" + searchIndex)?.scrollIntoView({ block: "nearest" });
+  }, [searchIndex, searchActive]);
   function toggleCatalog() {
     if (isNarrow) setMobileOpen(!mobileOpen);
     else
@@ -772,38 +790,10 @@ function Register({
   return (
     <>
       <div class="register-toolbar">
-        <label
-          class="order-select-wrapper"
-          title={t("Switch order", "تبديل الطلب")}
-        >
-          <Icon name="receipt" size={16} />
-          <select
-            aria-label={t("Current order", "الطلب الحالي")}
-            value={p.order}
-            disabled={p.busy}
-            onChange={(e) => p.onOrder(e.currentTarget.value)}
-          >
-            {!p.orders.some((order) => order.name === p.order) && (
-              <option value={p.order}>
-                {p.returnMode ? t("Return without invoice", "إرجاع بدون فاتورة") : p.order || t("New sale", "بيع جديد")}
-              </option>
-            )}
-            {p.orders.map((order) => (
-              <option key={order.name} value={order.name}>
-                {order.title}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button
-          class="toolbar-new"
-          disabled={!allowed("new")}
-          title={t("New sale", "بيع جديد")}
-          aria-label={t("New sale", "بيع جديد")}
-          onClick={() => p.onAction("new")}
-        >
-          <Icon name="plus" size={17} />
-        </button>
+        <div class="workstation-title">
+          <h1>{t("Point of sale", "نقطة البيع")}</h1>
+          <span title={p.store}>{p.store}</span>
+        </div>
         <div class="register-search">
           <Icon name="search" size={17} />
           <input
@@ -923,40 +913,6 @@ function Register({
           )}
         </div>
         <button
-          class="toolbar-customer shell-chooser"
-          disabled={!allowed("customer")}
-          title={t("Customer · F4", "العميل · F4")}
-          onClick={() => p.onAction("customer")}
-        >
-          <Icon name="user" size={16} />
-          <span>{p.customer || t("Customer", "العميل")}</span>
-          <Icon name="chevronDown" size={12} />
-        </button>
-        <button
-          class="toolbar-prices shell-chooser"
-          disabled={!allowed("context")}
-          title={t(
-            "Order context and price list",
-            "إعدادات الطلب وقائمة الأسعار"
-          )}
-          onClick={() => p.onAction("context")}
-        >
-          <Icon name="tag" size={15} />
-          <span>{t("Price list", "قائمة الأسعار")} · {p.priceList}</span>
-          <Icon name="chevronDown" size={12} />
-        </button>
-        <button
-          class="toolbar-icon layout-launcher"
-          aria-label={t("Customize layout", "تخصيص التخطيط")}
-          aria-expanded={columnsOpen}
-          title={t("Customize columns · Ctrl+Shift+L", "تخصيص الأعمدة · Ctrl+Shift+L")}
-          onClick={() => setColumnsOpen(true)}
-        >
-          <Icon name="columns" size={17} />
-          <span>{t("Layout", "تخطيط")}</span>
-          <small>{layout.columns.filter(column => column.visible).length}</small>
-        </button>
-        <button
           class={
             "toolbar-icon catalog-toggle " + (catalogVisible ? "active" : "")
           }
@@ -965,20 +921,30 @@ function Register({
             "Toggle product catalog",
             "إظهار أو إخفاء كاتالوج الأصناف"
           )}
+          ref={catalogToggle}
           aria-pressed={catalogVisible}
           onClick={toggleCatalog}
         >
           <Icon name="grid" size={18} />
+          <span>{t("Catalog", "الكتالوج")}</span>
         </button>
         <button class="toolbar-icon theme-toggle" title={night?t("Switch to daylight theme","التبديل للمظهر النهاري"):t("Switch to night theme","التبديل للمظهر الليلي")} onClick={toggleTheme}><Icon name={night?"sun":"moon"} size={17}/></button>
-        <button class="toolbar-icon command-launcher" title={t("Quick actions · Ctrl+K","إجراءات سريعة · Ctrl+K")} aria-label={t("Quick actions","إجراءات سريعة")} onClick={()=>setCommandsOpen(true)}><Icon name="command" size={17}/></button>
+        <button
+          class="toolbar-icon command-launcher"
+          title={t("Quick actions · Ctrl+K", "إجراءات سريعة · Ctrl+K")}
+          aria-label={t("Quick actions", "إجراءات سريعة")}
+          onClick={() => setCommandsOpen(true)}
+        >
+          <Icon name="command" size={17} />
+          <span>{t("Quick actions", "إجراءات سريعة")}</span>
+        </button>
         <button
           class={"workspace-status "+(p.workspaceSaved===false?"storage-error":"")}
           disabled={!allowed("session")}
           title={t("Cashier session", "وردية الكاشير")}
           onClick={() => p.onAction("session")}
         >
-          <i/>{p.workspaceSaved===false?t("Unsaved","غير محفوظ"):p.sessionLabel}
+          <i aria-hidden="true" />{p.workspaceSaved===false?t("Unsaved","غير محفوظ"):p.sessionLabel}
         </button>
       </div>
       <div
@@ -986,7 +952,78 @@ function Register({
           "pos-layout " + (!p.preferences.showCatalog ? "catalog-hidden " : "") + (p.rowInspector ? "has-inspector" : "")
         }
       >
-        <Cart key={p.order} p={p} t={t} format={format} openStudio={()=>setColumnsOpen(true)} />
+        <Cart key={p.order} p={p} t={t} format={format} openStudio={()=>setColumnsOpen(true)} focusSearch={focus}>
+          <label
+            class="order-select-wrapper"
+            title={t("Switch order", "تبديل الطلب")}
+          >
+            <Icon name="receipt" size={16} />
+            <select
+              aria-label={t("Current order", "الطلب الحالي")}
+              value={p.order}
+              disabled={p.busy}
+              onChange={(e) => p.onOrder(e.currentTarget.value)}
+            >
+              {!p.orders.some((order) => order.name === p.order) && (
+                <option value={p.order}>
+                  {p.returnMode ? t("Return without invoice", "إرجاع بدون فاتورة") : p.order || t("New sale", "بيع جديد")}
+                </option>
+              )}
+              {p.orders.map((order) => (
+                <option key={order.name} value={order.name}>
+                  {order.title}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            class="toolbar-new"
+            disabled={!allowed("new")}
+            title={t("New sale", "بيع جديد")}
+            aria-label={t("New sale", "بيع جديد")}
+            onClick={() => p.onAction("new")}
+          >
+            <Icon name="plus" size={17} />
+          </button>
+          <button
+            class="toolbar-customer shell-chooser"
+            disabled={!allowed("customer")}
+            title={[p.customer, t("Customer · F4", "العميل · F4")].filter(Boolean).join(" · ")}
+            onClick={() => p.onAction("customer")}
+          >
+            <Icon name="user" size={16} />
+            <span class="context-value">
+              <small>{t("Customer", "العميل")}</small>
+              <b dir="auto">{p.customer || t("Customer", "العميل")}</b>
+            </span>
+            <kbd>F4</kbd>
+          </button>
+          <button
+            class="toolbar-prices shell-chooser"
+            disabled={!allowed("context")}
+            aria-label={t("Price list", "قائمة الأسعار") + " · " + p.priceList}
+            title={t("Order context and price list", "إعدادات الطلب وقائمة الأسعار") + " · " + p.priceList}
+            onClick={() => p.onAction("context")}
+          >
+            <Icon name="tag" size={15} />
+            <span class="context-value">
+              <small>{t("Price list", "قائمة الأسعار")}</small>
+              <b dir="auto">{p.priceList}</b>
+            </span>
+            <Icon name="chevronDown" size={12} />
+          </button>
+          <button
+            class="toolbar-icon layout-launcher"
+            aria-label={t("Customize layout", "تخصيص التخطيط")}
+            aria-expanded={columnsOpen}
+            title={t("Customize columns · Ctrl+Shift+L", "تخصيص الأعمدة · Ctrl+Shift+L")}
+            onClick={() => setColumnsOpen(true)}
+          >
+            <Icon name="columns" size={17} />
+            <span>{t("Layout", "تخطيط")}</span>
+            <small>{layout.columns.filter(column => column.visible).length}</small>
+          </button>
+        </Cart>
         {p.rowInspector ? <aside class="catalog-panel mobile-open">{p.rowInspector}</aside> : <Catalog
           key={p.store + ":" + p.cashier}
           p={p}
@@ -994,7 +1031,7 @@ function Register({
           format={format}
           matches={matches}
           mobile={mobileOpen}
-          close={toggleCatalog}
+          close={() => { toggleCatalog(); catalogToggle.current?.focus(); }}
           resetSearch={() => setQuery("")}
         />}
       </div>

@@ -1,10 +1,12 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
+import type { RegisterRoute } from "./routes";
 import { Icon, type IconName } from "./Icon";
 
 export type Translate = (en: string, ar: string) => string;
 export type SecondaryProps = {
   page: "invoices" | "sales" | "payments" | "returns" | "expenses" | "reports";
+  route: RegisterRoute;
   store: string;
   sessionName?: string | null;
   currency: string;

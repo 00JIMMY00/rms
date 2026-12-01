@@ -1,5 +1,6 @@
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import { Icon, type IconName } from "./Icon";
+import { registerPath } from "./routes";
 import { rpc } from "./api";
 import { AccountSettlement } from "./AccountSettlement";
 import { ReceiptDialog } from "./ReceiptDialog";
@@ -36,17 +37,26 @@ interface Invoice {
   receivable_reduction?: number;
 }
 
-function Invoices({ store, currency, sessionName, lang, permissions, page, startReturn }: SecondaryProps) {
+function Invoices({ store, currency, sessionName, lang, permissions, page, startReturn, route }: SecondaryProps) {
   const t: Translate = (en, ar) => (lang === "ar" ? ar : en);
   const data = useResource(() => rpc<Invoice[]>("rms.api.retail_activity.invoices", { store }), [store]);
   const [settling, setSettling] = useState("");
-  const [filter, setFilter] = useState("all");
+  const status = route.section === "view" ? route.params.get("status") : route.section;
+  const filter = status === "paid" || status === "partial" || status === "unpaid" || status === "returned" ? status : "all";
+  const listPath = filter === "all" ? registerPath("invoices") : registerPath("invoices", filter);
   const [query, setQuery] = useState("");
   const [offset, setOffset] = useState(0);
-  const [receipt, setReceipt] = useState<Invoice>();
+  const receiptName = route.section === "view" ? route.name : "";
+  function openReceipt(row: Invoice) {
+    const path = registerPath("invoices", "view", row.name);
+    route.go(filter === "all" ? path : path + "?status=" + filter);
+  }
+  const closeReceipt = () => route.go(listPath, { up: true });
+  useEffect(() => setOffset(0), [filter]);
   const [returnInvoice, setReturnInvoice] = useState("");
   const [notice, setNotice] = useState("");
   const list = data.value || [];
+  const receipt = receiptName ? list.find(row => row.name === receiptName) : undefined;
   const labels = {
     all: t("All invoices", "كل الفواتير"),
     paid: t("Paid", "مدفوعة"),
@@ -138,10 +148,7 @@ function Invoices({ store, currency, sessionName, lang, permissions, page, start
               <button
                 key={key}
                 class={filter === key ? "is-active" : ""}
-                onClick={() => {
-                  setFilter(key);
-                  setOffset(0);
-                }}
+                onClick={() => route.go(key === "all" ? registerPath("invoices") : registerPath("invoices", key))}
               >
                 {label}
                 <span>{key === "all" ? list.length : byStatus(key).length}</span>
@@ -188,7 +195,7 @@ function Invoices({ store, currency, sessionName, lang, permissions, page, start
               {rows.slice(pageNo * 8, (pageNo + 1) * 8).map((row) => (
                 <tr key={row.name}>
                   <td>
-                    <button class="secondary-invoice-link" onClick={() => setReceipt(row)}>
+                    <button class="secondary-invoice-link" onClick={() => openReceipt(row)}>
                       {row.name}
                       <Icon name="receipt" size={14} />
                     </button>
@@ -244,7 +251,7 @@ function Invoices({ store, currency, sessionName, lang, permissions, page, start
                         title={t("Print receipt", "طباعة الإيصال")}
                         aria-label={t("Print receipt", "طباعة الإيصال")}
                         disabled={!row.order || !canPrint}
-                        onClick={() => setReceipt(row)}
+                        onClick={() => openReceipt(row)}
                       >
                         <Icon name="printer" size={17} />
                       </button>
@@ -259,7 +266,7 @@ function Invoices({ store, currency, sessionName, lang, permissions, page, start
                       >
                         <Icon name="return" size={17} />
                       </button>
-                      <button class="secondary-open-button" onClick={() => setReceipt(row)}>
+                      <button class="secondary-open-button" onClick={() => openReceipt(row)}>
                         {t("Open", "فتح")}
                       </button>
                     </div>
@@ -282,7 +289,7 @@ function Invoices({ store, currency, sessionName, lang, permissions, page, start
                 class="secondary-button"
                 onClick={() => {
                   setQuery("");
-                  setFilter("all");
+                  route.go(registerPath("invoices"));
                 }}
               >
                 {t("Clear filters", "مسح الفلاتر")}
@@ -322,17 +329,25 @@ function Invoices({ store, currency, sessionName, lang, permissions, page, start
           </div>
         </ActivityDialog>
       )}
+      {receiptName && !receipt && (
+        <ActivityDialog title={receiptName} close={closeReceipt}>
+          {data.error ? <Problem t={t} message={data.error} retry={data.reload} /> : data.value
+            ? <p class="modal-body">{t("This invoice is unavailable in the current store’s recent history.", "هذه الفاتورة غير متاحة في سجل هذا الفرع.")}</p>
+            : <p class="modal-body" role="status">{t("Loading invoice…", "جارٍ تحميل الفاتورة…")}</p>}
+        </ActivityDialog>
+      )}
       {receipt &&
         (receipt.order ? (
           <ReceiptDialog
+            key={receipt.name}
             invoice={receipt.name}
             order={receipt.order}
             t={t}
-            onClose={() => setReceipt(undefined)}
+            onClose={closeReceipt}
             printable={canPrint}
           />
         ) : (
-          <ActivityDialog title={receipt.name} close={() => setReceipt(undefined)}>
+          <ActivityDialog title={receipt.name} close={closeReceipt}>
             <div class="modal-body activity-form">
               <strong>{receipt.party}</strong>
               <span>

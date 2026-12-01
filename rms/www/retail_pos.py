@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+from urllib.parse import urlencode
 
 import frappe
 from frappe.sessions import get_csrf_token
@@ -12,7 +13,9 @@ sitemap = 0
 
 def get_context(context):
 	if frappe.session.user == "Guest":
-		frappe.redirect("/login?redirect-to=%2Fretail-pos")
+		request = frappe.local.request
+		path = (request.full_path if request.query_string else request.path) if request else "/retail-pos"
+		frappe.redirect("/login?" + urlencode({"redirect-to": path}))
 	context.terminal_locked = bool(profile(allow_locked=True).terminal_locked)
 	assets = Path(frappe.get_app_path("rms", "public", "retail-pos", "manifest.json"))
 	entry = json.loads(assets.read_text())["src/main.tsx"]

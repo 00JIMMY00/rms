@@ -1,0 +1,147 @@
+/* Purchasing list and invoice details fill the work area beside the POS navigation. */
+.pr-entry:not([hidden]) {
+  display: contents;
+}
+.retail-workspace:has(.pi-screen) > .secondary-toolbar {
+  display: none;
+}
+.pi-screen:not([hidden]) {
+  display: block;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  background: var(--fx-bg);
+  color: var(--fx-text);
+  font-variant-numeric: tabular-nums;
+}
+.pi-inner {
+  width: min(100%, 1440px);
+  padding: clamp(12px, 2vw, 28px);
+  margin-inline: auto;
+}
+.pi-screen :is(h1, h2, p, dl, dd) {
+  margin: 0;
+}
+.pi-screen :is(.pi-back, .pi-row-action) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--fx-line);
+  border-radius: 7px;
+  background: var(--fx-elevated);
+  color: var(--fx-text);
+  font: inherit;
+  font-weight: 650;
+  text-decoration: none;
+  cursor: pointer;
+}
+.pi-screen :is(.pi-back, .pi-row-action) {
+  background: transparent;
+  color: var(--fx-accent);
+}
+.pi-screen :is(.pi-back, .pi-row-action):hover {
+  color: var(--fx-accent);
+  background: var(--fx-accent-soft);
+  border-color: var(--fx-accent);
+}
+.pi-screen :is(.pi-back, .pi-row-action):active {
+  filter: brightness(.9);
+}
+[dir="rtl"] .pi-screen :is(.pi-back, .pi-row-action) svg {
+  transform: scaleX(-1);
+}
+/* Preserve the invoice list. Opened rows use the shared Purchasing register. */
+.pi-history .pi-inner > .pi-heading { margin-block: 14px 18px; }
+.pi-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.pi-heading-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 10px;
+  border: 1px solid var(--fx-line);
+  background: var(--fx-accent-soft);
+  color: var(--fx-accent);
+}
+.pi-heading h1 { font-size: clamp(1.2rem, 2.3vw, 1.9rem); }
+.pi-history .rh-history {
+  max-height: none;
+  border: 1px solid var(--fx-line);
+  border-radius: 10px;
+  background: var(--fx-panel);
+}
+.pi-history .rh-scroll :is(th, td) { padding: 10px 12px; }
+.pi-history .rh-scroll tr:nth-child(even) td { background: var(--fx-row-alt); }
+.pi-history .rh-scroll tr td:last-child { text-align: end; }
+.pi-history .rh-scroll tr td:last-child > * + * { margin-inline-start: 6px; }
+
+.pr-readonly .pr-saved-status, .pr-view-label {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  font-size: .85rem;
+}
+.pr-saved-status > bdi { font-weight: 700; }
+.pr-view-label { color: var(--fx-muted); }
+[dir="rtl"] .pr-back svg { transform: scaleX(-1); }
+.pr-readonly .pr-details input { cursor: text; }
+.pr-readonly .pr-custom-table th { padding: 6px; }
+.pr-readonly .pr-invoice-balance {
+  display: grid;
+  gap: 2px;
+  padding-inline-start: 8px;
+  border-inline-start: 1px solid var(--fx-line);
+}
+.pr-invoice-balance small { color: var(--fx-muted); }
+.pr-view-message { padding: 12px; color: var(--fx-muted); }
+.pr-screen-filtered { display: none; }
+@media (max-width: 600px) {
+  .pi-history .rh-scroll tr > :last-child {
+    position: sticky;
+    inset-inline-end: 0;
+    background: var(--fx-panel);
+    border-inline-start: 1px solid var(--fx-line);
+  }
+  .pi-history .rh-scroll tr > th:last-child { background: var(--fx-elevated); }
+  .pi-history .rh-scroll tr td:last-child > * + * {
+    margin: 4px 0 0;
+  }
+  .pi-history .rh-scroll tr td:last-child > * { display: flex; min-width: max-content; }
+  .pr-readonly .pr-document-head { flex-wrap: wrap; justify-content: flex-start; gap: 4px 10px; }
+  .pr-readonly .pr-saved-status { font-size: .8rem; }
+}
+@media print {
+  .app-shell.dense-register:has(.pr-readonly) :is(.main-shell, .workspace, .pr-readonly, .pr-form, .pr-workspace, .pr-cart, .pr-cart-scroll) {
+    display: block !important;
+    height: auto;
+    width: auto;
+    max-height: none;
+    margin: 0;
+    overflow: visible;
+  }
+  .pr-readonly {
+    --fx-bg: white;
+    --fx-panel: white;
+    --fx-elevated: #eee;
+    --fx-line: #aaa;
+    --fx-text: #111;
+    --fx-muted: #333;
+    --fx-input: white;
+    --fx-footer: white;
+  }
+  .pr-readonly :is(.pr-search, .pr-back, .pr-print, .pr-view-message, .pr-emblem) { display: none; }
+  .pr-readonly .pr-custom-table { width: 100% !important; table-layout: auto; }
+  .pr-readonly .pr-custom-table col { width: auto !important; }
+  .pr-readonly .pr-screen-filtered { display: table-row; }
+  .pr-readonly .pr-custom-table tr { break-inside: avoid; }
+}

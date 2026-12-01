@@ -1,6 +1,7 @@
 import { usePurchaseColumns } from "./PurchaseCartColumns";
 import { SupplierPicker, type Supplier } from "./SupplierPicker";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { registerPath, type RegisterRoute } from "./routes";
 import { rpc, transactionId } from "./api";
 import {
   ActivityDialog,
@@ -13,6 +14,7 @@ import { Icon } from "./Icon";
 import "./secondary.css";
 import "./retail-documents.css";
 import "./purchase-history.css";
+import "./purchase-invoice.css";
 import { PurchaseProductShelf } from "./PurchaseProductShelf";
 
 const api = "rms.api.retail_documents.";
@@ -44,7 +46,19 @@ type Workspace = {
   create: string[];
   targets: string[];
   can_submit: boolean;
+  can_write?: boolean;
   can_create_supplier?: boolean;
+};
+type PurchaseDetails = {
+  supplier: string;
+  date: string;
+  reference?: string;
+  status: string;
+  docstatus: number;
+  currency: string;
+  total: number;
+  outstanding: number | null;
+  items: { code: string; title: string; qty: number; uom: string; barcode?: string; rate: number; amount: number }[];
 };
 type Line = {
   barcode?: string;
@@ -55,6 +69,7 @@ type Line = {
   uom?: string;
   material_request_item?: string;
   maxQty?: number;
+  amount?: number;
 };
 const link = (kind: string, name: string) =>
   "/app/" +
@@ -128,40 +143,63 @@ export default function RetailDocuments({
   store,
   open,
   t,
+  route,
 }: {
   store: string;
   open: boolean;
   brand?: string;
   orderType?: string;
   t: Translate;
+  route: RegisterRoute;
 }) {
   const initial = useResource(
     () => rpc<Workspace>(api + "workspace", { store }),
     [store],
   );
   const access = initial.value;
-  const [entry, setEntry] = useState<{
-    kind: string;
-    source?: string;
-    version: number;
-  }>();
-  const [panel, showPanel] = useState("");
+  const panel = route.section === "invoices" ? invoice : route.section === "material-requests" ? request : "";
+  const viewing = panel === invoice ? route.name : "";
+  const requestedKind = route.section === "new-material-request" ? request
+    : route.section === "new-invoice" || route.section === "from-request" ? invoice : "";
+  const requestedSource = route.section === "from-request" ? route.name : "";
+  const [lastEditor, rememberEditor] = useState({ kind: requestedKind, source: requestedSource });
+  const [revision, revise] = useState(0);
   const [notice, notify] = useState("");
   useEffect(() => {
     if (!notice) return;
     const timeout = setTimeout(() => notify(""), 6000);
     return () => clearTimeout(timeout);
   }, [notice]);
+  const historyTrigger = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    if (panel) return;
+    rememberEditor({ kind: requestedKind, source: requestedSource });
+    historyTrigger.current?.focus();
+    historyTrigger.current = null;
+  }, [panel, requestedKind, requestedSource]);
   const beforeReplace = useRef<(() => boolean) | null>(null);
   const initialKind = access?.create.includes(invoice)
     ? invoice
     : access?.create.includes(request)
       ? request
       : "";
-  const current = entry?.kind || initialKind;
+  const editor = panel ? lastEditor : { kind: requestedKind, source: requestedSource };
+  const current = editor.kind || initialKind;
+  const editorPath = (kind: string, source?: string) =>
+    source ? registerPath("documents", "from-request", source)
+      : kind === invoice ? registerPath("documents", "new-invoice")
+      : kind === request ? registerPath("documents", "new-material-request") : registerPath("documents");
   function replace(kind: string, source?: string) {
-    setEntry((prev) => ({ kind, source, version: (prev?.version || 0) + 1 }));
-    showPanel("");
+    revise(value => value + 1);
+    route.go(editorPath(kind, source));
+  }
+  function openHistory(kind: string) {
+    const active = document.activeElement;
+    historyTrigger.current = active instanceof HTMLElement ? active : null;
+    route.go(registerPath("documents", kind === invoice ? "invoices" : "material-requests"));
+  }
+  function closeHistory() {
+    route.go(editorPath(lastEditor.kind, lastEditor.source), { up: true });
   }
   if (initial.error)
     return <Problem t={t} message={initial.error} retry={initial.reload} />;
@@ -169,55 +207,66 @@ export default function RetailDocuments({
     return (
       <p role="status">{t("Loading purchasing…", "جارٍ تحميل المشتريات…")}</p>
     );
+  if ((panel && !access.types.includes(panel)) || (!panel && requestedKind && !access.create.includes(requestedKind))) {
+    return <div class="rh-readonly">
+      <Problem t={t} message={t("You don’t have access to this purchasing screen.", "ليس لديك صلاحية لهذه الشاشة.")} />
+      <button type="button" class="button secondary" onClick={() => route.go(registerPath("documents"), { up: true })}>
+        {t("Back to purchasing", "العودة إلى المشتريات")}
+      </button>
+    </div>;
+  }
   return (
     <>
-      {open && current ? (
-        <PurchaseEditor
-          key={entry?.version || 0}
-          store={store}
-          kind={current}
-          source={entry?.source}
-          workspace={access}
-          t={t}
-          beforeReplace={beforeReplace}
-          historyOpen={!!panel}
-          openHistory={showPanel}
-          close={(kind) => replace(kind || initialKind)}
-          saved={(name, posted) => {
-            notify(
-              (current === request
-                ? t("Submitted", "تم الاعتماد")
-                : posted
-                  ? t("Posted", "تم الترحيل")
-                  : t("Draft saved", "تم حفظ المسودة")) +
-                " · " +
-                name,
-            );
-            replace(current);
-          }}
-        />
-      ) : (
-        <div class="rh-readonly">
-          <p>
-            {!open
-              ? t(
-                  "Open a shift to enter a purchase.",
-                  "افتح وردية لإدخال عملية شراء.",
-                )
-              : t(
-                  "You have view-only access to purchasing.",
-                  "لديك صلاحية عرض المشتريات فقط.",
-                )}
-          </p>
-          {access.types.map((kind) => (
-            <button class="button secondary" onClick={() => showPanel(kind)}>
-              {kind === invoice
-                ? t("Invoices", "الفواتير")
-                : t("Material requests", "طلبات المواد")}
-            </button>
-          ))}
-        </div>
-      )}
+      <div class="pr-entry" hidden={panel === invoice}>
+        {open && access.create.includes(current) ? (
+          <PurchaseEditor
+            key={current + ":" + editor.source + ":" + revision}
+            store={store}
+            kind={current}
+            source={editor.source || undefined}
+            workspace={access}
+            t={t}
+            beforeReplace={beforeReplace}
+            historyOpen={!!panel}
+            openHistory={openHistory}
+            close={(kind) => replace(kind || initialKind)}
+            saved={(name, posted) => {
+              notify(
+                (current === request
+                  ? t("Submitted", "تم الاعتماد")
+                  : posted
+                    ? t("Posted", "تم الترحيل")
+                    : t("Draft saved", "تم حفظ المسودة")) +
+                  " · " +
+                  name,
+              );
+              if (editor.source) replace(current);
+              else revise(value => value + 1);
+            }}
+          />
+        ) : (
+          <div class="rh-readonly">
+            <p>
+              {!open
+                ? t(
+                    "Open a shift to enter a purchase.",
+                    "افتح وردية لإدخال عملية شراء.",
+                  )
+                : t(
+                    "You have view-only access to purchasing.",
+                    "لديك صلاحية عرض المشتريات فقط.",
+                  )}
+            </p>
+            {access.types.map((kind) => (
+              <button class="button secondary" onClick={() => openHistory(kind)}>
+                {kind === invoice
+                  ? t("Invoices", "الفواتير")
+                  : t("Material requests", "طلبات المواد")}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
       {notice && (
         <div role="status" class="rd-result rh-notice">
           {notice}
@@ -237,7 +286,12 @@ export default function RetailDocuments({
           kind={panel}
           open={open}
           t={t}
-          close={() => showPanel("")}
+          close={closeHistory}
+          viewing={viewing}
+          showInvoice={(name) => route.go(
+            name ? registerPath("documents", "invoices", name) : registerPath("documents", "invoices"),
+            name ? undefined : { up: true },
+          )}
           start={(kind, source) => {
             if (!beforeReplace.current || beforeReplace.current()) {
               notify("");
@@ -270,6 +324,8 @@ function HistoryPanel({
   close,
   start,
   notify,
+  viewing,
+  showInvoice,
 }: {
   store: string;
   kind: string;
@@ -278,6 +334,8 @@ function HistoryPanel({
   close(): void;
   start(kind: string, source?: string): void;
   notify(text: string): void;
+  viewing: string;
+  showInvoice(name: string): void;
 }) {
   const buying = kind === invoice;
   const [query, filter] = useState(""),
@@ -351,6 +409,11 @@ function HistoryPanel({
       localStorage.setItem(storageKey, JSON.stringify(next));
     } catch {}
   }
+  const listBack = useRef<HTMLButtonElement>(null);
+  const invoiceTrigger = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (buying && !viewing) (invoiceTrigger.current?.isConnected ? invoiceTrigger.current : listBack.current)?.focus();
+  }, [viewing]);
   const [posting, post] = useState<Row>(),
     [draftPayments, setDraftPayments] = useState<Payment[]>([]);
   const [busy, working] = useState(false),
@@ -397,6 +460,7 @@ function HistoryPanel({
     }
   }
   function cell(col: HistoryColumn, row: Row) {
+    if (col === "name" && buying) return row.name;
     if (col === "name")
       return (
         <a href={link(kind, row.name)} target="_blank" rel="noopener">
@@ -426,188 +490,231 @@ function HistoryPanel({
   const title = buying
     ? t("Purchase invoices", "فواتير الشراء")
     : t("Material requests", "طلبات المواد");
-  return (
-    <ActivityDialog title={title} close={close} busy={busy}>
-      <section class="rh-history">
-        <div class="rh-tools">
-          <label class="rd-search">
-            <Icon name="search" size={16} />
-            <input
-              type="search"
-              value={query}
-              aria-label={t("Search documents", "بحث المستندات")}
-              placeholder={
-                buying
-                  ? t("Invoice or supplier", "الفاتورة أو المورد")
-                  : t("Request or requester", "الطلب أو مقدم الطلب")
-              }
-              onInput={(e) => {
-                filter(e.currentTarget.value);
-                move(0);
-              }}
-            />
-          </label>
-          <details class="rh-columns">
-            <summary>
-              <Icon name="columns" size={16} />
-              {t("Columns", "الأعمدة")}
-            </summary>
-            <div>
-              {all.map((c) => (
-                <label key={c}>
-                  <input
-                    type="checkbox"
-                    checked={columns.includes(c)}
-                    disabled={columns.length === 1 && columns[0] === c}
-                    onChange={() => toggle(c)}
-                  />
-                  {labels[c]}
-                </label>
-              ))}
-            </div>
-          </details>
-          {open && data?.create.includes(kind) && (
-            <button class="button primary" onClick={() => start(kind)}>
-              <Icon name="plus" size={15} />
-              {buying
-                ? t("New purchase", "شراء جديد")
-                : t("Request items", "طلب أصناف")}
-            </button>
-          )}
-        </div>
-        {history.error ? (
-          <Problem t={t} message={history.error} retry={history.reload} />
-        ) : !data ? (
-          <p class="rh-empty" role="status">
-            {t("Loading…", "جارٍ التحميل…")}
-          </p>
-        ) : !data.rows.length ? (
-          <p class="rh-empty">
-            {t("No matching documents", "لا توجد مستندات مطابقة")}
-          </p>
-        ) : (
-          <div class="rh-scroll">
-            <table>
-              <thead>
-                <tr>
+  const list = (
+    <section class="rh-history">
+      <div class="rh-tools">
+        <label class="rd-search">
+          <Icon name="search" size={16} />
+          <input
+            type="search"
+            value={query}
+            aria-label={t("Search documents", "بحث المستندات")}
+            placeholder={
+              buying
+                ? t("Invoice, supplier, or reference", "الفاتورة أو المورد أو المرجع")
+                : t("Request or requester", "الطلب أو مقدم الطلب")
+            }
+            onInput={(e) => {
+              filter(e.currentTarget.value);
+              move(0);
+            }}
+          />
+        </label>
+        <details class="rh-columns">
+          <summary>
+            <Icon name="columns" size={16} />
+            {t("Columns", "الأعمدة")}
+          </summary>
+          <div>
+            {all.map((c) => (
+              <label key={c}>
+                <input
+                  type="checkbox"
+                  checked={columns.includes(c)}
+                  disabled={columns.length === 1 && columns[0] === c}
+                  onChange={() => toggle(c)}
+                />
+                {labels[c]}
+              </label>
+            ))}
+          </div>
+        </details>
+        {open && data?.create.includes(kind) && (
+          <button class="button primary" onClick={() => start(kind)}>
+            <Icon name="plus" size={15} />
+            {buying
+              ? t("New purchase", "شراء جديد")
+              : t("Request items", "طلب أصناف")}
+          </button>
+        )}
+      </div>
+      {history.error ? (
+        <Problem t={t} message={history.error} retry={history.reload} />
+      ) : !data ? (
+        <p class="rh-empty" role="status">
+          {t("Loading…", "جارٍ التحميل…")}
+        </p>
+      ) : !data.rows.length ? (
+        <p class="rh-empty">
+          {t("No matching documents", "لا توجد مستندات مطابقة")}
+        </p>
+      ) : (
+        <div class="rh-scroll">
+          <table>
+            <thead>
+              <tr>
+                {columns.map((c) => (
+                  <th key={c}>{labels[c]}</th>
+                ))}
+                {(open || buying) && <th>{t("Actions", "إجراءات")}</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {data.rows.map((row) => (
+                <tr key={row.name}>
                   {columns.map((c) => (
-                    <th key={c}>{labels[c]}</th>
+                    <td key={c}>{cell(c, row)}</td>
                   ))}
-                  {open && <th>{t("Actions", "إجراءات")}</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {data.rows.map((row) => (
-                  <tr key={row.name}>
-                    {columns.map((c) => (
-                      <td key={c}>{cell(c, row)}</td>
-                    ))}
-                    {open && (
-                      <td>
-                        {row.docstatus === 0 && data.can_submit && (
+                  {(open || buying) && (
+                    <td>
+                      {buying && (
+                        <button class="pi-row-action" type="button" onClick={(event) => {
+                          invoiceTrigger.current = event.currentTarget;
+                          showInvoice(row.name);
+                        }}>
+                          {row.docstatus === 0 ? t("Open draft", "فتح المسودة") : t("View invoice", "عرض الفاتورة")}
+                          <Icon name="chevronRight" size={16} />
+                        </button>
+                      )}
+                      {buying && row.docstatus === 0 && data.can_write && (
+                        <a class="button secondary" href={link(invoice, row.name)} target="_blank" rel="noopener">
+                          <Icon name="edit" size={15} />{t("Edit draft in ERPNext", "تعديل المسودة في ERPNext")}
+                        </a>
+                      )}
+                      {open && row.docstatus === 0 && data.can_submit && (
+                        <button
+                          class="button secondary"
+                          onClick={() => review(row)}
+                        >
+                          {t("Submit draft", "اعتماد المسودة")}
+                        </button>
+                      )}
+                      {!buying &&
+                        row.docstatus === 1 &&
+                        Number(row.per_received || 0) < 100 &&
+                        ![
+                          "Stopped",
+                          "Cancelled",
+                          "Closed",
+                          "On Hold",
+                          "Received",
+                        ].includes(row.status) &&
+                        data.targets.includes(invoice) && (
                           <button
                             class="button secondary"
-                            onClick={() => review(row)}
+                            onClick={() => start(invoice, row.name)}
                           >
-                            {t("Submit draft", "اعتماد المسودة")}
+                            {t("Create invoice", "إنشاء فاتورة")}
                           </button>
                         )}
-                        {!buying &&
-                          row.docstatus === 1 &&
-                          Number(row.per_received || 0) < 100 &&
-                          ![
-                            "Stopped",
-                            "Cancelled",
-                            "Closed",
-                            "On Hold",
-                            "Received",
-                          ].includes(row.status) &&
-                          data.targets.includes(invoice) && (
-                            <button
-                              class="button secondary"
-                              onClick={() => start(invoice, row.name)}
-                            >
-                              {t("Create invoice", "إنشاء فاتورة")}
-                            </button>
-                          )}
-                      </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {(offset > 0 || data?.has_more) && (
-          <footer>
-            <button
-              class="button secondary"
-              disabled={offset === 0}
-              onClick={() => move(Math.max(0, offset - 60))}
-            >
-              {t("Previous", "السابق")}
-            </button>
-            <span>
-              {offset + 1}–{offset + (data?.rows.length || 0)}
-            </span>
-            <button
-              class="button secondary"
-              disabled={!data?.has_more}
-              onClick={() => move(offset + 60)}
-            >
-              {t("Next", "التالي")}
-            </button>
-          </footer>
-        )}
-      </section>
-      {posting && data && (
-        <ActivityDialog
-          title={t("Submit draft?", "اعتماد المسودة؟")}
-          busy={busy}
-          close={() => post(undefined)}
-        >
-          <div class="rd-form">
-            <strong>{posting.name}</strong>
-            <span>
-              {posting.party} · {posting.amount}{" "}
-              {buying ? posting.currency : t("units", "وحدة")}
-            </span>
-            {buying && (
-              <>
-                <PaymentFields
-                  workspace={data}
-                  payments={draftPayments}
-                  set={setDraftPayments}
-                  t={t}
-                />
-                <strong>
-                  {t("Remaining payable", "المتبقي للمورد")} ·{" "}
-                  {money(posting.amount - paid)} {posting.currency}
-                </strong>
-              </>
-            )}
-            {error && <Problem t={t} message={error} />}
-            <button
-              class="button primary"
-              disabled={
-                busy ||
-                paid > posting.amount ||
-                draftPayments.some(
-                  (r) =>
-                    Number(r.amount) < 0 ||
-                    (Number(r.amount) > 0 &&
-                      data.bank_tenders.includes(r.mode_of_payment) &&
-                      !r.reference.trim()),
-                )
-              }
-              onClick={() => void submit()}
-            >
-              {t("Confirm submission", "تأكيد الاعتماد")}
-            </button>
-          </div>
-        </ActivityDialog>
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
+      {(offset > 0 || data?.has_more) && (
+        <footer>
+          <button
+            class="button secondary"
+            disabled={offset === 0}
+            onClick={() => move(Math.max(0, offset - 60))}
+          >
+            {t("Previous", "السابق")}
+          </button>
+          <span>
+            {offset + 1}–{offset + (data?.rows.length || 0)}
+          </span>
+          <button
+            class="button secondary"
+            disabled={!data?.has_more}
+            onClick={() => move(offset + 60)}
+          >
+            {t("Next", "التالي")}
+          </button>
+        </footer>
+      )}
+    </section>
+  );
+  const confirmation = posting && data && (
+    <ActivityDialog
+      title={t("Submit draft?", "اعتماد المسودة؟")}
+      busy={busy}
+      close={() => post(undefined)}
+    >
+      <div class="rd-form">
+        <strong>{posting.name}</strong>
+        <span>
+          {posting.party} · {posting.amount}{" "}
+          {buying ? posting.currency : t("units", "وحدة")}
+        </span>
+        {buying && (
+          <>
+            <PaymentFields
+              workspace={data}
+              payments={draftPayments}
+              set={setDraftPayments}
+              t={t}
+            />
+            <strong>
+              {t("Remaining payable", "المتبقي للمورد")} ·{" "}
+              {money(posting.amount - paid)} {posting.currency}
+            </strong>
+          </>
+        )}
+        {error && <Problem t={t} message={error} />}
+        <button
+          class="button primary"
+          disabled={
+            busy ||
+            paid > posting.amount ||
+            draftPayments.some(
+              (r) =>
+                Number(r.amount) < 0 ||
+                (Number(r.amount) > 0 &&
+                  data.bank_tenders.includes(r.mode_of_payment) &&
+                  !r.reference.trim()),
+            )
+          }
+          onClick={() => void submit()}
+        >
+          {t("Confirm submission", "تأكيد الاعتماد")}
+        </button>
+      </div>
     </ActivityDialog>
+  );
+  if (!buying) {
+    return <ActivityDialog title={title} close={close} busy={busy}>{list}{confirmation}</ActivityDialog>;
+  }
+  return (
+    <>
+      <section class="pi-screen pi-history" aria-labelledby="purchase-history-title" hidden={!!viewing}>
+        <div class="pi-inner">
+          <button type="button" class="pi-back" ref={listBack} onClick={close}>
+            <Icon name="arrowLeft" size={18} />{t("Back to purchasing", "العودة إلى المشتريات")}
+          </button>
+          <div class="pi-heading">
+            <div class="pi-heading-icon"><Icon name="receipt" size={25} /></div>
+            <h1 id="purchase-history-title">{title}</h1>
+          </div>
+          {list}
+        </div>
+      </section>
+      {viewing && data && (
+        <PurchaseEditor
+          key={viewing}
+          store={store}
+          kind={invoice}
+          workspace={data}
+          readOnlyInvoice={viewing}
+          close={() => showInvoice("")}
+          t={t}
+        />
+      )}
+      {confirmation}
+    </>
   );
 }
 
@@ -740,27 +847,45 @@ function PurchaseEditor({
   openHistory,
   historyOpen,
   beforeReplace,
+  readOnlyInvoice,
 }: {
   store: string;
   kind: string;
   source?: string;
   workspace: Workspace;
   t: Translate;
-  openHistory(kind: string): void;
-  historyOpen: boolean;
-  beforeReplace: { current: (() => boolean) | null };
+  openHistory?(kind: string): void;
+  historyOpen?: boolean;
+  beforeReplace?: { current: (() => boolean) | null };
   close(target?: string): void;
-  saved(name: string, posted: boolean): void;
+  saved?(name: string, posted: boolean): void;
+  readOnlyInvoice?: string;
 }) {
   const buying = kind === invoice;
-  const cartColumns = usePurchaseColumns(buying, t);
+  const readOnly = !!readOnlyInvoice;
+  const cartColumns = usePurchaseColumns(buying, t, readOnly);
+  const backButton = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => backButton.current?.focus(), []);
+  const detail = useResource(
+    () => readOnlyInvoice
+      ? rpc<PurchaseDetails>(api + "purchase_invoice_details", { store, name: readOnlyInvoice })
+      : Promise.resolve(undefined),
+    [store, readOnlyInvoice],
+  );
+  const savedInvoice = detail.value;
   const visibleColumns = cartColumns.columns;
   const [selectedSupplier, setSupplier] = useState<Supplier | null>(null);
   const supplier = selectedSupplier?.name || "";
   const [date, setDate] = useState(new Date().toLocaleDateString("en-CA"));
   const [reference, setReference] = useState(""),
     [search, filter] = useState(""),
-    [lines, setLines] = useState<Line[]>([]);
+    [entryLines, setLines] = useState<Line[]>([]);
+  const lines = readOnly
+    ? (savedInvoice?.items || []).map((item): Line => ({
+        item_code: item.code, item_name: item.title, uom: item.uom, barcode: item.barcode,
+        qty: String(item.qty), rate: String(item.rate), amount: item.amount,
+      }))
+    : entryLines;
   const [payments, setPayments] = useState<Payment[]>(
     workspace.tenders?.length
       ? [{ mode_of_payment: workspace.tenders[0], amount: "", reference: "" }]
@@ -783,7 +908,7 @@ function PurchaseEditor({
   const form = useRef<HTMLFormElement>(null);
   const catalog = useResource(
     () =>
-      source
+      source || readOnly
         ? Promise.resolve({
             items: [] as ItemOption[],
             has_more: false,
@@ -793,7 +918,7 @@ function PurchaseEditor({
             "rms.api.retail_purchase_catalog.catalog",
             { store, term, start: page },
           ),
-    [store, term, page, source],
+    [store, term, page, source, readOnly],
   );
   const editSearch = (value: string) => {
     filter(value);
@@ -836,7 +961,7 @@ function PurchaseEditor({
     reference,
   };
   const ready =
-    buying &&
+    !readOnly && buying &&
     supplier.trim() &&
     date &&
     items.length &&
@@ -861,8 +986,8 @@ function PurchaseEditor({
     (sum, row) => sum + row.qty * (row.rate || 0),
     0,
   );
-  const total = verified ? quote.value!.total : subtotal,
-    currency = verified ? quote.value!.currency : workspace.currency;
+  const total = savedInvoice?.total ?? (verified ? quote.value!.total : subtotal);
+  const currency = savedInvoice?.currency ?? (verified ? quote.value!.currency : workspace.currency);
   const paid = payments.reduce((sum, row) => sum + Number(row.amount), 0);
   const change = (i: number, patch: Partial<Line>) =>
     setLines((rows) => rows.map((r, n) => (n === i ? { ...r, ...patch } : r)));
@@ -912,7 +1037,7 @@ function PurchaseEditor({
     }
   }
   async function save(posted: boolean) {
-    if (busy || !lines.length || !form.current?.reportValidity()) return;
+    if (readOnly || !saved || busy || !lines.length || !form.current?.reportValidity()) return;
     if (buying && !supplier) {
       fail(t("Choose a supplier.", "اختر موردًا."));
       return;
@@ -971,12 +1096,12 @@ function PurchaseEditor({
       return false;
     return true;
   }
-  beforeReplace.current = confirmReplace;
+  if (beforeReplace) beforeReplace.current = confirmReplace;
   function leave(target?: string) {
     if (confirmReplace()) close(target);
   }
   const canPost =
-    buying && (workspace.can_post_purchase ?? workspace.can_submit);
+    !readOnly && buying && (workspace.can_post_purchase ?? workspace.can_submit);
   function openPayment() {
     if (
       busy ||
@@ -990,6 +1115,7 @@ function PurchaseEditor({
     setCheckout(true);
   }
   useEffect(() => {
+    if (readOnly) return;
     function shortcuts(event: KeyboardEvent) {
       if (
         event.ctrlKey ||
@@ -1015,63 +1141,45 @@ function PurchaseEditor({
     return () => window.removeEventListener("keydown", shortcuts);
   });
   const unitCount = lines.reduce((sum, line) => sum + Number(line.qty), 0);
+  const query = readOnly ? search.trim().toLocaleLowerCase() : "";
+  const matches = (line: Line) => [line.item_name, line.item_code, line.barcode]
+    .some(value => value?.toLocaleLowerCase().includes(query));
+  const noMatches = !!query && !lines.some(matches);
   return (
     <section
-      class="pr-register"
+      class={readOnly ? "pr-register pr-readonly" : "pr-register"}
       aria-label={t("Purchasing register", "كاشير المشتريات")}
     >
       <form ref={form} class="pr-form" onSubmit={(e) => e.preventDefault()}>
         <header class="pr-toolbar">
-          <label class="pr-mode">
-            <Icon name="receipt" size={17} />
-            <select
-              aria-label={t("Purchase actions", "إجراءات المشتريات")}
-              value=""
-              disabled={busy}
-              onChange={(e) => {
-                const target = e.currentTarget.value;
-                e.currentTarget.value = "";
-                if (target) leave(target);
-              }}
-            >
-              <option value="">
-                {buying
-                  ? t("New purchase", "شراء جديد")
-                  : t("Request items", "طلب أصناف")}
-              </option>
-              {workspace.create.includes(invoice) && (
-                <option value={invoice}>
-                  {t("New purchase", "شراء جديد")}
-                </option>
-              )}
-              {workspace.create.includes(request) && (
-                <option value={request}>
-                  {t("New material request", "طلب مواد جديد")}
-                </option>
-              )}
-            </select>
-          </label>
+          <div class="pr-identity">
+            <span class="pr-emblem"><Icon name="package" size={23} /></span>
+            <div><h1>{t("Purchasing", "المشتريات")}</h1><small dir="auto">{store}</small></div>
+          </div>
+          {readOnly && (
+            <button type="button" class="pr-history-btn pr-back" ref={backButton} onClick={() => close()}>
+              <Icon name="arrowLeft" size={16} />{t("Back to invoices", "العودة إلى الفواتير")}
+            </button>
+          )}
           {!source && (
             <label class="pr-search">
               <Icon name="search" size={18} />
               <input
                 ref={scanInput}
                 aria-label={t("Find items", "بحث الأصناف")}
-                placeholder={t(
-                  "Scan barcode or search an item…",
-                  "امسح الباركود أو ابحث عن صنف…",
-                )}
+                placeholder={readOnly
+                  ? t("Find an item on this invoice…", "ابحث عن صنف في هذه الفاتورة…")
+                  : t("Scan barcode or search an item…", "امسح الباركود أو ابحث عن صنف…")}
                 value={search}
                 onInput={(e) => editSearch(e.currentTarget.value)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") {
                     e.preventDefault();
-                    void scan(e.currentTarget.value);
+                    if (!readOnly) void scan(e.currentTarget.value);
                   }
                 }}
               />
-              <kbd>F2</kbd>
-              <Icon name="barcode" size={17} />
+              {!readOnly && <><kbd>F2</kbd><Icon name="barcode" size={17} /></>}
             </label>
           )}
           {source && (
@@ -1079,39 +1187,89 @@ function PurchaseEditor({
               {t("Material request", "طلب مواد")} · {source}
             </span>
           )}
-          {workspace.types.includes(invoice) && (
+          {!readOnly && workspace.types.includes(invoice) && (
             <button
               type="button"
               disabled={busy}
               class="pr-history-btn"
-              onClick={() => openHistory(invoice)}
+              onClick={() => openHistory?.(invoice)}
             >
               <Icon name="receipt" size={16} />
               {t("Invoices", "الفواتير")}
             </button>
           )}
-          {workspace.types.includes(request) && (
+          {!readOnly && workspace.types.includes(request) && (
             <button
               type="button"
               disabled={busy}
               class="pr-history-btn"
-              onClick={() => openHistory(request)}
+              onClick={() => openHistory?.(request)}
             >
               <Icon name="list" size={16} />
               {t("Material requests", "طلبات المواد")}
             </button>
           )}
-          <span class="pr-shift">
-            <i />
-            {t("Shift open", "الوردية مفتوحة")}
-          </span>
+          {readOnly ? (
+            <button type="button" class="pr-history-btn pr-print" disabled={!savedInvoice} onClick={() => window.print()}>
+              <Icon name="printer" size={16} />{t("Print", "طباعة")}
+            </button>
+          ) : (
+            <span class="pr-shift">
+              <i />
+              {t("Shift open", "الوردية مفتوحة")}
+            </span>
+          )}
         </header>
-        <div class={"pr-workspace " + (source ? "pr-from-request" : "")}>
+        <div class={"pr-workspace " + (source || readOnly ? "pr-from-request" : "")}>
           <div class="pr-cart">
+            <div class="pr-document-head">
+              <h2><Icon name={buying ? "receipt" : "list"} size={18} />
+                {buying ? t("Purchase invoice", "فاتورة شراء") : t("Material request", "طلب مواد")}
+              </h2>
+              {readOnly ? (
+                <div class="pr-saved-status">
+                  <bdi>{readOnlyInvoice}</bdi>
+                  {savedInvoice && <span class={"rd-status status-" + savedInvoice.docstatus}>{savedInvoice.status}</span>}
+                  <span class="pr-view-label"><Icon name="locked" size={14} />{t("Read only", "للقراءة فقط")}</span>
+                </div>
+              ) : <label class="pr-mode">
+                <Icon name="receipt" size={17} />
+                <select
+                  aria-label={t("Purchase actions", "إجراءات المشتريات")}
+                  value=""
+                  disabled={busy}
+                  onChange={(e) => {
+                    const target = e.currentTarget.value;
+                    e.currentTarget.value = "";
+                    if (target) leave(target);
+                  }}
+                >
+                  <option value="">
+                    {buying
+                      ? t("New purchase", "شراء جديد")
+                      : t("Request items", "طلب أصناف")}
+                  </option>
+                  {workspace.create.includes(invoice) && (
+                    <option value={invoice}>
+                      {t("New purchase", "شراء جديد")}
+                    </option>
+                  )}
+                  {workspace.create.includes(request) && (
+                    <option value={request}>
+                      {t("New material request", "طلب مواد جديد")}
+                    </option>
+                  )}
+                </select>
+              </label>}
+            </div>
             <div class="pr-details">
               {buying && (
                 <>
-                  <SupplierPicker
+                  {readOnly ? (
+                    <label>{t("Supplier", "المورد")}
+                      <input readOnly value={savedInvoice?.supplier || ""} dir="auto" />
+                    </label>
+                  ) : <SupplierPicker
                     store={store}
                     t={t}
                     canCreate={!!workspace.can_create_supplier}
@@ -1121,12 +1279,13 @@ function PurchaseEditor({
                       setSupplier(value);
                       fail("");
                     }}
-                  />
+                  />}
                   <label>
                     {t("Supplier invoice no.", "رقم فاتورة المورد")}
                     <input
-                      value={reference}
-                      placeholder={t("Optional", "اختياري")}
+                      readOnly={readOnly}
+                      value={readOnly ? (savedInvoice?.reference || "") : reference}
+                      placeholder={readOnly ? "—" : t("Optional", "اختياري")}
                       onInput={(e) => setReference(e.currentTarget.value)}
                     />
                   </label>
@@ -1137,13 +1296,14 @@ function PurchaseEditor({
                   ? t("Invoice date", "تاريخ الفاتورة")
                   : t("Required by", "مطلوب بحلول")}
                 <input
-                  type="date"
-                  required
-                  value={date}
+                  type={readOnly ? "text" : "date"}
+                  readOnly={readOnly}
+                  required={!readOnly}
+                  value={readOnly ? (savedInvoice?.date || "") : date}
                   onInput={(e) => setDate(e.currentTarget.value)}
                 />
               </label>
-              {!source && (
+              {!source && !readOnly && (
                 <button
                   class="pr-catalog-toggle"
                   type="button"
@@ -1160,20 +1320,19 @@ function PurchaseEditor({
                   {visibleColumns.map((column, index) => (
                     <col key={column.id} style={{ width: cartColumns.widths[index] }} />
                   ))}
-                  <col style={{ width: 44 }} />
+                  {!readOnly && <col style={{ width: 44 }} />}
                 </colgroup>
                 <thead>
                   <tr>
                     {visibleColumns.map(cartColumns.header)}
-                    <th class="pr-row-actions" scope="col" aria-label={t("Actions", "الإجراءات")} />
+                    {!readOnly && <th class="pr-row-actions" scope="col" aria-label={t("Actions", "الإجراءات")} />}
                   </tr>
                 </thead>
                 <tbody>
                   {lines.map((line, index) => (
                     <tr
-                      key={
-                        line.material_request_item || line.item_code + line.uom
-                      }
+                      key={readOnly ? index : line.material_request_item || line.item_code + line.uom}
+                      class={query && !matches(line) ? "pr-screen-filtered" : undefined}
                     >
                       {visibleColumns.map((column) => {
                         const { id } = column;
@@ -1201,7 +1360,7 @@ function PurchaseEditor({
                           case "qty":
                             return (
                               <td key={id} {...props}>
-                                <div class="pr-step">
+                                {readOnly ? <bdi>{line.qty}</bdi> : <div class="pr-step">
                                   <button
                                     type="button"
                                     disabled={Number(line.qty) <= 1}
@@ -1256,13 +1415,13 @@ function PurchaseEditor({
                                   >
                                     +
                                   </button>
-                                </div>
+                                </div>}
                               </td>
                             );
                           case "rate":
                             return (
                               <td key={id} {...props}>
-                                <input
+                                {readOnly ? <bdi>{money(Number(line.rate))}</bdi> : <input
                                   class="pr-rate"
                                   aria-label={t("Unit cost", "تكلفة الوحدة")}
                                   type="number"
@@ -1276,13 +1435,13 @@ function PurchaseEditor({
                                       rate: e.currentTarget.value,
                                     })
                                   }
-                                />
+                                />}
                               </td>
                             );
                           case "total":
                             return (
                               <td key={id} {...props} class="pr-line-total">
-                                {money(Number(line.qty) * Number(line.rate))}
+                                {money(line.amount ?? Number(line.qty) * Number(line.rate))}
                               </td>
                             );
                           case "code":
@@ -1291,7 +1450,7 @@ function PurchaseEditor({
                             return <td key={id} {...props}>{line.uom}</td>;
                         }
                       })}
-                      <td class="pr-row-actions">
+                      {!readOnly && <td class="pr-row-actions">
                         <button
                           class="pr-remove"
                           type="button"
@@ -1306,15 +1465,22 @@ function PurchaseEditor({
                         >
                           <Icon name="trash" size={15} />
                         </button>
-                      </td>
+                      </td>}
                     </tr>
                   ))}
                 </tbody>
               </table>
               {cartColumns.options}
-              {!lines.length && (
+              {readOnly && (
+                detail.error ? <Problem t={t} message={detail.error} retry={detail.reload} /> :
+                !savedInvoice ? <p class="pr-view-message" role="status">{t("Loading invoice…", "جارٍ تحميل الفاتورة…")}</p> :
+                noMatches || !lines.length ? <p class="pr-view-message" role="status">
+                  {noMatches ? t("No matching items", "لا توجد أصناف مطابقة") : t("No items on this invoice", "لا توجد أصناف في هذه الفاتورة")}
+                </p> : null
+              )}
+              {!readOnly && !lines.length && (
                 <div class="pr-empty">
-                  <Icon name="cart" size={28} />
+                  <div class="pr-empty-icon"><Icon name="package" size={32} /></div>
                   <strong>
                     {source
                       ? t("Open request items", "أصناف الطلب المفتوحة")
@@ -1330,6 +1496,9 @@ function PurchaseEditor({
                           "امسح الباركود أو اختر صنفًا من القائمة.",
                         )}
                   </span>
+                  {!source && <button type="button" class="pr-find" onClick={() => scanInput.current?.focus()}>
+                    <Icon name="search" size={15} />{t("Find items", "بحث الأصناف")} <kbd>F2</kbd>
+                  </button>}
                 </div>
               )}
             </div>
@@ -1347,7 +1516,7 @@ function PurchaseEditor({
                   {unitCount} {t("units", "وحدات")}
                 </small>
               </div>
-              {buying ? (
+              {!readOnly && (buying ? (
                 <button
                   class="pr-draft"
                   type="button"
@@ -1367,12 +1536,12 @@ function PurchaseEditor({
                   <Icon name="check" size={16} />
                   {t("Submit request", "اعتماد الطلب")}
                 </button>
-              )}
+              ))}
               <div class="pr-payable">
-                {buying && (
+                {buying && (!readOnly || savedInvoice) && (
                   <>
                     <small>
-                      {verified
+                      {verified || readOnly
                         ? t("Total", "الإجمالي")
                         : t("Subtotal", "المجموع")}
                     </small>
@@ -1381,6 +1550,12 @@ function PurchaseEditor({
                   </>
                 )}
               </div>
+              {savedInvoice?.outstanding != null && (
+                <div class="pr-invoice-balance">
+                  <small>{t("Outstanding", "المبلغ المتبقي")}</small>
+                  <strong><bdi>{money(savedInvoice.outstanding)} {currency}</bdi></strong>
+                </div>
+              )}
               {canPost && (
                 <button
                   type="button"
@@ -1395,7 +1570,7 @@ function PurchaseEditor({
               )}
             </footer>
           </div>
-          {!source && (
+          {!source && !readOnly && (
             <PurchaseProductShelf
               t={t}
               open={showCatalog}
@@ -1446,7 +1621,7 @@ function PurchaseEditor({
                         </span>
                         <span class="pr-product-name">
                           <strong>{item.title}</strong>
-                          <small>{item.uom}</small>
+                          <small dir="auto">{[item.name !== item.title && item.name, item.uom].filter(Boolean).join(" · ")}</small>
                         </span>
                         {item.rate != null && (
                           <span class="pr-catalog-price">

@@ -46,6 +46,25 @@ app_include_css = [
 ]
 update_website_context = "rms.interface_preferences.website_context"
 
+website_route_rules = [
+	{"from_route": "/retail-pos/" + path, "to_route": "retail-pos"}
+	for path in (
+		"invoices",
+		"invoices/<any(paid,partial,unpaid,returned):status>",
+		"invoices/view/<string:invoice_name>",
+		"payments",
+		"payments/<any(receive,pay,deposit):mode>",
+		"settings",
+		"purchasing",
+		"purchasing/invoices",
+		"purchasing/invoices/<string:invoice_name>",
+		"purchasing/material-requests",
+		"purchasing/new-invoice",
+		"purchasing/new-material-request",
+		"purchasing/from-request/<string:request_name>",
+	)
+]
+
 after_migrate = ["rms.onboarding.install_defaults", "rms.setup.ensure_streaming_reference_roles", "rms.setup.ensure_stock_type_translation", "rms.setup.ensure_pos_roles", "rms.branding.apply_branding", "rms.analytics.install.ensure_analytics", "rms.streaming_policy.ensure_defaults", "rms.streaming_targets.install", "rms.onboarding.preserve_pending_slave_setup"]
 after_install = ["rms.api.retail_documents.install", "rms.api.retail_inventory.install_fields", "rms.setup.ensure_retail_invoice_fields", "rms.onboarding.install_defaults", "rms.setup.ensure_streaming_reference_roles", "rms.setup.ensure_stock_type_translation", "rms.branding.apply_branding", "rms.streaming_policy.ensure_defaults", "rms.streaming_targets.install"]
 

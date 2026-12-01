@@ -75,14 +75,18 @@ export function DynamicCart({
   p,
   format,
   openStudio,
+  focusSearch,
 }: {
   p: ShellProps;
   format(n: number): string;
   openStudio(): void;
+  focusSearch(): void;
 }) {
   const t = (en: string, ar: string) => (p.lang === "ar" ? ar : en);
   const layout = layoutFor(p.preferences),
     cols = ordered(layout).filter((c) => c.visible);
+  const showItemQuantity = cols.some(column => column.id === "quantity");
+  const showItemPrice = cols.some(column => column.id === "price");
   const change = (l: CartLayout) => p.onPreferences(withLayout(p.preferences, l));
   const name = (c: Column) => t(c.en, c.ar),
     dir = p.lang === "ar" ? -1 : 1;
@@ -399,7 +403,7 @@ export function DynamicCart({
         return (
           <button
             tabIndex={-1}
-            class="dynamic-cart-item"
+            class={"dynamic-cart-item" + (showItemQuantity ? " has-summary" : "")}
             title={line.title}
             aria-label={t("Inspect", "تفاصيل") + " " + line.title}
             onClick={() => p.onInspect?.(line.id)}
@@ -407,6 +411,9 @@ export function DynamicCart({
             <span class="dynamic-cart-item-mark" />
             <strong>{line.title}</strong>
             <span class="dynamic-cart-item-unit">{line.uom}</span>
+            {showItemQuantity && <small class="item-quantity-summary" dir="auto">
+              <bdi>{line.qty} {line.uom}</bdi>{showItemPrice && <> × <bdi>{format(line.rate)}</bdi></>}
+            </small>}
           </button>
         );
       case "code":
@@ -757,13 +764,13 @@ export function DynamicCart({
       </table>
       {!p.lines.length && (
         <div class="dynamic-cart-empty">
-          <Icon name="barcode" size={34} />
+          <div class="empty-scanner"><Icon name="barcode" size={44} /></div>
           <h3>{t("Ready for the next item", "جاهز لإضافة الأصناف")}</h3>
           <p>{t("Scan a barcode or search by name to start this order.", "امسح باركود أو ابحث باسم الصنف لبدء الفاتورة.")}</p>
-          <span>
-            <kbd>F2</kbd>
-            {t("Search products", "البحث عن صنف")}
-          </span>
+          <button type="button" class="empty-search" onClick={focusSearch}>
+            <Icon name="search" size={16} />
+            {t("Search products", "البحث عن صنف")} <kbd>F2</kbd>
+          </button>
         </div>
       )}
       {menu && menuColumn && (

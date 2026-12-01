@@ -1,4 +1,5 @@
-import { useRef, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
+import { registerPath } from "./routes";
 import { Icon } from "./Icon";
 import { rpc } from "./api";
 import {
@@ -136,17 +137,19 @@ export function PaymentActivity({
   currency,
   permissions,
   page,
+  route,
 }: SecondaryProps) {
   const t: Translate = (en, ar) => (lang === "ar" ? ar : en);
   const canReceive = permissions?.can_view_tables !== false && permissions?.can_checkout !== false;
-  const [direction, setDirection] = useState<"receive" | "pay" | "deposit">(
-    page === "expenses" || !canReceive ? "pay" : "receive"
-  );
+  const requestedMode = route.section;
+  const direction = requestedMode === "deposit" ? "deposit"
+    : requestedMode === "pay" || page === "expenses" || !canReceive ? "pay" : "receive";
   const [party, setParty] = useState("");
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
   const [method, setMethod] = useState("");
-  const [filter, setFilter] = useState("all");
+  const activity = route.params.get("activity");
+  const filter = activity === "received" ? "receive" : activity === "paid" ? "pay" : "all";
   const [showCount, setShowCount] = useState(30);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -252,14 +255,19 @@ export function PaymentActivity({
       setBusy(false);
     }
   }
-  function setMode(value: "receive" | "pay" | "deposit") {
-    setDirection(value);
+  function paymentPath(mode: string, activityFilter: string) {
+    const path = mode ? registerPath("payments", mode) : registerPath("payments");
+    return activityFilter === "all" ? path : path + "?activity=" + (activityFilter === "receive" ? "received" : "paid");
+  }
+  useEffect(() => {
     setParty("");
     setAmount("");
     setNote("");
     setError("");
     setNotice("");
-  }
+  }, [direction, requestedMode]);
+  useEffect(() => setShowCount(30), [filter]);
+  const setMode = (value: string) => route.go(paymentPath(value, filter));
   return (
     <section class="secondary-view">
       <div class="secondary-page-heading">
@@ -475,10 +483,7 @@ export function PaymentActivity({
                 <button
                   key={key}
                   class={filter === key ? "is-active" : ""}
-                  onClick={() => {
-                    setFilter(key);
-                    setShowCount(30);
-                  }}
+                  onClick={() => route.go(paymentPath(requestedMode, key))}
                 >
                   {label}
                 </button>

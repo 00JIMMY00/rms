@@ -44,7 +44,7 @@ function defaults(buying: boolean): CartLayout {
 type SavedColumn = Pick<Column, "id" | "width" | "visible" | "pin">;
 type Resize = { id: string; start: number; width: number };
 
-export function usePurchaseColumns(buying: boolean, t: Translate) {
+export function usePurchaseColumns(buying: boolean, t: Translate, readOnly = false) {
   const user = document.getElementById("app")?.dataset.user || "";
   const key =
     "rms-retail:" +
@@ -111,7 +111,8 @@ export function usePurchaseColumns(buying: boolean, t: Translate) {
   const widths = columns.map((column) =>
     resize?.id === column.id ? resize.width : column.width,
   );
-  const minWidth = widths.reduce((sum, width) => sum + width, 44);
+  const actionsWidth = readOnly ? 0 : 44;
+  const minWidth = widths.reduce((sum, width) => sum + width, actionsWidth);
   widths[columns.findIndex((column) => column.id === "item")] += Math.max(
     0,
     viewport - minWidth,
@@ -124,7 +125,7 @@ export function usePurchaseColumns(buying: boolean, t: Translate) {
   );
   if (minWidth <= viewport || pinnedWidth < viewport - 120) {
     let start = 0,
-      end = 44;
+      end = actionsWidth;
     columns.forEach((column, index) => {
       if (column.pin !== "start") return;
       offsets.set(column.id, start);
@@ -243,6 +244,9 @@ export function usePurchaseColumns(buying: boolean, t: Translate) {
   }
 
   function header(column: Column) {
+    if (readOnly) {
+      return <th key={column.id} scope="col" {...cellProps(column)}>{label(column)}</th>;
+    }
     const name = label(column);
     const activeWidth = resize?.id === column.id ? resize.width : column.width;
     return (

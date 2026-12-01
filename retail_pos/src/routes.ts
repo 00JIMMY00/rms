@@ -1,0 +1,54 @@
+import { useEffect, useState } from "preact/hooks";
+import type { Page } from "./Shell";
+
+const base = "/retail-pos";
+const paths: Record<Page, string> = {
+  pos: "",
+  invoices: "/invoices",
+  payments: "/payments",
+  documents: "/purchasing",
+  settings: "/settings",
+};
+
+export function registerPath(page: Page, ...segments: string[]) {
+  return base + paths[page] + segments.map(segment => "/" + encodeURIComponent(segment)).join("");
+}
+
+export type Navigate = (target: string, options?: { up?: boolean }) => void;
+
+function decode(segment = "") {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return "";
+  }
+}
+
+export function useRegisterRoute() {
+  const currentURL = () => location.pathname + location.search;
+  const [url, setURL] = useState(currentURL);
+  useEffect(() => {
+    const sync = () => setURL(currentURL());
+    window.addEventListener("popstate", sync);
+    return () => window.removeEventListener("popstate", sync);
+  }, []);
+  const [pathname, search] = url.split("?");
+  const [, , slug, section = "", name] = pathname.split("/");
+  const page = (Object.keys(paths) as Page[]).find(key => paths[key] === "/" + slug) || "pos";
+
+  const go: Navigate = (target, options) => {
+    const previous = currentURL();
+    if (previous === target) return;
+    if (options?.up && history.state?.rmsPrevious === target) {
+      history.back();
+      return;
+    }
+    if (options?.up) history.replaceState(null, "", target);
+    else history.pushState({ rmsPrevious: previous }, "", target);
+    setURL(currentURL());
+  };
+
+  return { page, section, name: decode(name), params: new URLSearchParams(search), go };
+}
+
+export type RegisterRoute = ReturnType<typeof useRegisterRoute>;
