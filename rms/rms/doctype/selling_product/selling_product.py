@@ -328,7 +328,7 @@ class SellingProduct(Document):
 				{"item_code": self.item, "price_list": price_list, "uom": self.uom},
 				"price_list_rate",
 			)
-			return {"selling_price": rate if rate is not None else row.selling_price, "price_list": price_list}
+			return {"selling_price": rate if rate is not None else row.selling_price, "price_list": price_list, "source_row":row.name}
 
 		currency = self.get_price_currencies(store)[0]
 		if self.selling_price is None:

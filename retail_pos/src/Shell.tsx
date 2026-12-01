@@ -81,6 +81,7 @@ export interface ShellProps {
   cashier: string;
   store: string;
   currency: string;
+  catalogCurrency?: string;
   orders: Choice[];
   order: string;
   onOrder(name: string): void;
@@ -533,7 +534,7 @@ function Catalog({
                       ? t("Options", "خيارات")
                       : "—"}
                   </b>
-                  {product.price !== null && <span>{p.currency}</span>}
+                  {product.price !== null && <span>{p.catalogCurrency || p.currency}</span>}
                   {product.stock != null && product.stock < 20 && (
                     <small class="low-stock">
                       {product.stock} {t("left", "متبقي")}

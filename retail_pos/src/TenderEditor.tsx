@@ -78,6 +78,20 @@ export function TenderEditor({
     { id: 1, method: first, amount: inputValue(Math.floor(cents / 2)) },
     { id: 2, method: second, amount: inputValue(cents - Math.floor(cents / 2)) },
   ]);
+  const previousDue = useRef(cents);
+  useLayoutEffect(() => {
+    if (previousDue.current === cents) return;
+    previousDue.current = cents;
+    setCash(inputValue(cents));
+    setRows([
+      { id: 1, method: first, amount: inputValue(Math.floor(cents / 2)) },
+      { id: 2, method: second, amount: inputValue(cents - Math.floor(cents / 2)) },
+    ]);
+    if (!cents) {
+      setCredit(false);
+      setSplit(false);
+    }
+  }, [cents, first, second]);
   const nextId = useRef(3);
   const input = useRef<HTMLInputElement>(null);
   const inputs = useRef<Record<number, HTMLInputElement | null>>({});

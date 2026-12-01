@@ -8,7 +8,7 @@ import frappe
 from frappe import _
 from frappe.utils import flt, nowdate
 
-from rms.api import pos, retail_credit
+from rms.api import pos, retail_credit, retail_loyalty, retail_pricing
 from rms.api.retail_register import current_session
 from rms.rms.doctype.pos_order.pos_order import SalePricing
 from rms.reservation_payments import DEPOSIT_METHOD
@@ -18,6 +18,24 @@ from rms.taxes import prevent_pos_item_price_autoinsert
 
 
 class RetailCart(SalePricing, SimpleNamespace):
+	def price_resolved_rows(self, rows):
+		retail_pricing.apply_line_prices(self.pricing_context, rows)
+
+	def prepare_priced_invoice(self, invoice):
+		ctx = self.pricing_context
+		invoice.currency = ctx.currency
+		invoice.selling_price_list = ctx.price_list
+		invoice.price_list_currency = frappe.get_cached_value("Price List", ctx.price_list, "currency")
+		invoice.conversion_rate = ctx.conversion_rate
+		invoice.plc_conversion_rate = retail_pricing.exchange(
+			invoice.price_list_currency, ctx.base_currency, ctx.transaction_date
+		)
+		# The register has already applied the selected pricing rules to the quoted line rates.
+		invoice.ignore_pricing_rule = 1
+		for line in invoice.items:
+			line.discount_amount = line.discount_percentage = line.margin_rate_or_amount = 0
+			line.margin_type = ""
+
 	def get_doc_before_save(self):
 		return None
 
@@ -39,6 +57,7 @@ def price(cart, session):
 	lines = [
 		frappe._dict(
 			name=str(i),
+			invoice_title=(r.get("invoice_title") or "").strip(),
 			selling_product=r["product"],
 			qty=flt(r["qty"]),
 			option_parent=r.get("option_parent"),
@@ -46,7 +65,12 @@ def price(cart, session):
 		)
 		for i, r in enumerate(cart["lines"])
 	]
+	if any(r.invoice_title for r in lines):
+		retail_pricing.item_maintenance_permission()
+		if any(len(r.invoice_title) > 140 for r in lines):
+			frappe.throw(_("Item names may contain up to 140 characters."))
 	model = RetailCart(
+		pricing_context=retail_pricing.context(customer, session),
 		store=session.store,
 		restaurant_brand=brand,
 		order_type=kind,
@@ -65,6 +89,7 @@ def price(cart, session):
 		or "Net Total",
 	)
 	model.resolve_items()
+	model.subtotal = flt(model.grand_total - model.tax_total + model.discount_amount, 2)
 	for r in lines:
 		if frappe.get_cached_value("UOM", r.uom, "must_be_whole_number") and r.qty % 1:
 			frappe.throw(_("Enter a whole quantity for this item."))
@@ -89,6 +114,8 @@ def configure_invoice_items(model, invoice, profile):
 			row.item_name, row.description = frappe.get_cached_value(
 				"Item", row.item_code, ["item_name", "description"]
 			)
+			if product == line.selling_product and line.invoice_title:
+				row.item_name = row.description = line.invoice_title
 			row.description = row.description or row.item_name
 			row.income_account = mapping.income_account
 			row.expense_account = mapping.cost_of_goods_sold_account
@@ -98,12 +125,38 @@ def configure_invoice_items(model, invoice, profile):
 	return mapping, components
 
 
+def price_details(cart, model):
+	context = model.pricing_context
+	details = dict(
+		total=model.grand_total,
+		subtotal=model.subtotal,
+		tax=model.tax_total,
+		discount=model.discount_amount,
+		currency=context.currency,
+		base_currency=context.base_currency,
+		conversion_rate=context.conversion_rate,
+		price_list=context.customer_price_list or context.price_list,
+		lines=[
+			dict(
+				key=original.get("key"),
+				rate=flt(row.amount / row.qty),
+				rules=row.applied_rules,
+				price_list=row.price_list,
+			)
+			for original, row in zip(cart["lines"], model.items)
+		],
+	)
+	details["quote_hash"] = retail_credit.fingerprint(details)
+	return details
+
+
 @frappe.whitelist()
 def quote(cart: dict):
-	model = price(cart, current_session(cart["store"]))
-	return dict(
-		total=model.grand_total, subtotal=model.subtotal, tax=model.tax_total, discount=model.discount_amount
-	)
+	session = current_session(cart["store"])
+	model = price(cart, session)
+	details = price_details(cart, model)
+	details["loyalty"] = retail_loyalty.offer(model.customer, frappe.get_cached_doc("POS Profile", session.pos_profile), details["conversion_rate"])
+	return details
 
 
 def scope(invoice):
@@ -146,13 +199,14 @@ def load(name):
 	doc = own_draft(name)
 	cart = json.loads(doc.rms_retail_cart)
 	cart.pop("_request_hash", None)
+	cart.pop("_pricing", None)
 	return dict(
 		cart,
 		name=name,
 		modified=str(doc.modified),
 		status="Draft",
 		grand_total=doc.grand_total,
-		subtotal=doc.net_total,
+		subtotal=flt(doc.grand_total - doc.total_taxes_and_charges + flt(doc.discount_amount), 2),
 		tax_total=doc.total_taxes_and_charges,
 	)
 
@@ -167,7 +221,15 @@ def discard(name, modified):
 
 
 @frappe.whitelist(methods=["POST"])
-def save(cart: dict, payments=None, credit_due_date=None, expected_total=None):
+def save(
+	cart: dict,
+	payments=None,
+	credit_due_date=None,
+	expected_total=None,
+	expected_currency=None,
+	expected_rate=None,
+	expected_quote=None,
+):
 	if cart.get("receiptlessReturn"):
 		frappe.throw(_("Use return checkout for this cart."))
 	checkout = payments is not None
@@ -181,6 +243,9 @@ def save(cart: dict, payments=None, credit_due_date=None, expected_total=None):
 	snapshot = dict(
 		cart, lines=[{k: v for k, v in line.items() if k != "customFields"} for line in cart["lines"]]
 	)
+	if not checkout:
+		for field in ("loyalty_points", "loyalty_value", "loyalty_program"):
+			snapshot.pop(field, None)
 	request_hash = retail_credit.fingerprint(
 		[
 			{
@@ -192,12 +257,18 @@ def save(cart: dict, payments=None, credit_due_date=None, expected_total=None):
 					"order_type",
 					"order_notes",
 					"pendingDiscount",
+					*(("loyalty_points", "loyalty_value", "loyalty_program") if cart.get("loyalty_points") else ()),
 					"lines",
 				)
 			},
 			rows if checkout else None,
 			credit_due_date,
 			flt(expected_total) if checkout else None,
+			*(
+				[expected_currency, flt(expected_rate), expected_quote]
+				if expected_currency or expected_rate or expected_quote
+				else []
+			),
 		]
 	)
 	snapshot["_request_hash"] = request_hash
@@ -235,6 +306,13 @@ def save(cart: dict, payments=None, credit_due_date=None, expected_total=None):
 		expected_total is None or retail_credit.money(expected_total) != retail_credit.money(total)
 	):
 		frappe.throw(_("The price changed. Reopen checkout."))
+	snapshot["_pricing"] = price_details(cart, model)
+	if checkout and expected_quote and snapshot["_pricing"]["quote_hash"] != expected_quote:
+		frappe.throw(_("The cart pricing changed. Review checkout again."))
+	if credit_due_date and model.pricing_context.currency != model.pricing_context.base_currency:
+		frappe.throw(_("Use company currency for an on-account sale."))
+	if checkout:
+		retail_pricing.validate_reviewed_currency(model.pricing_context, expected_currency, expected_rate)
 	allowed = {r.mode_of_payment for r in session.payments} - {DEPOSIT_METHOD}
 	if len({r.get("mode_of_payment") for r in rows}) != len(rows):
 		frappe.throw(_("Enter one amount per payment method."))
@@ -242,19 +320,21 @@ def save(cart: dict, payments=None, credit_due_date=None, expected_total=None):
 		r.get("mode_of_payment") not in allowed or retail_credit.money(r.get("amount")) <= 0 for r in rows
 	):
 		frappe.throw(_("Choose a valid session tender and amount."))
+	loyalty_value = retail_loyalty.configure_sale(invoice, profile, snapshot, total, checkout)
+	tender_due = float(retail_credit.money(total) - loyalty_value)
 	credit = (
-		retail_credit.validate_credit_sale(model, rows, total, credit_due_date)
+		retail_credit.validate_credit_sale(model, rows, tender_due, credit_due_date)
 		if checkout and credit_due_date
 		else 0
 	)
 	if checkout:
 		model.validate_stock_available()
-		pos.validate_payment_change(rows, total - credit)
+		pos.validate_payment_change(rows, tender_due - credit)
 		if sum(
 			retail_credit.money(r["amount"])
 			for r in rows
 			if frappe.get_cached_value("Mode of Payment", r["mode_of_payment"], "type") != "Cash"
-		) > retail_credit.money(total):
+		) > retail_credit.money(tender_due):
 			frappe.throw(_("Only cash can fund change."))
 	mapping, components = configure_invoice_items(model, invoice, profile)
 	if prior:
@@ -262,10 +342,20 @@ def save(cart: dict, payments=None, credit_due_date=None, expected_total=None):
 		for field in (
 			"customer",
 			"customer_name",
+			"loyalty_program",
+			"loyalty_points",
+			"loyalty_amount",
+			"redeem_loyalty_points",
+			"loyalty_redemption_account",
+			"loyalty_redemption_cost_center",
 			"debit_to",
 			"party_account_currency",
 			"currency",
 			"conversion_rate",
+			"price_list_currency",
+			"plc_conversion_rate",
+			"selling_price_list",
+			"ignore_pricing_rule",
 			"taxes_and_charges",
 			"apply_discount_on",
 			"discount_amount",
@@ -307,6 +397,7 @@ def save(cart: dict, payments=None, credit_due_date=None, expected_total=None):
 			),
 		)
 	invoice.flags.rms_pos_rounding_method = rule
+	invoice.flags.rms_loyalty_validated = True
 	actor = frappe.session.user
 	try:
 		frappe.set_user("Administrator")
@@ -325,9 +416,11 @@ def save(cart: dict, payments=None, credit_due_date=None, expected_total=None):
 				create_material_issue(
 					profile.company, components, mapping.cost_of_goods_sold_account, invoice.name
 				)
-				if credit:
+				if credit or invoice.currency != model.pricing_context.base_currency:
 					sale = retail_credit.post_individual_invoice(invoice)
-					if flt(sale.outstanding_amount, 2) != credit or str(sale.due_date) != credit_due_date:
+					if flt(sale.outstanding_amount, 2) != credit or (
+						credit and str(sale.due_date) != credit_due_date
+					):
 						frappe.throw(_("Posted credit differs from checkout."))
 	finally:
 		frappe.set_user(actor)
@@ -392,7 +485,7 @@ def tenders(session):
 			"is_return",
 			"customer",
 			"creation",
-			"change_amount",
+			"base_change_amount",
 			"rms_retail_brand",
 			"rms_retail_type",
 		],
@@ -403,7 +496,7 @@ def tenders(session):
 	for payment in frappe.get_all(
 		"Sales Invoice Payment",
 		filters={"parenttype": "POS Invoice", "parent": ["in", [d.name for d in docs]]},
-		fields=["parent", "mode_of_payment", "amount", "type"],
+		fields=["parent", "mode_of_payment", "base_amount as amount", "type"],
 		order_by="idx",
 	):
 		by_invoice[payment.parent].append(payment)
@@ -413,7 +506,7 @@ def tenders(session):
 			net_payments = [p for p in payments if p.amount < 0]
 		else:
 			net_payments = pos.allocate_change_to_order_payments(
-				payments, doc.change_amount, {p.mode_of_payment for p in payments if p.type == "Cash"}
+				payments, doc.base_change_amount, {p.mode_of_payment for p in payments if p.type == "Cash"}
 			)
 		for p in net_payments:
 			rows.append(
@@ -426,4 +519,25 @@ def tenders(session):
 					order_type=doc.rms_retail_type,
 				)
 			)
+	return rows
+
+
+def shift_refund_payments(return_names):
+	"""Refunds recorded against source receipts, expressed in drawer (company) currency."""
+	if not return_names:
+		return []
+	rates = dict(
+		frappe.db.sql(
+			"""select r.name, i.conversion_rate from `tabPOS Return` r
+			join `tabPOS Invoice` i on i.name = r.return_pos_invoice where r.name in %s""",
+			(return_names,),
+		)
+	)
+	rows = frappe.get_all(
+		"POS Return Payment",
+		filters={"parenttype": "POS Return", "parent": ["in", return_names]},
+		fields=["parent", "mode_of_payment", "amount"],
+	)
+	for row in rows:
+		row.amount = flt(row.amount * (rates.get(row.parent) or 1), 2)
 	return rows

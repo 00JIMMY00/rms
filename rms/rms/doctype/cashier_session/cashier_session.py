@@ -152,11 +152,11 @@ class CashierSession(Document):
 		from rms.api.retail_credit import shift_receipts
 		for receipt in shift_receipts(self.name):
 			paid_by_method[receipt.mode_of_payment] = paid_by_method.get(receipt.mode_of_payment, 0) + receipt.amount
-		refunds = frappe.get_all("POS Return Payment", filters={
-			"parenttype": "POS Return", "parent": ["in", frappe.get_all("POS Return", filters={
-				"cashier_session": self.name, "status": "Approved", "docstatus": ["<", 2]
-			}, pluck="name") or ["__none__"]],
-		}, fields=["mode_of_payment", "amount"])
+		from rms.api.retail_invoice import shift_refund_payments
+		refunds = shift_refund_payments(frappe.get_all("POS Return", filters={
+			"cashier_session": self.name, "status":"Approved", "docstatus":["<",2]
+		}, pluck="name"))
+
 		for payment in refunds:
 			paid_by_method[payment.mode_of_payment] = paid_by_method.get(payment.mode_of_payment, 0) - payment.amount
 

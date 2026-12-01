@@ -74,6 +74,7 @@ export function ItemInspector({
   quantity,
   note,
   configure,
+  editPrice,
   remove,
 }: {
   line: CartLine;
@@ -90,6 +91,7 @@ export function ItemInspector({
   quantity: (qty: number) => void;
   note: (value: string) => void;
   configure: (variant: boolean) => void;
+  editPrice?: () => void;
   remove: () => void;
 }) {
   const t = translate(lang);
@@ -145,6 +147,7 @@ export function ItemInspector({
             <span>{t("Selling details", "تفاصيل البيع")}</span>
             <span class="inspector-rate-badge">{t("RMS price", "سعر RMS")}</span>
           </div>
+          {editPrice && <button class="button secondary" onClick={editPrice}>{t("Edit item pricing","تعديل تسعير الصنف")}</button>}
           {line.option_parent && (
             <div class="inspector-field">
               <span>{t("Item variant", "نوع الصنف")}</span>

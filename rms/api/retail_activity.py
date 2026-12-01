@@ -36,6 +36,7 @@ def invoices(store):
 					"grand_total",
 					"is_return",
 					"rounded_total",
+					"conversion_rate",
 					"outstanding_amount",
 				],
 			)
@@ -80,6 +81,7 @@ def invoices(store):
 						"total": total,
 						"outstanding": balance,
 						"currency": invoice.currency,
+						"conversion_rate": invoice.conversion_rate or 1,
 					}
 				)
 		returns = frappe.get_list(
@@ -121,6 +123,7 @@ def invoices(store):
 						"receivable_reduction": ret.receivable_reduction,
 						"total": -flt(ret.refund_total),
 						"currency": invoice.currency,
+						"conversion_rate": invoice.conversion_rate or 1,
 					}
 				)
 	return sorted(result, key=lambda row: (str(row["date"]), row["time"].zfill(8)), reverse=True)
@@ -200,11 +203,8 @@ def till_activity(store):
 		):
 			returns[row.name] = row
 	if returns:
-		for row in frappe.get_all(
-			"POS Return Payment",
-			filters={"parenttype": "POS Return", "parent": ["in", list(returns)]},
-			fields=["parent", "mode_of_payment", "amount"],
-		):
+		from rms.api.retail_invoice import shift_refund_payments
+		for row in shift_refund_payments(list(returns)):
 			ret = returns[row.parent]
 			append(ret.name, ret.customer, ret.approved_at, row.mode_of_payment, -row.amount)
 	if pos.get_pos_capabilities().get("can_view_tables"):

@@ -27,6 +27,7 @@ interface Invoice {
   methods: string[];
   products?: string[];
   currency: string;
+  conversion_rate: number;
   source?: string;
   customer?: string;
   due_date?: string;
@@ -64,7 +65,7 @@ function Invoices({ store, currency, sessionName, lang, permissions, page, start
   const paid = byStatus("paid"),
     unpaid = list.filter((row) => Number(row.outstanding) > 0),
     returned = byStatus("returned");
-  const total = paid.reduce((sum, row) => sum + Number(row.total), 0);
+  const total = paid.reduce((sum, row) => sum + row.total * row.conversion_rate, 0);
   const fmt = new Intl.NumberFormat(lang === "ar" ? "ar-EG" : "en", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
@@ -81,13 +82,13 @@ function Invoices({ store, currency, sessionName, lang, permissions, page, start
     [
       "clock",
       t("Outstanding", "المبالغ المستحقة"),
-      unpaid.reduce((n, row) => n + Number(row.outstanding || 0), 0),
+      unpaid.reduce((n, row) => n + Number(row.outstanding || 0) * row.conversion_rate, 0),
       currency + " · " + unpaid.length + " " + t("awaiting payment", "بانتظار السداد"),
     ],
     [
       "return",
       t("Returns", "المرتجعات"),
-      returned.reduce((n, row) => n + Math.abs(row.total), 0),
+      returned.reduce((n, row) => n + Math.abs(row.total) * row.conversion_rate, 0),
       currency + " · " + returned.length + " " + t("returned invoices", "فواتير مرتجعة"),
     ],
     [

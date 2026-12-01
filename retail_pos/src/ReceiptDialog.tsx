@@ -11,6 +11,9 @@ interface Receipt {
   date: string;
   time: string;
   currency: string;
+  base_currency?: string;
+  base_total: number;
+  conversion_rate: number;
   items: {
     title: string;
     qty: number;
@@ -26,6 +29,8 @@ interface Receipt {
   rounding: number;
   total: number;
   received: number;
+  loyalty_points?: number;
+  loyalty_value?: number;
   change: number;
   cash_change: boolean;
   outstanding: number;
@@ -178,6 +183,10 @@ export function ReceiptDialog({
                 {format(details.total)} {details.currency}
               </b>
             </div>
+            {details.base_currency && details.base_currency !== details.currency && <div>
+              <span>1 {details.currency} = {details.conversion_rate} {details.base_currency}</span>
+              <b>{format(details.base_total)} {details.base_currency}</b>
+            </div>}
           </div>
           <div class="receipt-payment-lines" aria-label={t("Payment breakdown", "تفاصيل الدفع")}>
             {details.payments.map((row) => (
@@ -188,6 +197,7 @@ export function ReceiptDialog({
                 </b>
               </div>
             ))}
+            {!!details.loyalty_value && <div><span>{t("Loyalty points", "نقاط الولاء")} · {details.loyalty_points}</span><b>{format(details.loyalty_value)} {details.currency}</b></div>}
             {!!details.at_sale && (
               <>
                 <div>

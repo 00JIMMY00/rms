@@ -88,7 +88,7 @@ doc_events = {**rms_sync_doc_events, "POS Closing Entry": {
 	"before_validate": "rms.streaming_closing.preserve_invoice_rounding",
 }, "Sales Invoice": {
 	"validate": "rms.api.retail_credit.preserve_receivable_terms",
-	"before_validate": ["rms.pos_rounding.preserve_consolidated_pos_no_rounding", "rms.stock.prevent_duplicate_return_stock"],
+	"before_validate": ["rms.pos_rounding.preserve_consolidated_pos_no_rounding", "rms.api.retail_loyalty.preserve_consolidated_loyalty", "rms.stock.prevent_duplicate_return_stock"],
 }}
 doc_events["POS Order"] = {**doc_events.get("POS Order", {}), "on_update": "rms.table_service.finish_reservation"}
 
@@ -110,7 +110,7 @@ extend_doctype_class = {
 import frappe as _frappe
 
 if int(_frappe.__version__.split(".")[0]) < 16:
-	override_doctype_class = {"POS Invoice": "rms.pos_invoice.RMSPOSInvoice", "POS Closing Entry": "rms.streaming_closing.RMSPOSClosingEntry"}
+	override_doctype_class = {"POS Invoice": "rms.pos_invoice.RMSPOSInvoice", "Sales Invoice": "rms.pos_invoice.RMSConsolidatedSalesInvoice", "POS Closing Entry": "rms.streaming_closing.RMSPOSClosingEntry"}
 
 override_doctype_class = {
 	**globals().get("override_doctype_class", {}),

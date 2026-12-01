@@ -54,6 +54,8 @@ export function ReturnDialog({
     receivable_reduction: number;
     customer_credit: number;
     refund_payment: number;
+    loyalty_value?: number;
+    loyalty_points?: number;
     payments: { mode_of_payment: string; amount: number }[];
   }>();
   const [approval, setApproval] = useState<Result>();
@@ -235,6 +237,7 @@ export function ReturnDialog({
                 {t("Customer credit", "رصيد دائن")} · {quote.customer_credit} {quote.currency}
                 <br />
                 {t("Tender refund", "المبلغ المردود")} · {quote.refund_payment} {quote.currency}
+                {!!(quote.loyalty_value || quote.loyalty_points) && <div>{t("Loyalty restored", "نقاط الولاء المستردة")} · {quote.loyalty_points} {t("points", "نقطة")} · {quote.loyalty_value} {quote.currency}</div>}
                 {quote.payments.map((p) => (
                   <div key={p.mode_of_payment}>
                     {p.mode_of_payment} · {p.amount} {quote.currency}

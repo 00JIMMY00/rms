@@ -4,7 +4,7 @@ import frappe
 from frappe import _
 from frappe.utils import flt
 
-from rms.api import pos, retail_credit, retail_invoice
+from rms.api import pos, retail_credit, retail_invoice, retail_pricing
 from rms.api.retail_register import current_session
 from rms.reservation_payments import DEPOSIT_METHOD
 from rms.stock import create_material_receipt
@@ -39,7 +39,18 @@ def prepare(cart, session):
 	methods = [
 		r.mode_of_payment for r in profile.payments if r.allow_in_returns and r.mode_of_payment in tenders
 	]
-	return invoice, components, dict(amount=amount, methods=methods)
+	return (
+		invoice,
+		components,
+		dict(
+			amount=amount,
+			methods=methods,
+			currency=invoice.currency,
+			base_currency=model.pricing_context.base_currency,
+			conversion_rate=invoice.conversion_rate,
+			quote_hash=retail_invoice.price_details(cart, model)["quote_hash"],
+		),
+	)
 
 
 @frappe.whitelist()
@@ -48,7 +59,15 @@ def preview(cart: dict):
 
 
 @frappe.whitelist(methods=["POST"])
-def submit(cart: dict, outcome: str, expected_total, method=None):
+def submit(
+	cart: dict,
+	outcome: str,
+	expected_total,
+	method=None,
+	expected_currency=None,
+	expected_rate=None,
+	expected_quote=None,
+):
 	from erpnext.accounts.doctype.sales_invoice.sales_invoice import get_bank_cash_account
 
 	pos.require_pos_action("can_request_returns")
@@ -58,7 +77,17 @@ def submit(cart: dict, outcome: str, expected_total, method=None):
 		frappe.throw(_("Open the cashier session."))
 	key = retail_credit.operation_id(cart.get("client_id"))
 	signature = retail_credit.fingerprint(
-		[cart, outcome, method, format(retail_credit.money(expected_total), ".2f")]
+		[
+			cart,
+			outcome,
+			method,
+			format(retail_credit.money(expected_total), ".2f"),
+			*(
+				[expected_currency, flt(expected_rate), expected_quote]
+				if expected_currency or expected_rate or expected_quote
+				else []
+			),
+		]
 	)
 	prior = frappe.db.get_value(
 		"POS Invoice",
@@ -77,6 +106,9 @@ def submit(cart: dict, outcome: str, expected_total, method=None):
 			return prior.name
 		frappe.throw(_("This cart already belongs to a different transaction."))
 	invoice, components, options = prepare(cart, session)
+	retail_pricing.validate_reviewed_currency(frappe._dict(options), expected_currency, expected_rate)
+	if expected_quote and options["quote_hash"] != expected_quote:
+		frappe.throw(_("The return pricing changed. Review the refund again."))
 	if outcome != "Refund" or method not in options["methods"]:
 		frappe.throw(_("Choose an available refund method."))
 	amount = options["amount"]

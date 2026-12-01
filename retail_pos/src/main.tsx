@@ -1,4 +1,5 @@
-import { TenderEditor } from "./TenderEditor";
+import { PriceEditor } from "./PriceEditor";
+import { LoyaltyCheckout, type LoyaltyOffer } from "./LoyaltyCheckout";
 import { render, type ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import Shell, { type Page, type ShellAction, type ShellProduct } from "./Shell";
@@ -53,10 +54,12 @@ async function loadInvoice(name: string) {
   const fields = loadAnnotations(name);
   return {...invoice, lines:invoice.lines.map(line=>({...line,customFields:fields[line.key]}))};
 }
+type PriceQuote = {loyalty?:LoyaltyOffer;total:number;subtotal:number;tax:number;discount:number;currency:string;base_currency:string;
+  conversion_rate:number;quote_hash:string;price_list:string;lines:{key:string;rate:number;rules:string[];price_list:string}[]};
 const quoteOrder = (draft: OrderDraft, customer=draft.customer) =>
-  rpc<{total:number;subtotal:number;tax:number;discount:number}>(invoiceApi+"quote",{cart:{...draft,customer}});
+  rpc<PriceQuote>(invoiceApi+"quote",{cart:{...draft,customer}});
 type Stage = "pay" | "hold" | "switch";
-type Dialog = ShellAction | "metadata" | "product" | "receipt" | "reload" | "returnPayment" | null;
+type Dialog = ShellAction | "metadata" | "product" | "receipt" | "reload" | "returnPayment" | "editPrice" | null;
 
 function App() {
   const [lang, language] = useState<Lang>(
@@ -79,7 +82,7 @@ function App() {
   const [draft, setDraft] = useState<OrderDraft>();
   const [page, navigate] = useState<Page>("pos");
   const [dialog, show] = useState<Dialog>(null);
-  const [returnQuote, setReturnQuote] = useState<{amount:number; methods:string[]}>();
+  const [returnQuote, setReturnQuote] = useState<{amount:number; methods:string[];currency:string;conversion_rate:number;quote_hash:string}>();
   const [refundMethod, setRefundMethod] = useState("");
   const [busy, working] = useState(false);
   const guard = useRef(false);
@@ -99,13 +102,7 @@ function App() {
   const target = useRef("");
   const [note, setNote] = useState("");
   const [receipt, setReceipt] = useState<{ invoice: string; order: string }>();
-  const [quote, setQuote] = useState<{
-    draft: OrderDraft;
-    discount: number;
-    subtotal: number;
-    tax: number;
-    total: number;
-  }>();
+  const [quote, setQuote] = useState<PriceQuote & {draft:OrderDraft}>();
   const [quoteError, pricingError] = useState("");
   const session = ws?.boot.session,
     open = session?.status === "Open";
@@ -219,7 +216,6 @@ function App() {
     pricingError("");
     if (
       !draft?.lines.length ||
-      (draft.grand_total != null && !draft.pendingDiscount) ||
       !open ||
       dialog === "pay"
     )
@@ -381,7 +377,7 @@ function App() {
         inform(t("Finish or exit the return first.", "أكمل المرتجع أو اخرج من وضع الإرجاع أولاً."));
         return;
       }
-      const quote = await rpc<{amount:number; methods:string[]}>("rms.api.retail_return.preview", {cart:order});
+      const quote = await rpc<{amount:number; methods:string[];currency:string;conversion_rate:number;quote_hash:string}>("rms.api.retail_return.preview", {cart:order});
       setReturnQuote(quote);
       setRefundMethod(quote.methods[0] || "");
       show("returnPayment");
@@ -389,7 +385,9 @@ function App() {
     }
     if (action === "pay") {
       const totals = await quoteOrder(order);
-      setDraft({...order, grand_total:totals.total, subtotal:totals.subtotal, tax_total:totals.tax});
+      const priced = {...order, grand_total:totals.total, subtotal:totals.subtotal, tax_total:totals.tax};
+      setQuote({...totals,draft:priced});
+      setDraft(priced);
       show("pay");
       return;
     }
@@ -436,6 +434,8 @@ function App() {
     show(id);
   }
   const prices = quote?.draft === draft ? quote : undefined;
+  const quotedLines=new Map(prices?.lines?.map(line=>[line.key,line]));
+  const saleCurrency=prices?.currency || currency;
   const subtotal =
     prices?.subtotal ?? draft?.subtotal ?? draft?.lines.reduce((s, r) => s + r.qty * r.price, 0) ?? 0;
   const catalogIndex = useMemo(() => new Map(products.map((p) => [p.name, p])), [products]);
@@ -510,7 +510,8 @@ function App() {
         canViewInvoices={!!permitted.can_view_sales_history}
         cashier={session?.user_full_name || root.dataset.name || root.dataset.user || ""}
         store={ws.boot.store?.title || ""}
-        currency={currency}
+        currency={saleCurrency}
+        catalogCurrency={currency}
         orders={ws.held.map((r) => ({ name: r.name, title: r.name + " · " + r.status }))}
         order={code}
         onOrder={(name) => {
@@ -519,16 +520,16 @@ function App() {
           void run(() => (draft.lines.length ? perform("switch", draft) : resume(name)));
         }}
         customer={draft.customer || t("Choose customer", "اختر العميل")}
-        priceList={ws.profile?.selling_price_list || "—"}
+        priceList={prices?.price_list || ws.profile?.selling_price_list || "—"}
         products={catalogReady === catalogKey ? products : []}
         categories={categories}
         lines={draft.lines.map((row) => ({
           id: row.key,
           product: row.product,
-          title: row.title,
+          title: row.invoice_title || row.title,
           qty: row.qty,
-          rate: row.price,
-          amount: row.qty * row.price,
+          rate: quotedLines.get(row.key)?.rate ?? row.price,
+          amount: row.qty * (quotedLines.get(row.key)?.rate ?? row.price),
           uom: row.uom,
           barcode: catalogIndex.get(row.product)?.barcodes?.[0],
           customFields: row.customFields,
@@ -537,7 +538,7 @@ function App() {
           notes: row.notes,
           whole: row.whole,
           locked: row.locked || !open || !permitted.can_checkout,
-          details: [...row.modifiers.map((m) => m.title), row.notes].filter(Boolean).join(" · "),
+          details: [...(quotedLines.get(row.key)?.rules || []), ...row.modifiers.map((m) => m.title), row.notes].filter(Boolean).join(" · "),
         }))}
         totals={{
           subtotal,
@@ -572,9 +573,10 @@ function App() {
           if (draft.name) saveAnnotations(draft.name, lines);
           setDraft({ ...draft, lines });
         } : undefined}
-        rowInspector={inspected && <ItemInspector key={inspected.key} line={inspected}
+        rowInspector={inspected && <ItemInspector key={inspected.key} line={{...inspected,title:inspected.invoice_title || inspected.title,price:quotedLines.get(inspected.key)?.rate ?? inspected.price}}
+          editPrice={permitted.can_maintain_retail_prices && editable(inspected) ? ()=>show("editPrice") : undefined}
           product={catalogIndex.get(inspected.product)} parent={catalogIndex.get(inspected.option_parent || "")}
-          lang={lang} currency={currency} editable={editable(inspected)} index={inspectedIndex} count={draft.lines.length}
+          lang={lang} currency={saleCurrency} editable={editable(inspected)} index={inspectedIndex} count={draft.lines.length}
           stockUsed={draft.lines.filter((row) => row.product === inspected.product).reduce((sum, row) => sum + row.qty, 0)}
           close={() => inspect("")} move={(step) => inspect(draft.lines[inspectedIndex + step]?.key || "")}
           quantity={(qty) => quantity(inspected.key, qty)}
@@ -684,7 +686,7 @@ function App() {
           <div class="refund-review">
             <div class="refund-amount"><Icon name="return" size={26}/><div>
               <small>{t("Refund total","إجمالي المبلغ المسترد")}</small>
-              <strong dir="ltr">{returnQuote.amount.toLocaleString(lang, {minimumFractionDigits:2, maximumFractionDigits:2})} <small>{currency}</small></strong>
+              <strong dir="ltr">{returnQuote.amount.toLocaleString(lang, {minimumFractionDigits:2, maximumFractionDigits:2})} <small>{returnQuote.currency}</small></strong>
             </div></div>
             <div class="refund-customer"><div><small>{t("Customer","العميل")}</small><b>{draft.customer}</b></div>
               <button disabled={busy} onClick={()=>show("customer")}>{t("Change customer","تغيير العميل")}</button></div>
@@ -696,25 +698,29 @@ function App() {
             {!returnQuote.methods.length && <p>{t("No refund method is enabled on this till.", "لم يتم تفعيل وسيلة رد في نقطة البيع.")}</p>}
             {error && <p role="alert">{error}</p>}
             <button class="refund-confirm" disabled={busy || !refundMethod} onClick={()=>void run(async()=>{
-              const name = await rpc<string>("rms.api.retail_return.submit", {cart:draft, outcome:"Refund", method:refundMethod, expected_total:returnQuote.amount});
+              const name = await rpc<string>("rms.api.retail_return.submit", {cart:draft, outcome:"Refund", method:refundMethod, expected_total:returnQuote.amount, expected_currency:returnQuote.currency, expected_rate:returnQuote.conversion_rate,expected_quote:returnQuote.quote_hash});
               reset(); refresh(n=>n+1); inform(t("Refund posted","تم رد المبلغ")+" · "+name);
             })}>{t("Confirm refund","تأكيد رد المبلغ")}</button>
           </div>
         </OrderModal>
       )}
+      {dialog === "editPrice" && inspected && <PriceEditor cart={draft} line={inspected} lang={lang} close={close} done={name=>{
+        setDraft({...draft,grand_total:undefined,lines:draft.lines.map(line=>line.key===inspected.key ? {...line,invoice_title:name} : line)});
+        close();refresh(n=>n+1);
+      }}/>}
       {dialog === "pay" && (
         <OrderModal title={t("Complete the sale","إتمام البيع")} busy={busy} onClose={close} className="checkout-modal split-checkout">
-          <TenderEditor due={roundPayable(draft.grand_total || 0,rounding)} customer={draft.customer}
-            subtitle={t("Retail sale","بيع تجزئة")} currency={currency} methods={ws.profile?.payments || []}
+          <LoyaltyCheckout offer={prices?.loyalty} due={roundPayable(draft.grand_total || 0,rounding)} customer={draft.customer}
+            subtitle={prices && saleCurrency!==prices.base_currency ? `${(payable*prices.conversion_rate).toFixed(2)} ${prices.base_currency} · 1 ${saleCurrency} = ${prices.conversion_rate} ${prices.base_currency}` : t("Retail sale","بيع تجزئة")} currency={saleCurrency} methods={ws.profile?.payments || []}
             t={t} disabled={false} busy={busy} error={error}
-            allowCredit={!!ws.profile?.allow_partial_payment && !!draft.customer && draft.customer !== ws.profile.customer}
-            onPay={(payments,credit_due_date)=>void run(async()=>{
-              const result=await rpc<{pos_invoice:string}>(invoiceApi+"save",{cart:draft,payments,credit_due_date,expected_total:roundPayable(draft.grand_total || 0,rounding)});
+            allowCredit={prices?.currency===prices?.base_currency && !!ws.profile?.allow_partial_payment && !!draft.customer && draft.customer !== ws.profile.customer}
+            onPay={(payments,credit_due_date,redemption)=>void run(async()=>{
+              const result=await rpc<{pos_invoice:string}>(invoiceApi+"save",{cart:{...draft,...redemption},payments,credit_due_date,expected_currency:prices?.currency,expected_rate:prices?.conversion_rate,expected_quote:prices?.quote_hash,expected_total:roundPayable(draft.grand_total || 0,rounding)});
               setReceipt({invoice:result.pos_invoice, order:result.pos_invoice});
               reset();show("receipt");refresh(n=>n+1);await held();
             })}>
             {ws.profile?.allow_partial_payment && draft.customer===ws.profile.customer && <button type="button" onClick={()=>show("customer")}>{t("Choose customer for partial payment","اختيار عميل للدفع الجزئي")}</button>}
-          </TenderEditor>
+          </LoyaltyCheckout>
         </OrderModal>
       )}
       {dialog === "receipt" && receipt && <ReceiptDialog invoice={receipt.invoice} order={receipt.order}

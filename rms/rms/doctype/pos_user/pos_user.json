@@ -36,6 +36,7 @@
     "can_merge_orders",
     "rms_approval_section",
     "can_apply_manual_discount",
+    "can_maintain_retail_prices",
     "can_supervise_discounts",
     "max_manual_discount_percent",
     "can_void_items",
@@ -396,6 +397,12 @@
       "label": "Approve Discount Exceptions (Managers)",
       "fieldtype": "Check",
       "default": "1"
+    },
+    {
+      "fieldname": "can_maintain_retail_prices",
+      "fieldtype": "Check",
+      "label": "Maintain Retail Prices and Invoice Item Names",
+      "default": "0"
     }
   ],
   "permissions": [

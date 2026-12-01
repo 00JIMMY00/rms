@@ -34,7 +34,7 @@ POS_CAPABILITIES = (
 	"can_checkout", "can_edit_open_orders", "can_apply_manual_discount", "can_cancel_orders", "can_transfer_tables",
 	"can_split_orders", "can_merge_orders", "can_request_returns", "can_access_kitchen",
 	"can_prepare_orders", "can_pick_orders", "can_acknowledge_cancellations",
-	"can_void_items", "can_void_waste", "can_return_waste", "can_return_without_invoice", "can_supervise_discounts",
+	"can_void_items", "can_void_waste", "can_return_waste", "can_return_without_invoice", "can_supervise_discounts", "can_maintain_retail_prices",
 )
 POS_USER_SCOPES = {
 	"brand": ("POS User Brand", "restaurant_brand", "allowed_brands"),
@@ -161,7 +161,7 @@ def get_pos_capabilities(user=None):
 	if not pos_user:
 		return dict.fromkeys((*POS_CAPABILITIES, "can_approve_discount"), False)
 	values = frappe.db.get_value("POS User", pos_user, list(POS_CAPABILITIES), as_dict=True) or {}
-	operation_permissions = {"can_void_items", "can_void_waste", "can_request_returns", "can_return_waste"}
+	operation_permissions = {"can_maintain_retail_prices", "can_void_items", "can_void_waste", "can_request_returns", "can_return_waste"}
 	return {**{fieldname: bool(values.get(fieldname, 0) if fieldname in operation_permissions else
 		1 if values.get(fieldname) is None else values.get(fieldname)) for fieldname in POS_CAPABILITIES},
 		"can_approve_discount": can_approve_discount and bool(values.get("can_supervise_discounts"))}
@@ -3916,7 +3916,7 @@ def _approve_pos_return_document(ret, manager):
 			"account": get_bank_cash_account(payment.mode_of_payment, invoice.company).get("account"),
 			"type": frappe.db.get_value("Mode of Payment", payment.mode_of_payment, "type"),
 		})
-	if ret.receivable_reduction or ret.customer_credit:
+	if ret.receivable_reduction or ret.customer_credit or invoice.redeem_loyalty_points:
 		invoice.flags.rms_account_return = True
 		if not invoice.payments:
 			# ERPNext requires a tender row even when the credit note moves no money.
@@ -3943,6 +3943,9 @@ def _approve_pos_return_document(ret, manager):
 			invoice.owner = session.user
 			frappe.db.set_value("POS Invoice", invoice.name, "owner", session.user, update_modified=False)
 			invoice.submit()
+		if invoice.currency != frappe.get_cached_value("Company", invoice.company, "default_currency"):
+			from rms.api.retail_credit import post_individual_invoice
+			post_individual_invoice(invoice)
 		company = frappe.db.get_value("Store", ret.store, "company")
 		stock_items = ret.build_stock_receipt_items(include_waste=True) if ret.is_waste else ret.build_stock_receipt_items()
 		from rms.stock import create_material_receipt

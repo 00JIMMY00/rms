@@ -88,6 +88,9 @@ def get_receipt(order_name, invoice_name):
 		"customer": invoice.customer_name,
 		"guest": check.guest_name if check else None,
 		"currency": invoice.currency,
+		"base_currency": frappe.get_cached_value("Company", invoice.company, "default_currency"),
+		"base_total": flt(invoice.base_rounded_total if invoice.base_rounded_total is not None else invoice.base_grand_total),
+		"conversion_rate": flt(invoice.conversion_rate),
 		"items": items,
 		"subtotal": flt(invoice.grand_total) - tax + discount,
 		"discount": discount,
@@ -95,6 +98,8 @@ def get_receipt(order_name, invoice_name):
 		"rounding": flt(total - flt(invoice.grand_total), 2),
 		"total": total,
 		"payments": pos.allocate_change_to_order_payments(payments, change, cash_methods),
+		"loyalty_points": invoice.get("loyalty_points") or 0,
+		"loyalty_value": flt(flt(invoice.get("loyalty_amount")) / flt(invoice.get("conversion_rate") or 1), 2),
 		"received": sum(flt(row["amount"]) for row in payments),
 		"change": change,
 		"cash_change": change

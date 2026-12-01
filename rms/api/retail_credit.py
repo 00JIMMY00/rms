@@ -469,7 +469,9 @@ def invoice_write_off(invoice, customer):
 def return_split(source, profile, total, outcome="Refund", exclude_return=None):
 	if outcome not in ("Refund", "Customer Credit"):
 		frappe.throw(_("Choose a valid return outcome."))
-	value = money(flt(total, 2))
+	from rms.api.retail_loyalty import return_share
+	loyalty = return_share(source, total)
+	value = money(flt(total, 2)) - money(loyalty.value)
 	debt = Decimal(0)
 	if source.outstanding_amount and not source.is_return:
 		if not source.consolidated_invoice:
@@ -514,6 +516,8 @@ def return_split(source, profile, total, outcome="Refund", exclude_return=None):
 		"receivable_reduction": float(debt),
 		"customer_credit": float(credit),
 		"refund_payment": float(value - debt - credit),
+		"loyalty_value": loyalty.value,
+		"loyalty_points": loyalty.points,
 	}
 
 
@@ -540,7 +544,7 @@ def include_preposted_sales_in_closing(closing, session):
 	"""Early-posted sales belong in shift totals but must never enter the merge queue again."""
 	invoices = frappe.db.sql(
 		"""
-		select i.name, i.grand_total, i.net_total, i.total_qty
+		select i.name, i.base_grand_total as grand_total, i.base_net_total as net_total, i.total_qty
 		from `tabPOS Invoice` i
 		join (
 			select name as invoice from `tabPOS Invoice` where rms_retail_session=%(session)s
@@ -566,7 +570,7 @@ def include_preposted_sales_in_closing(closing, session):
 	for row in frappe.get_all(
 		"Sales Taxes and Charges",
 		filters={"parenttype": "POS Invoice", "parent": ["in", [r.name for r in invoices]]},
-		fields=["account_head", "rate", "sum(tax_amount) as amount"],
+		fields=["account_head", "rate", "sum(base_tax_amount) as amount"],
 		group_by="account_head, rate",
 	):
 		tax = next(

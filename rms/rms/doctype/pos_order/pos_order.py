@@ -207,6 +207,9 @@ def brand_menu_categories(brand):
 
 
 class SalePricing:
+	def price_resolved_rows(self, rows):
+		"""Extension point for invoice-specific customer and currency pricing."""
+
 	def resolve_items(self, rows=None):
 		if not self.items and (self.status in ("Confirmed", "In Preparation", "Ready") or not self.dining_table):
 			frappe.throw(_("Add at least one product before confirming an order."))
@@ -224,6 +227,7 @@ class SalePricing:
 		modifier_group_settings = {}
 		row_ids = {row.name for row in rows}
 		subtotal = sum(flt(row.amount) for row in self.items if row.name not in row_ids)
+		resolved_rows = []
 		for row in rows:
 			product = frappe.get_doc("Selling Product", row.selling_product)
 			if not product.enabled or product.has_options:
@@ -335,7 +339,11 @@ class SalePricing:
 				elif modifier_product.maintain_stock and not modifier_row.warehouse:
 					frappe.throw(_("Set a Warehouse default before using stock Modifier {0}.").format(modifier_product.title))
 				modifier_rows.append(modifier_row)
-			row.modifiers = serialize_json_rows(modifiers)
+			resolved_rows.append((row, modifier_rows))
+
+		self.price_resolved_rows(resolved_rows)
+		for row, modifier_rows in resolved_rows:
+			row.modifiers = serialize_json_rows(modifier_rows)
 
 			row.amount = calculate_order_item_amount(row.qty, row.selling_price, modifier_rows)
 			subtotal += row.amount
@@ -350,6 +358,9 @@ class SalePricing:
 
 		self.subtotal = subtotal
 		normal_tax_total, normal_grand_total = self.calculate_tax_preview()
+		# Included taxes are already in the selling rate. A Net Total discount
+		# and its approval threshold must use the ERP pre-tax amount.
+		subtotal = flt(normal_grand_total - normal_tax_total, 6)
 		self.validate_discount(subtotal, normal_tax_total, normal_grand_total)
 		self.discount_amount = calculate_discount_amount(
 			subtotal, normal_tax_total, self.discount_type or "Percentage", self.discount_value or 0,
@@ -404,6 +415,9 @@ class SalePricing:
 			component["source_selling_product"] = product.name
 		components.extend(modifier_components)
 		order_row.recipe_snapshot = serialize_json_rows(components)
+
+	def prepare_priced_invoice(self, invoice):
+		"""Retail invoices may provide customer-specific prices and exchange rates."""
 
 	def calculate_tax_preview(self, apply_discount=False, guest_check=None, discount_order=None, return_details=False, return_invoice=False):
 		"""Use ERPNext's invoice calculator so preview and checkout share tax rules."""
@@ -467,6 +481,7 @@ class SalePricing:
 			frappe.set_user("Administrator")
 			with prevent_pos_item_price_autoinsert(invoice):
 				invoice.set_missing_values()
+				self.prepare_priced_invoice(invoice)
 				apply_order_tax_template(invoice, self.sales_taxes_and_charges_template)
 				if apply_discount:
 					apply_order_discount(invoice, discount_order or self)

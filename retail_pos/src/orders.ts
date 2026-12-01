@@ -44,6 +44,7 @@ export interface CartLine {
   key: string;
   product: string;
   title: string;
+  invoice_title?: string;
   price: number;
   qty: number;
   notes?: string;

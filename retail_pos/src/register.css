@@ -153,3 +153,12 @@
   --fx-hover: #ffbdc6;
   --fx-danger-soft: #ffd4d9;
 }
+
+.loyalty-checkout {
+  display:flex; align-items:center; flex-wrap:wrap; gap:.5rem 1rem;
+  padding:.65rem 1rem; border-bottom:1px solid var(--line, #d6e0e5);
+}
+.loyalty-checkout > div { display:grid; gap:.1rem; margin-inline-end:auto; }
+.loyalty-checkout label { display:flex; gap:.5rem; align-items:center; }
+.loyalty-checkout input { width:5rem; padding:.4rem; color:inherit; background:transparent; border:1px solid var(--line,#a8b7bf); border-radius:.35rem; }
+.loyalty-checkout small { font-size:.8rem; }

@@ -202,7 +202,11 @@ class POSReturn(Document):
 			if previous[0] is not None:
 				invoice.flags.rms_return_rounding = (previous[0], previous[1], get_return_refund_total(source))
 		invoice.calculate_taxes_and_totals()
-		return normalize_return_rounding(invoice, rounding_method)
+		normalize_return_rounding(invoice, rounding_method)
+		from rms.api.retail_loyalty import configure_return
+		configure_return(invoice, source, get_return_refund_total(invoice))
+		invoice.flags.rms_loyalty_validated = True
+		return invoice
 
 	def get_source_rounding_method(self):
 		brand = frappe.db.get_value("POS Invoice",self.source_pos_invoice,"rms_retail_brand")
