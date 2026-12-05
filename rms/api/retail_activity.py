@@ -27,6 +27,7 @@ def invoices(store):
 				fields=[
 					"name",
 					"customer_name",
+					"rms_retail_key",
 					"customer",
 					"due_date",
 					"consolidated_invoice",
@@ -67,6 +68,7 @@ def invoices(store):
 				result.append(
 					{
 						"name": invoice.name,
+						"cart_reference": invoice.rms_retail_key,
 						"order": None if invoice.is_return else order["name"],
 						"refunds": return_payments[invoice.name],
 						"customer_credit": -flt(total) - sum(p["amount"] for p in return_payments[invoice.name]) if invoice.is_return else 0,

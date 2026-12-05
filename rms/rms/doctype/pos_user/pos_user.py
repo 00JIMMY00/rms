@@ -3,6 +3,14 @@ from frappe import _
 from frappe.model.document import Document
 
 from rms.rms.doctype.pos_user_store.pos_user_store import POSUserStore
+from rms.rms.doctype.print_device.print_device import THERMAL_PRINT_METHODS
+
+
+def validate_default_printer(printer):
+	if printer and not frappe.db.exists("Print Device", {
+		"name": printer, "enabled": 1, "print_method": ["in", THERMAL_PRINT_METHODS],
+	}):
+		frappe.throw(_("Choose an enabled receipt printer."))
 
 
 class POSUser(Document):
@@ -14,6 +22,7 @@ class POSUser(Document):
 		for field in ("terminal_locked", "pin_configured"):
 			if frappe.utils.cint(self.get(field)) != frappe.utils.cint(previous.get(field) if previous else 0):
 				frappe.throw(_("Use the cashier PIN and lock controls to change terminal access."))
+		validate_default_printer(self.default_printer)
 		self.validate_user()
 		self.validate_employee()
 		self.validate_stores()

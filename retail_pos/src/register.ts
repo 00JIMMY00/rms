@@ -29,8 +29,12 @@ export interface Boot {
   };
 }
 export interface Profile {
+  default_printer?: string;
+  profile_printer?: string;
+  printer_choices?: {name: string; title: string}[] | null;
   can_create_item?:boolean;
   allow_partial_payment?: boolean;
+  auto_receipt?: boolean;
   pos_profile: string;
   customer: string;
   payments: PaymentMethod[];

@@ -211,7 +211,7 @@ class SalePricing:
 	def price_resolved_rows(self, rows):
 		"""Extension point for invoice-specific customer and currency pricing."""
 
-	def resolve_items(self, rows=None):
+	def resolve_items(self, rows=None, *, return_invoice=False):
 		if not self.items and (self.status in ("Confirmed", "In Preparation", "Ready") or not self.dining_table):
 			frappe.throw(_("Add at least one product before confirming an order."))
 
@@ -362,15 +362,24 @@ class SalePricing:
 				frappe.throw(_("Payment Method {0} is not enabled on this POS Profile.").format(payment.mode_of_payment))
 
 		self.subtotal = subtotal
-		normal_tax_total, normal_grand_total = self.calculate_tax_preview()
-		# Included taxes are already in the selling rate. A Net Total discount
-		# and its approval threshold must use the ERP pre-tax amount.
-		subtotal = flt(normal_grand_total - normal_tax_total, 6)
-		self.validate_discount(subtotal, normal_tax_total, normal_grand_total)
-		self.discount_amount = calculate_discount_amount(
-			subtotal, normal_tax_total, self.discount_type or "Percentage", self.discount_value or 0,
-			self.discount_scope or "Net Total", normal_grand_total,
-		)
+		# Retail checkout can use the final priced document directly. Only a discount
+		# needs a separate pre-discount tax base for validation and allocation.
+		if return_invoice and not flt(self.discount_value):
+			self.discount_amount = 0
+		else:
+			normal_tax_total, normal_grand_total = self.calculate_tax_preview()
+			# Included taxes are already in the selling rate. A Net Total discount
+			# and its approval threshold must use the ERP pre-tax amount.
+			subtotal = flt(normal_grand_total - normal_tax_total, 6)
+			self.validate_discount(subtotal, normal_tax_total, normal_grand_total)
+			self.discount_amount = calculate_discount_amount(
+				subtotal, normal_tax_total, self.discount_type or "Percentage", self.discount_value or 0,
+				self.discount_scope or "Net Total", normal_grand_total,
+			)
+		if return_invoice:
+			invoice = self.calculate_tax_preview(apply_discount=True, return_invoice=True)
+			self.tax_total, self.grand_total = flt(invoice.total_taxes_and_charges), flt(invoice.grand_total)
+			return invoice
 		self.tax_total, self.grand_total = self.calculate_tax_preview(apply_discount=True)
 
 	def validate_discount(self, subtotal, tax_total, grand_total):

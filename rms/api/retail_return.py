@@ -18,7 +18,7 @@ def prepare(cart, session):
 		frappe.throw(_("Choose a customer and use a new cart for this return."))
 	model = retail_invoice.price(cart, session)
 	profile = frappe.get_doc("POS Profile", session.pos_profile)
-	invoice = model.calculate_tax_preview(apply_discount=True, return_invoice=True)
+	invoice = model.priced_invoice
 	_mapping, components = retail_invoice.configure_invoice_items(model, invoice, profile)
 	invoice.is_return = 1
 	serials = set()

@@ -25,6 +25,7 @@
     "rms_source_section",
     "document_type",
     "document_name",
+    "checkout_cart_key",
     "rms_diagnostics_section",
     "last_error",
     "payload",
@@ -130,19 +131,28 @@
     },
     {
       "fieldname": "document_type",
-      "fieldtype": "Data",
+      "fieldtype": "Link",
       "label": "Source Type",
-      "reqd": 1,
+      "options": "DocType",
+      "read_only": 1,
       "in_list_view": 1,
       "columns": 2
     },
     {
       "fieldname": "document_name",
-      "fieldtype": "Data",
+      "fieldtype": "Dynamic Link",
       "label": "Source Document",
-      "reqd": 1,
+      "options": "document_type",
+      "read_only": 1,
       "in_list_view": 1,
       "columns": 2
+    },
+    {
+      "fieldname": "checkout_cart_key",
+      "fieldtype": "Data",
+      "label": "Checkout Cart ID",
+      "depends_on": "eval:doc.checkout_cart_key",
+      "read_only": 1
     },
     {
       "fieldname": "rms_diagnostics_section",

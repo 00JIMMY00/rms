@@ -15,6 +15,7 @@ from frappe.utils import cint, flt, now_datetime, nowdate
 from rms.stock import create_material_issue
 from rms.snapshots import parse_json_rows, serialize_json_rows
 from rms.rms.doctype.pos_order.pos_order import get_active_order_item_qty, validate_confirmed_item_cancellation
+from rms.rms.doctype.print_device.print_device import THERMAL_PRINT_METHODS
 from rms.rms.doctype.selling_product_modifier_group.selling_product_modifier_group import (
 	allows_multiple_selections,
 	get_maximum_selections,
@@ -447,6 +448,28 @@ def get_menu_category_ids(brand_name):
 	return sorted(brand_menu_categories(brand_name))
 
 
+def cashier_printer_settings():
+	return frappe.db.get_value("POS User", {"user": frappe.session.user, "enabled": 1},
+		["default_printer", "can_change_printer"], as_dict=True) or frappe._dict()
+
+
+@frappe.whitelist(methods=["POST"])
+def set_default_printer(store, printer=None):
+	from rms.rms.doctype.pos_user.pos_user import validate_default_printer
+
+	require_pos_role()
+	assert_store_access(store)
+	account = frappe.db.get_value("POS User", {"user": frappe.session.user, "enabled": 1},
+		["name", "can_change_printer"], as_dict=True, for_update=True)
+	if not account or not account.can_change_printer:
+		frappe.throw(_("You do not have permission to change your printer."), frappe.PermissionError)
+	if printer is not None and not isinstance(printer, str):
+		frappe.throw(_("Choose a receipt printer."))
+	validate_default_printer(printer)
+	frappe.db.set_value("POS User", account.name, "default_printer", printer or None)
+	return get_pos_context(store)
+
+
 @frappe.whitelist()
 def get_pos_context(store):
 	require_pos_role()
@@ -455,9 +478,17 @@ def get_pos_context(store):
 	if not profile_name:
 		frappe.throw(_("Set a POS Profile on the Store or assign one to this POS User."))
 	profile = frappe.get_doc("POS Profile", profile_name)
+	cashier = cashier_printer_settings()
+	profile_printer = profile.get("rms_receipt_printer")
 	return {
 		"pos_profile": profile.name,
 		"allow_partial_payment": bool(profile.allow_partial_payment),
+		"auto_receipt": bool(profile.get("rms_auto_receipt") and (cashier.default_printer or profile_printer)),
+		"default_printer": cashier.default_printer,
+		"profile_printer": profile_printer,
+		"printer_choices": frappe.get_all("Print Device",
+			filters={"enabled": 1, "print_method": ["in", THERMAL_PRINT_METHODS]}, fields=["name", "title"],
+			order_by="title asc") if cashier.can_change_printer else None,
 		"can_create_item": bool(get_pos_capabilities()["can_create_retail_items"] and frappe.has_permission("Item","create") and frappe.has_permission("Selling Product","create")),
 		"customer": profile.customer,
 		"selling_price_list": profile.selling_price_list,
@@ -551,7 +582,7 @@ def get_bootstrap(store=None, allow_store_fallback=0):
 def serialize_session(session):
 	"""Include a staff display name in the POS bootstrap payload."""
 	data = session.as_dict()
-	data["receipt_printer"] = frappe.db.get_value("POS Profile", session.pos_profile, "rms_receipt_printer")
+	data["receipt_printer"] = cashier_printer_settings().default_printer or frappe.db.get_value("POS Profile", session.pos_profile, "rms_receipt_printer")
 	data["user_full_name"] = frappe.db.get_value("User", session.user, "full_name") or session.user
 	return data
 

@@ -8,6 +8,7 @@ import frappe
 from frappe import _
 from frappe.utils import cint, flt, nowdate
 
+from rms import checkout_queue
 from rms.api import pos, retail_credit, retail_inventory, retail_loyalty, retail_pricing
 from rms.api.retail_register import current_session
 from rms.api.retail_documents import posting_date
@@ -116,7 +117,7 @@ def price(cart, session):
 		discount_scope=frappe.get_cached_value("Store", session.store, "manual_discount_scope")
 		or "Net Total",
 	)
-	model.resolve_items()
+	model.priced_invoice = model.resolve_items(return_invoice=True)
 	model.subtotal = flt(model.grand_total - model.tax_total + model.discount_amount, 2)
 	return model
 
@@ -184,6 +185,147 @@ def quote(cart: dict):
 	return details
 
 
+def _checkout_tender(model, invoice, profile, session, snapshot, rows, total, checkout, on_account, credit_due_date=None):
+	if checkout and cint(on_account) and not credit_due_date:
+		from erpnext.accounts.party import get_due_date
+
+		terms_date = get_due_date(model.pricing_context.transaction_date, "Customer", model.customer, profile.company)
+		credit_due_date = max(nowdate(), str(terms_date))
+	if credit_due_date and model.pricing_context.currency != model.pricing_context.base_currency:
+		frappe.throw(_("Use company currency for an on-account sale."))
+	allowed = {r.mode_of_payment for r in session.payments} - {DEPOSIT_METHOD}
+	if len({r.get("mode_of_payment") for r in rows}) != len(rows):
+		frappe.throw(_("Enter one amount per payment method."))
+	if any(
+		r.get("mode_of_payment") not in allowed or retail_credit.money(r.get("amount")) <= 0 for r in rows
+	):
+		frappe.throw(_("Choose a valid session tender and amount."))
+	loyalty_value = retail_loyalty.configure_sale(invoice, profile, snapshot, total, checkout)
+	tender_due = float(retail_credit.money(total) - loyalty_value)
+	credit = (
+		retail_credit.validate_credit_sale(model, rows, tender_due, credit_due_date)
+		if checkout and credit_due_date
+		else 0
+	)
+	change = 0
+	if checkout:
+		retail_inventory.validate_tracking(invoice)
+		_received, change = pos.validate_payment_change(rows, tender_due - credit)
+		if sum(
+			retail_credit.money(r["amount"])
+			for r in rows
+			if frappe.get_cached_value("Mode of Payment", r["mode_of_payment"], "type") != "Cash"
+		) > retail_credit.money(tender_due):
+			frappe.throw(_("Only cash can fund change."))
+	return credit, credit_due_date, change
+
+
+@frappe.whitelist(methods=["POST"])
+def prepare_checkout_receipt(cart: dict, payment_method=None, expected_quote=None, expected_total=None,
+		payments=None, on_account=False, automatic=False, parallel=False):
+	"""Prepare a slip and optionally queue the invoice in the same transaction."""
+	from rms import receipt_format
+	from rms.api import thermal_print
+	from rms.pos_rounding import apply_pos_brand_rounding
+
+	session = current_session(cart["store"])
+	config = thermal_print.settings(session.pos_profile)
+	if not cint(automatic):
+		pos.require_pos_action("can_reprint_receipts")
+	if cart.get("receiptlessReturn") or not cart.get("lines"):
+		frappe.throw(_("Choose a sale with at least one item."))
+	if payments is None and (payment_method == DEPOSIT_METHOD or payment_method not in {row.mode_of_payment for row in session.payments}):
+		frappe.throw(_("Choose a valid session tender."))
+	cart_key = retail_credit.operation_id(cart.get("client_id"))
+	# Serialize duplicate requests from this shift before looking up the saved slip.
+	if frappe.db.get_value("Cashier Session", session.name, "status", for_update=True) != "Open":
+		frappe.throw(_("Open the cashier session."))
+	parallel = bool(cint(parallel))
+	request = checkout_queue.get_request(cart_key, for_update=True) if parallel else None
+	if request:
+		if request.request_id != session.name or request.owner != frappe.session.user:
+			frappe.throw(_("This cart is unavailable."), frappe.PermissionError)
+		if request.status in ("Queued", "Completed"):
+			return dict(checkout=checkout_queue.result(request))
+	if cint(automatic) and (not config.rms_auto_receipt or not config.rms_receipt_printer):
+		frappe.throw(_("Receipt settings changed. Reload the register."))
+	prior = frappe.db.get_value("POS Invoice", {"rms_retail_key": cart_key},
+		["name", "rms_retail_session", "docstatus", "modified", "rounded_total", "rms_retail_cart"],
+		as_dict=True, for_update=True)
+	if prior:
+		if prior.rms_retail_session != session.name or prior.docstatus == 2:
+			frappe.throw(_("This cart is unavailable."))
+		scope(frappe.get_doc("POS Invoice", prior.name))
+		if prior.docstatus == 1:
+			# A retry after a lost save response still passes save's request-hash check.
+			return dict(already_saved=True, quote=json.loads(prior.rms_retail_cart)["_pricing"], due=prior.rounded_total)
+		if cart.get("name") != prior.name or cart.get("modified") != str(prior.modified):
+			frappe.throw(_("This cart changed. Resume it from the cart list."))
+	elif cart.get("name"):
+		frappe.throw(_("The saved invoice could not be found."))
+
+	model = price(cart, session)
+	invoice = model.priced_invoice
+	quote = price_details(cart, model)
+	apply_pos_brand_rounding(invoice, frappe.get_cached_value("Restaurant Brand", model.restaurant_brand,
+		"pos_rounding_method") or "Nearest")
+	due = invoice.rounded_total
+	if (expected_quote and expected_quote != quote["quote_hash"]) or (
+		expected_total is not None and retail_credit.money(expected_total) != retail_credit.money(due)
+	):
+		frappe.throw(_("The cart pricing changed. Review checkout again."))
+	invoice.name = cart.get("name") or cart_key
+	profile = frappe.get_cached_doc("POS Profile", session.pos_profile)
+	configure_invoice_items(model, invoice, profile)
+	rows = frappe.parse_json(payments) if payments is not None else (
+		[dict(mode_of_payment=payment_method, amount=due)] if due else [])
+	if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+		frappe.throw(_("Choose valid payment rows."))
+	credit, due_date, change = _checkout_tender(model, invoice, profile, session, cart, rows, due, True, on_account)
+	invoice.set("payments", [])
+	for row in rows:
+		amount = flt(row["amount"])
+		invoice.append("payments", dict(mode_of_payment=row["mode_of_payment"], amount=amount,
+			base_amount=flt(amount * invoice.conversion_rate, 2)))
+	invoice.paid_amount = sum(row.amount for row in invoice.payments)
+	invoice.base_paid_amount = sum(row.base_amount for row in invoice.payments)
+	invoice.outstanding_amount = credit
+	invoice.change_amount = change
+	invoice.base_change_amount = flt(change * invoice.conversion_rate, 2)
+	invoice.due_date = due_date or invoice.posting_date
+	invoice.remarks = cart.get("order_notes")
+	if cart.get("invoice_details"):
+		from rms.api.retail_documents import apply_invoice_details
+		apply_invoice_details(invoice, cart["invoice_details"], session)
+	receipt_fields = ("customer", "brand", "order_type", "lines", "order_notes", "invoice_details",
+		"loyalty_points", "loyalty_program", "loyalty_value")
+	identifier = thermal_print.key("checkout-slip", session.name, cart_key, quote["quote_hash"],
+		retail_credit.fingerprint({key: cart.get(key) for key in receipt_fields}), rows, due)
+	device = config.rms_receipt_printer
+	result = dict(quote=quote, due=due, token=identifier)
+	if device:
+		if parallel and checkout_queue.QUEUE not in frappe.conf.get("workers", {}):
+			frappe.throw(_("The checkout worker queue is unavailable. Contact your POS administrator."))
+		existing = frappe.db.get_value(thermal_print.JOB, {"idempotency_key": identifier}, "name", for_update=True)
+		if existing:
+			job = frappe.get_doc(thermal_print.JOB, existing)
+			if not parallel and job.status in ("Failed", "Cancelled"):
+				job.retry()
+		else:
+			slip = receipt_format.snapshot(invoice, session.store, session.user, checkout_preview=True)
+			job = thermal_print._new(None, None, session, device, identifier, slip, checkout_cart_key=cart_key)
+		if parallel:
+			request = checkout_queue.stage(cart_key, session, job.name, dict(
+				cart=cart, payments=rows, on_account=on_account, expected_total=due,
+				expected_quote=quote["quote_hash"], expected_currency=quote["currency"],
+				expected_rate=quote["conversion_rate"], print_receipt=False,
+			), previous=request)
+			return dict(checkout=checkout_queue.result(request))
+		return dict(result, job=thermal_print.job_status(job))
+	slip = receipt_format.snapshot(invoice, session.store, session.user, checkout_preview=True)
+	return dict(result, html=f'<meta charset="utf-8"><style>{slip["css"]}</style><div class="print-format">{slip["html"]}</div>')
+
+
 def scope(invoice):
 	if not invoice.rms_retail_session:
 		frappe.throw(_("Choose a retail invoice."))
@@ -226,7 +368,7 @@ def load(name):
 	cart.pop("_request_hash", None)
 	cart.pop("_pricing", None)
 	try:
-		retail_inventory.validate_stock(doc)
+		retail_inventory.validate_tracking(doc)
 	except frappe.ValidationError as exc:
 		cart["stock_warning"] = str(exc)
 	return dict(
@@ -243,7 +385,12 @@ def load(name):
 @frappe.whitelist(methods=["POST"])
 def discard(name, modified):
 	pos.require_pos_action("can_cancel_orders")
+	session = frappe.db.get_value("POS Invoice", name, "rms_retail_session")
+	if session:
+		frappe.db.get_value("Cashier Session", session, "status", for_update=True)
 	doc = own_draft(name)
+	if doc.rms_retail_key:
+		checkout_queue.require_idle(doc.rms_retail_key)
 	if str(doc.modified) != modified:
 		frappe.throw(_("Reload this cart before discarding it."))
 	frappe.delete_doc("POS Invoice", name, ignore_permissions=True)
@@ -259,14 +406,19 @@ def save(
 	expected_rate=None,
 	expected_quote=None,
 	on_account=False,
+	print_receipt=None,
 ):
 	if cart.get("receiptlessReturn"):
 		frappe.throw(_("Use return checkout for this cart."))
 	checkout = payments is not None
 	session = current_session(cart["store"])
+	print_requested = checkout and bool(cint(print_receipt))
+	if print_requested:
+		pos.require_pos_action("can_reprint_receipts")
 	if frappe.db.get_value("Cashier Session", session.name, "status", for_update=True) != "Open":
 		frappe.throw(_("Open the cashier session."))
 	key = retail_credit.operation_id(cart.get("client_id"))
+	checkout_queue.require_idle(key)
 	rows = frappe.parse_json(payments or "[]")
 	if not isinstance(rows, list) or any(not isinstance(r, dict) for r in rows):
 		frappe.throw(_("Choose valid payment rows."))
@@ -318,20 +470,21 @@ def save(
 		if same_request and not checkout and prior.docstatus == 0:
 			return load(prior.name)
 		if same_request and prior.docstatus == 1 and checkout:
-			scope(frappe.get_doc("POS Invoice", prior.name))
-			return dict(status="Paid", pos_invoice=prior.name, order_name=prior.name)
+			invoice = frappe.get_doc("POS Invoice", prior.name)
+			scope(invoice)
+			return _checkout_result(invoice, session, print_requested=print_requested, auto_print=False)
 		if prior.docstatus or cart.get("name") != prior.name or str(prior.modified) != cart.get("modified"):
 			frappe.throw(_("This cart changed. Resume it from the cart list."))
 	elif cart.get("name"):
 		frappe.throw(_("The saved invoice could not be found."))
 	model = price(cart, session)
 	profile = frappe.get_doc("POS Profile", session.pos_profile)
-	invoice = model.calculate_tax_preview(apply_discount=True, return_invoice=True)
+	invoice = model.priced_invoice
 	rule = (
 		frappe.get_cached_value("Restaurant Brand", model.restaurant_brand, "pos_rounding_method")
 		or "Nearest"
 	)
-	from rms.pos_rounding import round_pos_payable
+	from rms.pos_rounding import allow_retail_stock_sale, round_pos_payable
 
 	total = flt(round_pos_payable(invoice.grand_total, rule), 2)
 	if checkout and (
@@ -341,39 +494,10 @@ def save(
 	snapshot["_pricing"] = price_details(cart, model)
 	if checkout and expected_quote and snapshot["_pricing"]["quote_hash"] != expected_quote:
 		frappe.throw(_("The cart pricing changed. Review checkout again."))
-	if checkout and cint(on_account) and not credit_due_date:
-		from erpnext.accounts.party import get_due_date
-
-		terms_date = get_due_date(model.pricing_context.transaction_date, "Customer", model.customer, profile.company)
-		credit_due_date = max(nowdate(), str(terms_date))
-	if credit_due_date and model.pricing_context.currency != model.pricing_context.base_currency:
-		frappe.throw(_("Use company currency for an on-account sale."))
 	if checkout:
 		retail_pricing.validate_reviewed_currency(model.pricing_context, expected_currency, expected_rate)
-	allowed = {r.mode_of_payment for r in session.payments} - {DEPOSIT_METHOD}
-	if len({r.get("mode_of_payment") for r in rows}) != len(rows):
-		frappe.throw(_("Enter one amount per payment method."))
-	if any(
-		r.get("mode_of_payment") not in allowed or retail_credit.money(r.get("amount")) <= 0 for r in rows
-	):
-		frappe.throw(_("Choose a valid session tender and amount."))
-	loyalty_value = retail_loyalty.configure_sale(invoice, profile, snapshot, total, checkout)
-	tender_due = float(retail_credit.money(total) - loyalty_value)
-	credit = (
-		retail_credit.validate_credit_sale(model, rows, tender_due, credit_due_date)
-		if checkout and credit_due_date
-		else 0
-	)
-	if checkout:
-		model.validate_stock_available()
-		retail_inventory.validate_stock(invoice)
-		pos.validate_payment_change(rows, tender_due - credit)
-		if sum(
-			retail_credit.money(r["amount"])
-			for r in rows
-			if frappe.get_cached_value("Mode of Payment", r["mode_of_payment"], "type") != "Cash"
-		) > retail_credit.money(tender_due):
-			frappe.throw(_("Only cash can fund change."))
+	credit, credit_due_date, _change = _checkout_tender(model, invoice, profile, session, snapshot, rows, total,
+		checkout, on_account, credit_due_date)
 	mapping, components = configure_invoice_items(model, invoice, profile)
 	if prior:
 		doc = own_draft(prior.name)
@@ -440,6 +564,7 @@ def save(
 	invoice.flags.rms_pos_rounding_method = rule
 	invoice.flags.rms_selected_price_list = model.pricing_context.selected_price_list
 	invoice.flags.rms_loyalty_validated = True
+	allow_retail_stock_sale(invoice)
 	actor = frappe.session.user
 	try:
 		frappe.set_user("Administrator")
@@ -456,7 +581,7 @@ def save(
 					frappe.throw(_("Invoice payable changed."))
 				invoice.submit()
 				create_material_issue(
-					profile.company, components, mapping.cost_of_goods_sold_account, invoice.name
+					profile.company, components, mapping.cost_of_goods_sold_account, invoice.name, retail_sale=True
 				)
 				if credit or invoice.currency != model.pricing_context.base_currency or any(
 					row.batch_no or row.serial_no for row in invoice.items
@@ -469,8 +594,7 @@ def save(
 	finally:
 		frappe.set_user(actor)
 	if checkout:
-		from rms.api.thermal_print import after_payment
-		return dict(status="Paid", pos_invoice=invoice.name, order_name=invoice.name, print_job=after_payment(invoice, session))
+		return _checkout_result(invoice, session, print_requested, auto_print=print_receipt is None)
 	return dict(
 		cart,
 		name=invoice.name,
@@ -480,6 +604,15 @@ def save(
 		subtotal=model.subtotal,
 		tax_total=model.tax_total,
 	)
+
+
+def _checkout_result(invoice, session, print_requested, auto_print):
+	result = dict(status="Paid", pos_invoice=invoice.name, order_name=invoice.name, print_job=None)
+	if print_requested or auto_print:
+		from rms.api.thermal_print import after_payment
+
+		result["print_job"] = after_payment(invoice, session, requested=print_requested)
+	return result
 
 
 def history(store):

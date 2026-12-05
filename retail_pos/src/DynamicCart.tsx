@@ -1,3 +1,4 @@
+import { shortcutKey } from "./shortcuts";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { Icon, type IconName } from "./Icon";
 import {
@@ -259,10 +260,11 @@ export function DynamicCart({
       cell = target.closest<HTMLTableCellElement>("[data-grid-cell]");
     if (!cell) return;
     if (target.matches("input:not([type=checkbox])")) {
+      const key = shortcutKey(e);
       const action =
-        e.key === "F8"
+        key === p.checkoutShortcuts.hold
           ? "hold"
-          : e.key === "F9" || (e.key === "Enter" && (e.ctrlKey || e.metaKey))
+          : key === p.checkoutShortcuts.pay || key === p.checkoutShortcuts.payAlt
           ? "pay"
           : null;
       if (action) {
@@ -769,7 +771,7 @@ export function DynamicCart({
           <p>{t("Scan a barcode or search by name to start this order.", "امسح باركود أو ابحث باسم الصنف لبدء الفاتورة.")}</p>
           <button type="button" class="empty-search" onClick={focusSearch}>
             <Icon name="search" size={16} />
-            {t("Search products", "البحث عن صنف")} <kbd>F2</kbd>
+            {t("Search products", "البحث عن صنف")} <kbd>{p.checkoutShortcuts.search}</kbd>
           </button>
         </div>
       )}

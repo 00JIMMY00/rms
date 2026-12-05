@@ -1,5 +1,6 @@
 """Retail selling units, stock identifiers and scale labels."""
 
+import json
 import re
 from collections import defaultdict
 from decimal import Decimal
@@ -10,6 +11,7 @@ from frappe.utils import flt, getdate, nowdate
 
 from rms.api import pos
 from rms.api.retail_register import current_session
+from rms.rms.doctype.print_device.print_device import THERMAL_PRINT_METHODS
 
 
 def install_fields():
@@ -18,9 +20,12 @@ def install_fields():
 	create_custom_fields(
 		{
 			"POS Profile": [
-				{"fieldname": "rms_receipt_printer", "label": "Network Receipt Printer", "fieldtype": "Link",
+				{"fieldname": "rms_receipt_printer", "label": "Receipt Printer", "fieldtype": "Link",
 				 "options": "Print Device", "insert_after": "print_format",
-				 "link_filters": '[["Print Device","print_method","=","Network Socket"],["Print Device","enabled","=",1]]'},
+				 "link_filters": json.dumps([
+					 ["Print Device", "print_method", "in", THERMAL_PRINT_METHODS],
+					 ["Print Device", "enabled", "=", 1],
+				 ])},
 				{"fieldname": "rms_auto_receipt", "label": "Print Receipt After Payment", "fieldtype": "Check",
 				 "insert_after": "rms_receipt_printer", "depends_on": "rms_receipt_printer"},
 				{
@@ -244,20 +249,17 @@ def scan(code, store, brand, order_type, returning=0):
 	return {"config": config, "qty": qty, "serial": serial, "batch": batch}
 
 
-def validate_stock(invoice):
+def validate_tracking(invoice):
 	from erpnext.stock.doctype.serial_and_batch_bundle.serial_and_batch_bundle import (
 		get_reserved_serial_nos,
 	)
-	from erpnext.stock.stock_ledger import is_negative_stock_allowed
 
-	requested = defaultdict(float)
 	batches = defaultdict(float)
 	serials = set()
 	for row in invoice.items:
 		if not frappe.get_cached_value("Item", row.item_code, "is_stock_item"):
 			continue
 		qty = flt(row.qty * row.conversion_factor, 6)
-		requested[(row.item_code, row.warehouse)] += qty
 		has_batch, has_serial = frappe.get_cached_value(
 			"Item", row.item_code, ["has_batch_no", "has_serial_no"]
 		)
@@ -288,39 +290,6 @@ def validate_stock(invoice):
 				frappe.throw(_("Serial {0} is unavailable in {1}.").format(row.serial_no, row.warehouse))
 		if row.batch_no:
 			batches[(row.item_code, row.warehouse, row.batch_no)] += qty
-	if requested:
-		for (item, warehouse), qty in sorted(requested.items()):
-			# Locking reads see the latest committed till even under REPEATABLE READ.
-			stock = (
-				frappe.db.get_value(
-					"Bin",
-					{"item_code": item, "warehouse": warehouse},
-					["actual_qty", "reserved_stock"],
-					as_dict=True,
-					for_update=True,
-				)
-				or frappe._dict()
-			)
-			if not stock.reserved_stock and is_negative_stock_allowed(item_code=item):
-				continue
-			available = flt(stock.actual_qty) - flt(stock.reserved_stock)
-			for table, field in (("POS Invoice Item", "stock_qty"), ("Packed Item", "qty")):
-				reserved = frappe.db.sql(
-					f"""
-					select sum(child.{field}) from `tab{table}` child
-					inner join `tabPOS Invoice` invoice on invoice.name=child.parent
-					where child.item_code=%s and child.warehouse=%s and child.parenttype='POS Invoice'
-					and child.docstatus=1 and ifnull(invoice.consolidated_invoice,'')='' for update
-				""",
-					(item, warehouse),
-				)[0][0]
-				available -= flt(reserved)
-			if flt(available, 6) < flt(qty, 6):
-				frappe.throw(
-					_("Insufficient {0} at {1}: available {2}, requested {3}.").format(
-						item, warehouse, available, qty
-					)
-				)
 	for (item, warehouse, batch), qty in sorted(batches.items()):
 		frappe.db.get_value("Batch", batch, "name", for_update=True)
 		available = next(

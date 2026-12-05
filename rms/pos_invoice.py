@@ -2,6 +2,7 @@
 
 from erpnext.accounts.doctype.pos_invoice.pos_invoice import POSInvoice
 from erpnext.accounts.doctype.sales_invoice.sales_invoice import SalesInvoice
+import frappe
 from frappe.utils import flt
 
 from rms.pos_rounding import POSInvoiceRoundingMixin
@@ -46,7 +47,20 @@ class RMSPOSInvoice(POSInvoiceRoundingMixin, POSInvoice):
 
         self._run_loyalty_event(super().on_cancel, cancel)
 
-class RMSConsolidatedSalesInvoice(SalesInvoice):
+class RetailStockPostingMixin:
+    def update_stock_ledger(self, allow_negative_stock=False):
+        if self.is_consolidated and self.flags.is_consolidated and not self.is_return and self.items:
+            sources = {row.pos_invoice for row in self.items}
+            if all(sources):
+                retail_sources = frappe.get_all("POS Invoice", filters={
+                    "name": ["in", list(sources)], "docstatus": 1,
+                    "rms_retail_session": ["is", "set"], "rms_retail_key": ["is", "set"],
+                }, pluck="name")
+                allow_negative_stock = allow_negative_stock or sources == set(retail_sources)
+        return super().update_stock_ledger(allow_negative_stock=allow_negative_stock)
+
+
+class RMSConsolidatedSalesInvoice(RetailStockPostingMixin, SalesInvoice):
     def make_loyalty_point_redemption_gle(self, gl_entries):
         start = len(gl_entries)
         super().make_loyalty_point_redemption_gle(gl_entries)

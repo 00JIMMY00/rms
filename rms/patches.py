@@ -115,3 +115,22 @@ def preserve_pos_manager_payout_access():
 	for row in frappe.get_all("POS User", filters={"enabled": 1, "can_payout": 0}, fields=["name", "user"]):
 		if {"POS Manager", "System Manager"}.intersection(frappe.get_roles(row.user)):
 			frappe.db.set_value("POS User", row.name, "can_payout", 1)
+
+
+def migrate_print_dispatch_job_sources():
+	"""Convert legacy job sources before Frappe validates them as links."""
+	job = frappe.qb.DocType("Print Dispatch Job")
+	(
+		frappe.qb.update(job)
+		.set(job.checkout_cart_key, job.document_name)
+		.set(job.document_name, None)
+		.set(job.document_type, None)
+		.where(job.document_type == "Checkout Receipt")
+	).run()
+	frappe.db.set_value(
+		"Print Dispatch Job",
+		{"document_type": "Printer Test"},
+		"document_type",
+		"Print Device",
+		update_modified=False,
+	)

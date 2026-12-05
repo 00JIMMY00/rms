@@ -17,6 +17,7 @@ import {
 import "./secondary.css";
 
 interface Invoice {
+  cart_reference?: string;
   name: string;
   order?: string;
   party: string;
@@ -68,7 +69,7 @@ function Invoices({ store, currency, sessionName, lang, permissions, page, start
   const rows = list.filter(
     (row) =>
       (filter === "all" ? page !== "returns" || row.status === "returned" : row.status === filter) &&
-      [row.name, row.party, row.order, row.source, row.date, ...(row.products || [])].join(" ")
+      [row.name, row.cart_reference, row.party, row.order, row.source, row.date, ...(row.products || [])].join(" ")
         .toLowerCase()
         .includes(query.trim().toLowerCase())
   );

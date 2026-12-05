@@ -835,13 +835,6 @@
   background: var(--fx-panel);
   box-shadow: none;
 }
-.app-shell.dense-register.future-register .shortcuts-list > div {
-  border-color: var(--fx-line);
-  color: var(--fx-text);
-}
-.app-shell.dense-register.future-register .shortcuts-list p {
-  color: var(--fx-muted);
-}
 .app-shell.dense-register.future-register .scanner-visual {
   background: var(--fx-input);
   color: var(--fx-muted);

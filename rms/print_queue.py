@@ -47,7 +47,7 @@ def freeze(job):
 	job.endpoint_key = key(target)
 	job.queue_sequence = job.queue_sequence or next_sequence()
 	job.requested_by = job.requested_by or frappe.session.user
-	if device.print_method == "Network Socket":
+	if device.print_method == "Network Socket" or (device.print_method == "System Queue" and job.snapshot):
 		job.dot_width = job.dot_width or int(device.dot_width or 512)
 		job.format_version = job.format_version or "RMS thermal v1"
 		if not job.snapshot:
@@ -133,7 +133,7 @@ def check_ready(conn):
 
 
 def deliver(job):
-	from rms.api.printing import dispatch, render_ticket
+	from rms.api.printing import dispatch, print_cups, render_ticket
 
 	device = frappe._dict(json.loads(job.destination))
 	if job.status == "Printing" and job.delivery_phase == "Sending":
@@ -192,6 +192,8 @@ def deliver(job):
 					else:
 						record(job, "Failed", "Connect failed", reason)
 					return
+		elif device.print_method == "System Queue":
+			print_cups(device.queue_name, data, title=job.name, before_send=lambda: record(job, "Printing", "Sending"))
 		else:
 			record(job, "Printing", "Sending")
 			dispatch(device, data)

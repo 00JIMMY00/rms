@@ -3,6 +3,9 @@ from frappe import _
 from frappe.model.document import Document
 
 
+THERMAL_PRINT_METHODS = ("Network Socket", "System Queue")
+
+
 class PrintDevice(Document):
 	def validate(self):
 		if self.print_method == "Network Socket":

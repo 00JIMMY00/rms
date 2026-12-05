@@ -10,6 +10,7 @@ from frappe.utils import cint
 from rms import receipt_format, thermal
 from rms.api import pos
 from rms.print_queue import ACTIVE, JOB, key, next_sequence
+from rms.rms.doctype.print_device.print_device import THERMAL_PRINT_METHODS
 
 
 def job_status(job):
@@ -56,14 +57,17 @@ def status(name):
 
 def validate_profile(doc, method=None):
 	device = doc.get("rms_receipt_printer")
-	if device and frappe.db.get_value("Print Device", device, "print_method") != "Network Socket":
-		frappe.throw(_("Choose a Network Socket printer for thermal receipts."))
+	if device and frappe.db.get_value("Print Device", device, "print_method") not in THERMAL_PRINT_METHODS:
+		frappe.throw(_("Choose a Network Socket or System Queue printer for thermal receipts."))
 
 
 def settings(profile):
-	return frappe.db.get_value(
+	config = frappe.db.get_value(
 		"POS Profile", profile, ["rms_receipt_printer", "rms_auto_receipt"], as_dict=True
 	)
+	if config:
+		config.rms_receipt_printer = pos.cashier_printer_settings().default_printer or config.rms_receipt_printer
+	return config
 
 
 def _new(doctype, source, session, device, identifier, rows, **extra):
@@ -81,6 +85,27 @@ def _new(doctype, source, session, device, identifier, rows, **extra):
 			**extra,
 		)
 	).insert(ignore_permissions=True)
+
+
+@frappe.whitelist(methods=["POST"])
+def test_printer(store: str, expected_printer: str):
+	from rms.rms.doctype.pos_user.pos_user import validate_default_printer
+
+	pos.require_pos_role()
+	pos.assert_store_access(store)
+	config = settings(pos.get_pos_profile_for_store(store))
+	device = config and config.rms_receipt_printer
+	if not device or device != expected_printer:
+		frappe.throw(_("Printer settings changed. Refresh the POS and check the selected printer."))
+	validate_default_printer(device)
+	rows = [
+		thermal.line("Printer test / اختبار الطابعة", "heading"),
+		thermal.line(device),
+		thermal.line(store),
+		thermal.line(frappe.utils.now()),
+	]
+	job = _new("Print Device", device, frappe._dict(store=store), device, key("printer-test", uuid.uuid4()), rows)
+	return job_status(job)
 
 
 def _original(invoice, session, device, order=None, guest=None):
@@ -205,6 +230,7 @@ def print_copy(name, request_id):
 		rows,
 		queue_sequence=sequence,
 		copy_of=original.name,
+		checkout_cart_key=original.checkout_cart_key,
 		preparation_area=original.preparation_area,
 		dot_width=original.dot_width,
 	)

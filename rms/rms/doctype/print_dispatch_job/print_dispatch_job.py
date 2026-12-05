@@ -20,6 +20,7 @@ class PrintDispatchJob(Document):
 				"print_device",
 				"document_type",
 				"document_name",
+				"checkout_cart_key",
 				"copy_of",
 				"idempotency_key",
 				"requested_by",
@@ -56,8 +57,9 @@ class PrintDispatchJob(Document):
 			area_store = frappe.db.get_value("Preparation Area", self.preparation_area, "store")
 			if area_store != self.store:
 				frappe.throw(_("Preparation Area must belong to the Print Job Store."))
-		if not self.document_type or not self.document_name:
-			frappe.throw(_("Print Job needs a source document."))
+		if self.document_type or self.document_name or not self.checkout_cart_key:
+			if not self.document_type or not self.document_name:
+				frappe.throw(_("Print Job needs a source document or checkout cart ID."))
 
 	def after_insert(self):
 		frappe.db.after_commit.add(lambda: print_queue.wake(self.endpoint_key))

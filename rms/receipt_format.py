@@ -32,13 +32,13 @@ def install():
 	).insert(ignore_permissions=True)
 
 
-def snapshot(invoice, store, cashier, table=None, guest=None):
+def snapshot(invoice, store, cashier, table=None, guest=None, *, checkout_preview=False):
 	selected = (
 		frappe.db.get_value("POS Profile", invoice.pos_profile, "print_format")
 		if invoice.pos_profile
 		else None
 	)
-	fmt = frappe.get_doc("Print Format", selected or NAME)
+	fmt = frappe.get_doc("Print Format", NAME if checkout_preview and selected == "Standard" else selected or NAME)
 	if (
 		fmt.disabled
 		or fmt.doc_type != "POS Invoice"
@@ -60,6 +60,10 @@ def snapshot(invoice, store, cashier, table=None, guest=None):
 		),
 	)
 	html = BeautifulSoup(content, "html.parser")
+	if checkout_preview:
+		notice = html.new_tag("p")
+		notice.string = f"بانتظار حفظ الفاتورة / Pending invoice · {invoice.name}"
+		html.insert(0, notice)
 	for img in html.find_all("img", src=True):
 		src = img["src"]
 		if src.startswith("data:image/"):
@@ -85,7 +89,11 @@ def bitmap(slip, width):
 		f"<style>body{{margin:0}}{slip['css']} @page{{size:{width}px 1400px;margin:0}}</style>"
 		f"<div class='print-format'>{slip['html']}</div>"
 	)
-	pdf = HTML(string=page, url_fetcher=URLFetcher(allowed_protocols=["data"])).write_pdf()
+	# This PDF lives only until rasterization. Skip font subsetting and stream
+	# compression intended for PDFs that will be stored or downloaded.
+	pdf = HTML(string=page, url_fetcher=URLFetcher(allowed_protocols=["data"])).write_pdf(
+		full_fonts=True, uncompressed_pdf=True
+	)
 	bands = []
 	with _pdfium_lock, pdfium.PdfDocument(pdf) as document:
 		for page in document:

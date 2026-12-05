@@ -1,6 +1,7 @@
+import { ShortcutContext, shortcutKey } from "./shortcuts";
 import "./order-dialogs.css";
 import type { ComponentChildren } from "preact";
-import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { rpc } from "./api";
 import { Icon } from "./Icon";
 import {
@@ -28,6 +29,7 @@ export function OrderModal(props: {
   children: ComponentChildren;
   busy?: boolean;
 }) {
+  const shortcuts = useContext(ShortcutContext);
   const panel = useRef<HTMLElement>(null);
   const controls =
     'button:not(:disabled),input:not(:disabled):not([type="hidden"]),select:not(:disabled),textarea:not(:disabled),[tabindex="0"]';
@@ -54,7 +56,7 @@ export function OrderModal(props: {
         ref={panel}
         class={`modal ${props.className || ""}`}
         onKeyDown={(event) => {
-          if (event.key === "Escape") {
+          if (shortcutKey(event) === shortcuts.close) {
             event.preventDefault();
             event.stopPropagation();
             if (!props.busy) props.onClose();

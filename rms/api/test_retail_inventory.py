@@ -129,6 +129,7 @@ class TestRetailInventoryCycle(unittest.TestCase):
 		return frappe.get_doc("POS Invoice", name)
 
 	def test_pack_scan_preserves_price_and_base_quantity(self):
+		frappe.db.set_single_value("Stock Settings", "allow_negative_stock", 0)
 		self.make_item(price=12)
 		barcode = uuid4().hex
 		self.item.append("uoms", {"uom": "Box", "conversion_factor": 6})
@@ -150,8 +151,9 @@ class TestRetailInventoryCycle(unittest.TestCase):
 		doc = self.sale(self.cart(uom="Box"))
 		self.assertEqual((doc.items[0].qty, doc.items[0].rate, doc.items[0].stock_qty), (1, 65, 6))
 		self.assertEqual(self.movement(doc), -6)
-		with self.assertRaises(frappe.ValidationError):
-			self.sale(self.cart(uom="Box"))
+		second = self.sale(self.cart(uom="Box"))
+		self.assertEqual(self.movement(second), -6)
+		self.assertEqual(frappe.db.get_single_value("Stock Settings", "allow_negative_stock"), 0)
 
 	def test_fractional_weight_and_partial_linked_return(self):
 		self.make_item("Kg", 120)

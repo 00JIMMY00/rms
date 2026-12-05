@@ -42,6 +42,7 @@ import {
 } from "./register";
 import { Icon } from "./Icon";
 import { ReceiptDialog } from "./ReceiptDialog";
+import { ShortcutContext, restoreShortcuts, type CheckoutAction, type CheckoutShortcuts } from "./shortcuts";
 import { BatchActions, ItemInspector, RemovalToast, restoreLines, type RemovedLines } from "./CartInspector";
 import "./register.css";
 
@@ -53,6 +54,7 @@ const Secondary = lazy(() => import("./Secondary"));
 
 const root = document.getElementById("app")!;
 const userKey = "rms-retail:" + root.dataset.user;
+const shortcutsKey = userKey + ":checkout-shortcuts";
 const cacheKey = (ws: Workstation) => userKey + ":invoice-draft:" + ws.boot.session?.name;
 const errorMessage = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const invoiceApi = "rms.api.retail_invoice.";
@@ -63,8 +65,22 @@ async function loadInvoice(name: string) {
 }
 type PriceQuote = {loyalty?:LoyaltyOffer;total:number;subtotal:number;tax:number;discount:number;currency:string;base_currency:string;
   conversion_rate:number;quote_hash:string;price_list:string;lines:{key:string;rate:number;rules:string[];price_list:string}[]};
+type CheckoutPayment = { mode_of_payment: string; amount: number };
+type ReceiptJob = { name: string; status: string; error?: string };
+type CheckoutResult = { pos_invoice: string; print_job?: ReceiptJob };
+type QueuedCheckout = { name: string; status: string; pos_invoice: string | null; error?: string; job: ReceiptJob };
+type BrowserReceipt = { quote: PriceQuote; due: number; token: string; already_saved?: boolean; html?: string };
+type PreparedReceipt = BrowserReceipt | { checkout: QueuedCheckout };
 const quoteOrder = (draft: OrderDraft, customer=draft.customer) =>
   rpc<PriceQuote>(invoiceApi+"quote",{cart:{...draft,customer}});
+function submitCheckout(cart: OrderDraft, prices: PriceQuote | undefined, total: number,
+  payments: CheckoutPayment[], onAccount?: boolean, printReceipt?: boolean) {
+  return rpc<CheckoutResult>(invoiceApi + "save", {
+    cart, payments, on_account: onAccount, expected_total: total,
+    expected_currency: prices?.currency, expected_rate: prices?.conversion_rate,
+    expected_quote: prices?.quote_hash, print_receipt: printReceipt,
+  });
+}
 type Stage = "pay" | "hold" | "switch";
 type Dialog = ShellAction | "metadata" | "product" | "receipt" | "reload" | "returnPayment" | "editPrice" | "createItem" | "labels" | null;
 
@@ -85,6 +101,12 @@ function App() {
     });
   });
   const [layoutSaved, markLayoutSaved] = useState(true);
+  const [shortcuts, setShortcuts] = useState(() => restoreShortcuts(readJSON("localStorage", shortcutsKey)));
+  const [shortcutsSaved, markShortcutsSaved] = useState(true);
+  function changeShortcuts(keys: CheckoutShortcuts) {
+    markShortcutsSaved(writeJSON("localStorage", shortcutsKey, keys));
+    setShortcuts(keys);
+  }
   const [draftSaved, markDraftSaved] = useState(true);
   const [ws, station] = useState<Workstation>();
   const [draft, setDraft] = useState<OrderDraft>();
@@ -116,7 +138,25 @@ function App() {
   const [next, nextAction] = useState<Stage>();
   const target = useRef("");
   const [receipt, setReceipt] = useState<{ invoice: string; order: string }>();
+  const [browserReceipt, setBrowserReceipt] = useState<{
+    token: string; html: string; done: () => void; fail: (error: Error) => void;
+  }>();
+  const [browserPrintOpened, setBrowserPrintOpened] = useState(false);
+  const printedToken = useRef(readJSON<string>("sessionStorage", userKey + ":checkout-slip"));
+  const [printingCheckout, setPrintingCheckout] = useState(false);
+  const [parallelCheckout, setParallelCheckout] = useState(false);
+  const [scanReset, resetScanner] = useState(0);
+  const [fastCheckoutPending, setFastCheckoutPending] = useState(false);
   const [quote, setQuote] = useState<PriceQuote & {draft:OrderDraft}>();
+  const pendingQuote = useRef<{ draft: OrderDraft; request: Promise<PriceQuote> }>();
+  function quoteCurrentCart(cart: OrderDraft) {
+    if (pendingQuote.current?.draft === cart) return pendingQuote.current.request;
+    const request = quoteOrder(cart).finally(() => {
+      if (pendingQuote.current?.request === request) pendingQuote.current = undefined;
+    });
+    pendingQuote.current = { draft: cart, request };
+    return request;
+  }
   const [quoteError, pricingError] = useState("");
   const session = ws?.boot.session,
     open = session?.status === "Open";
@@ -242,11 +282,12 @@ function App() {
     if (
       !draft?.lines.length ||
       !open ||
+      fastCheckoutPending ||
       dialog === "pay"
     )
       return;
     const timer = setTimeout(() => {
-      quoteOrder(draft)
+      quoteCurrentCart(draft)
         .then((amounts) => {
           if (active) setQuote({ draft, ...amounts });
         })
@@ -258,7 +299,7 @@ function App() {
       active = false;
       clearTimeout(timer);
     };
-  }, [draft, open, dialog === "pay"]);
+  }, [draft, open, dialog === "pay", fastCheckoutPending]);
 
   async function run(fn: () => Promise<void>) {
     if (guard.current) return;
@@ -581,10 +622,107 @@ function App() {
   const total = prices?.total ?? draft.grand_total ?? subtotal;
   const rounding = ws.boot.brands?.find((b) => b.name === draft.brand)?.pos_rounding_method;
   const payable = roundPayable(total,rounding);
+  const shiftMethods = ws.profile?.payments.filter(method => method.mode_of_payment !== "RMS Reservation Deposit" &&
+    session?.payments.some(row => row.mode_of_payment === method.mode_of_payment)) || [];
+  const fastTender = open ? (shiftMethods.find(method => method.default) || shiftMethods[0])?.mode_of_payment : undefined;
   const awaitingListPrice = !!draft.price_list && !!draft.lines.length && !prices;
   const missing = storeProblem || ws.profileError || ws.ordersError || catalogError || quoteError;
+
+  function receiptOutcome(job: ReceiptJob) {
+    switch (job.status) {
+      case "Sent to printer":
+      case "Printed": return t("Receipt sent to printer", "أُرسل الإيصال إلى الطابعة");
+      case "Failed":
+      case "Cancelled": return t("Receipt printing failed", "تعذّرت طباعة الإيصال");
+      case "Check printer": return t("Check the receipt printer", "تحقق من طابعة الإيصالات");
+      default: return t("Receipt printing pending", "طباعة الإيصال قيد الانتظار");
+    }
+  }
+  function checkoutNotice(result: CheckoutResult) {
+    const saved = `${t("Invoice saved", "تم حفظ الفاتورة")} · ${result.pos_invoice}`;
+    return result.print_job ? `${saved} · ${receiptOutcome(result.print_job)}` : saved;
+  }
+  async function waitForInvoice(checkout: QueuedCheckout): Promise<CheckoutResult> {
+    setParallelCheckout(true);
+    try {
+      const deadline = Date.now() + 45_000;
+      while (checkout.status === "Queued" && Date.now() < deadline) {
+        await new Promise(resolve => setTimeout(resolve, 500));
+        checkout = await rpc<QueuedCheckout>("rms.checkout_queue.status", {name: checkout.name});
+      }
+      if (checkout.pos_invoice) return {pos_invoice: checkout.pos_invoice, print_job: checkout.job};
+      const status = checkout.status === "Queued"
+        ? t("Invoice save is still pending. Run checkout again to check its status.", "حفظ الفاتورة قيد الانتظار. أعد فتح الدفع للتحقق من حالتها.")
+        : checkout.error || t("The invoice could not be saved. Retry checkout.", "تعذّر حفظ الفاتورة. أعد محاولة الدفع.");
+      throw new Error(`${status} · ${receiptOutcome(checkout.job)}`);
+    } finally {
+      setParallelCheckout(false);
+    }
+  }
+  async function printBrowserReceipt(prepared: BrowserReceipt) {
+    if (prepared.already_saved || printedToken.current === prepared.token) return;
+    const html = prepared.html;
+    if (!html) throw new Error(t("Receipt unavailable.", "الإيصال غير متاح."));
+    setBrowserPrintOpened(false);
+    setPrintingCheckout(true);
+    try {
+      await new Promise<void>((done, fail) => setBrowserReceipt({ token: prepared.token, html, done, fail }));
+    } finally {
+      setPrintingCheckout(false);
+    }
+    printedToken.current = prepared.token;
+    writeJSON("sessionStorage", userKey + ":checkout-slip", prepared.token);
+  }
+  function fastCheckout(shortcut: CheckoutAction) {
+    if (!draft || guard.current || page !== "pos" || dialog || !open || !permitted.can_checkout) return;
+    if (draft.receiptlessReturn) {
+      inform(t("Review the return in checkout.", "راجع المرتجع من شاشة الدفع."));
+      return;
+    }
+    if (!draft.lines.length) {
+      inform(t("Add an item to the cart first.", "أضف صنفًا إلى السلة أولًا."));
+      return;
+    }
+    if (!fastTender) {
+      showError(t("No payment method is available for fast checkout.", "لا توجد طريقة دفع متاحة للبيع السريع."));
+      return;
+    }
+    const print = shortcut === "saveAndPrint";
+    if (print && !permitted.can_reprint_receipts) {
+      showError(t("You don’t have permission to print receipts.", "ليس لديك صلاحية طباعة الإيصالات."));
+      return;
+    }
+    inform("");
+    setFastCheckoutPending(true);
+    void run(async () => {
+      const prepared = print ? await rpc<PreparedReceipt>(invoiceApi + "prepare_checkout_receipt", {
+        cart: draft, payment_method: fastTender, expected_quote: prices?.quote_hash,
+        expected_total: prices ? roundPayable(prices.total, rounding) : undefined, parallel: true,
+      }) : undefined;
+      let result: CheckoutResult;
+      if (prepared && "checkout" in prepared) {
+        result = await waitForInvoice(prepared.checkout);
+      } else {
+        if (prepared) await printBrowserReceipt(prepared);
+        const totals = prepared?.quote || prices || await quoteCurrentCart(draft);
+        const due = prepared?.due ?? roundPayable(totals.total, rounding);
+        const payments = due > 0 ? [{ mode_of_payment: fastTender, amount: due }] : [];
+        result = await submitCheckout(draft, totals, due, payments, undefined, false).catch(error => {
+          setQuote(undefined);
+          if (prepared && !prepared.already_saved)
+            throw new Error(t("Receipt issued. Invoice save was not confirmed. ", "صدر الإيصال ولم يتأكد حفظ الفاتورة. ") + errorMessage(error));
+          throw error;
+        });
+      }
+      reset();
+      station(previous => previous && { ...previous, held: previous.held.filter(row => row.name !== result.pos_invoice) });
+      refresh(value => value + 1);
+      resetScanner(value => value + 1);
+      inform(checkoutNotice(result));
+    }).finally(() => setFastCheckoutPending(false));
+  }
   return (
-    <>
+    <ShortcutContext.Provider value={shortcuts}>
       <Shell
         lang={lang}
         onLanguage={() => language(lang === "en" ? "ar" : "en")}
@@ -664,6 +802,9 @@ function App() {
         preferences={prefs}
         onPreferences={preferences}
         dialogOpen={!!dialog}
+        checkoutShortcuts={shortcuts}
+        onFastCheckout={fastCheckout}
+        scanReset={scanReset}
         onAction={action}
         onAdd={useProduct}
         canScan={!!open && !!permitted.can_checkout}
@@ -717,7 +858,12 @@ function App() {
             display={()=>{if(!openDisplay()) inform(t("Allow pop-ups to open the customer display.","اسمح بالنوافذ المنبثقة لفتح شاشة العميل."));}}
             context={() => action("context")}
             session={() => action("session")}
-          />
+            route={route}
+            onProfile={profile => station(current => current && current.boot.store?.name === store ? {...current, profile} : current)}
+          >
+            <Shortcuts lang={lang} shortcuts={shortcuts} setShortcuts={changeShortcuts}
+              saved={shortcutsSaved} tender={fastTender} />
+          </Settings>
         ) : page === "documents" && store && permitted.can_use_retail_documents ? (
           <Suspense fallback={<p role="status">{t("Loading…", "جارٍ التحميل…")}</p>}>
             <RetailDocuments key={store} store={store} open={open} t={t} route={route}/>
@@ -787,12 +933,14 @@ function App() {
       )}
       {removed && removed.scope === scope && page === "pos" && !dialog && !busy && open &&
         <RemovalToast lang={lang} removed={removed} undo={undoRemoval} dismiss={() => setRemoved(undefined)}/>}
-      {notice && (
+      {(parallelCheckout || printingCheckout || fastCheckoutPending || notice) && (
         <div class="toast" role="status">
           <span>
-            <Icon name="check" size={15} />
+            <Icon name={fastCheckoutPending ? "receipt" : "check"} size={15} />
           </span>
-          {notice}
+          {parallelCheckout ? t("Printing receipt and saving invoice…", "جارٍ طباعة الإيصال وحفظ الفاتورة…")
+            : printingCheckout ? t("Printing receipt…", "جارٍ طباعة الإيصال…")
+            : fastCheckoutPending ? t("Saving invoice…", "جارٍ حفظ الفاتورة…") : notice}
         </div>
       )}
       {dialog === "createItem" && <CreateRetailItem context={draft} lang={lang} onClose={close} onCreated={name=>{refreshCatalog(n=>n+1);close();inform(name);}}/>}
@@ -841,7 +989,21 @@ function App() {
             t={t} disabled={false} busy={busy} error={error}
             allowCredit={prices?.currency===prices?.base_currency && !!ws.profile?.allow_partial_payment && !!draft.customer && draft.customer !== ws.profile.customer}
             onPay={(payments,on_account,redemption)=>void run(async()=>{
-              const result=await rpc<{pos_invoice:string}>(invoiceApi+"save",{cart:{...draft,...redemption},payments,on_account,expected_currency:prices?.currency,expected_rate:prices?.conversion_rate,expected_quote:prices?.quote_hash,expected_total:roundPayable(draft.grand_total || 0,rounding)});
+              const cart = { ...draft, ...redemption };
+              const due = roundPayable(draft.grand_total || 0, rounding);
+              let result: CheckoutResult;
+              if (ws.profile?.auto_receipt) {
+                const prepared = await rpc<PreparedReceipt>(invoiceApi + "prepare_checkout_receipt", {
+                  cart, payments, on_account, automatic: true, expected_total: due, expected_quote: prices?.quote_hash,
+                  parallel: true,
+                });
+                result = "checkout" in prepared
+                  ? await waitForInvoice(prepared.checkout)
+                  : await submitCheckout(cart, prepared.quote, prepared.due, payments, on_account, false);
+                inform(checkoutNotice(result));
+              } else {
+                result = await submitCheckout(cart, prices, due, payments, on_account, false);
+              }
               setReceipt({invoice:result.pos_invoice, order:result.pos_invoice});
               reset();show("receipt");refresh(n=>n+1);await held();
             })}>
@@ -1064,8 +1226,46 @@ function App() {
             </div>
           </>
         )}
-      {dialog === "help" &&
-        custom(t("Built for your keyboard", "اختصارات تسرّع شغلك"), <Shortcuts lang={lang} />)}
+      {dialog === "help" && (
+        <OrderModal title={t("Keyboard shortcuts", "اختصارات لوحة المفاتيح")} className="shortcut-modal" onClose={close}>
+          <Shortcuts lang={lang} shortcuts={shortcuts} setShortcuts={changeShortcuts}
+            saved={shortcutsSaved} tender={fastTender} />
+        </OrderModal>
+      )}
+      {browserReceipt && (
+        <iframe class="retail-print-frame" key={browserReceipt.token} title={t("Print receipt", "طباعة الإيصال")} aria-hidden="true"
+          tabIndex={-1} sandbox="allow-same-origin allow-modals" srcDoc={browserReceipt.html}
+          onLoad={event => {
+            try {
+              const frame = event.currentTarget.contentWindow;
+              if (!frame) throw new Error(t("The print preview could not open.", "تعذّر فتح معاينة الطباعة."));
+              frame.addEventListener("afterprint", () => {
+                setBrowserReceipt(current => current === browserReceipt ? undefined : current);
+                browserReceipt.done();
+              }, { once: true });
+              frame.print();
+              setBrowserPrintOpened(true);
+            } catch (error) {
+              setBrowserReceipt(undefined);
+              browserReceipt.fail(new Error(errorMessage(error)));
+            }
+          }} />
+      )}
+      {browserReceipt && browserPrintOpened && (
+        <OrderModal title={t("Browser printing", "طباعة المتصفح")} onClose={() => {
+          setBrowserReceipt(undefined);
+          browserReceipt.fail(new Error(t("Checkout cancelled. The cart is open.", "تم إلغاء الدفع. السلة مفتوحة.")));
+        }}>
+          <div class="modal-body order-fields">
+            <p>{t("If the print dialog has closed and the receipt printed, continue to save the invoice.",
+              "إذا أُغلقت نافذة الطباعة وطُبع الإيصال، تابع لحفظ الفاتورة.")}</p>
+            <button class="button primary" onClick={() => {
+              setBrowserReceipt(undefined);
+              browserReceipt.done();
+            }}>{t("Receipt printed · Save invoice", "تمت الطباعة · حفظ الفاتورة")}</button>
+          </div>
+        </OrderModal>
+      )}
       <CustomerDisplay display={display} lang={lang} store={ws.boot.store?.title || ""} pending={!prices} refund={!!draft.receiptlessReturn}
         lines={draft.lines.map(row=>({...row,title:row.invoice_title || row.title,price:quotedLines.get(row.key)?.rate ?? row.price}))}
         currency={saleCurrency} discount={prices?.discount ?? draft.discount_amount ?? 0} tax={prices?.tax ?? draft.tax_total} payable={payable}/>
@@ -1099,7 +1299,7 @@ function App() {
           </>
         )}
       </div>
-    </>
+    </ShortcutContext.Provider>
   );
 }
 

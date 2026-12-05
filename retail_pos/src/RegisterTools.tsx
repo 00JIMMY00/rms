@@ -1,32 +1,65 @@
+import type { ComponentChildren } from "preact";
+import { registerPath, type RegisterRoute } from "./routes";
 import { useEffect, useState } from "preact/hooks";
 import { OrderModal } from "./OrderDialogs";
 import { Icon } from "./Icon";
 import { rpc } from "./api";
-import { defaults, translate, type Lang, type Workstation } from "./register";
+import { defaults, translate, type Lang, type Profile, type Workstation } from "./register";
 import { RowHeight } from "./LayoutStudio";
 import { heightFor, layoutFor, withLayout, patchColumn } from "./cartLayout";
 import type { Preferences } from "./Shell";
+import { checkoutShortcuts, keyChoices, type ShortcutId, type CheckoutShortcuts } from "./shortcuts";
 
-export function Shortcuts({ lang }: { lang: Lang }) {
+export function Shortcuts({ lang, shortcuts, setShortcuts, saved, tender }: {
+  lang: Lang;
+  shortcuts: CheckoutShortcuts;
+  setShortcuts: (keys: CheckoutShortcuts) => void;
+  saved: boolean;
+  tender?: string;
+}) {
   const t = translate(lang);
+  const labels: Record<ShortcutId, string> = {
+    save: t("Save invoice", "حفظ الفاتورة"), saveAndPrint: t("Save and print", "حفظ وطباعة"),
+    search: t("Search / scan", "بحث / مسح صنف"), searchAlt: t("Search / scan · alternate", "بحث / مسح · بديل"),
+    customer: t("Choose customer", "اختيار العميل"), hold: t("Hold order", "تعليق الطلب"),
+    pay: t("Open payment", "فتح الدفع"), payAlt: t("Open payment · alternate", "فتح الدفع · بديل"),
+    commands: t("Quick actions", "إجراءات سريعة"), layout: t("Customize layout", "تخصيص التخطيط"),
+    close: t("Close dialog", "إغلاق النافذة"), help: t("Keyboard shortcuts", "اختصارات لوحة المفاتيح"),
+  };
+  const ids = Object.keys(labels) as ShortcutId[];
+  function picker(id: ShortcutId) {
+    return <label class="shortcut-action" key={id}>
+      <span class="shortcut-action-copy">{labels[id]}</span>
+      <span class="shortcut-key-picker">
+        <select dir="ltr" aria-label={labels[id]} value={shortcuts[id]}
+          onChange={event => setShortcuts({ ...shortcuts, [id]: event.currentTarget.value })}>
+          {keyChoices(id).map(key => {
+            const owner = ids.find(other => other !== id && shortcuts[other] === key);
+            return <option key={key} value={key} disabled={!!owner}>{owner ? key + " · " + labels[owner] : key}</option>;
+          })}
+        </select>
+        <Icon name="chevronDown" size={14} />
+      </span>
+    </label>;
+  }
   return (
-    <div class="shortcuts-list">
-      {[
-        ["F2 /", t("Search / scan an item", "بحث / مسح صنف")],
-        ["Ctrl + K", t("Quick actions", "إجراءات سريعة")],
-        ["Ctrl + Shift + L", t("Customize layout", "تخصيص التخطيط")],
-        ["F4", t("Choose customer", "اختيار العميل")],
-        ["F8", t("Hold the current order", "تعليق الطلب الحالي")],
-        ["F9", t("Open payment", "فتح الدفع")],
-        ["Ctrl + Enter", t("Open payment", "فتح الدفع")],
-        ["Esc", t("Close dialog", "إغلاق النافذة")],
-        ["?", t("Keyboard shortcuts", "اختصارات لوحة المفاتيح")],
-      ].map(([key, label]) => (
-        <div key={key}>
-          <span>{label}</span>
-          <kbd>{key}</kbd>
+    <div class="shortcut-editor">
+      <section><h3>{t("Fast checkout", "البيع السريع")}</h3>
+        <p>{tender ? <>{t("Records the full amount as", "يسجّل المبلغ بالكامل بطريقة الدفع")} <strong>{tender}</strong>.</>
+          : t("An open shift with a payment method is required.", "يلزم فتح وردية تتضمن طريقة دفع.")}</p>
+        <div class="shortcut-grid">{picker("save")}{picker("saveAndPrint")}</div>
+      </section>
+      <section><h3>{t("Register shortcuts", "اختصارات نقطة البيع")}</h3>
+        <div class="shortcut-grid">{ids.slice(2).map(picker)}</div>
+      </section>
+        <div class="shortcut-preferences">
+          <span role="status" class={saved ? "" : "shortcut-storage-error"}>{saved
+            ? t("Saved for this cashier on this browser", "محفوظة لهذا الكاشير على هذا المتصفح")
+            : t("Changes will reset when you reload.", "ستُعاد الاختصارات عند تحديث الصفحة.")}</span>
+          <button type="button" onClick={() => setShortcuts(checkoutShortcuts)}>
+            <Icon name="refresh" size={15} />{t("Restore defaults", "استعادة الاختصارات الافتراضية")}
+          </button>
         </div>
-      ))}
     </div>
   );
 }
@@ -39,6 +72,7 @@ export function Settings({
   ws,
   context,
   session,
+  route, children, onProfile,
 }: {
   lang: Lang;
   labels:()=>void;
@@ -48,8 +82,57 @@ export function Settings({
   ws: Workstation;
   context: () => void;
   session: () => void;
+  route: RegisterRoute;
+  onProfile: (profile: Profile) => void;
+  children: ComponentChildren;
 }) {
   const t = translate(lang);
+  const [savingPrinter, setSavingPrinter] = useState(false);
+  const [printerError, setPrinterError] = useState("");
+  const [testingPrinter, setTestingPrinter] = useState(false);
+  const [testStatus, setTestStatus] = useState("");
+  const profile = ws.profile;
+  const device = profile?.default_printer || profile?.profile_printer;
+  async function testPrinter() {
+    if (!device || testingPrinter) return;
+    type Job = {name: string; status: string; error?: string};
+    setTestingPrinter(true);
+    setPrinterError("");
+    setTestStatus(t("Sending test slip…", "جارٍ إرسال ورقة الاختبار…"));
+    try {
+      let job = await rpc<Job>("rms.api.thermal_print.test_printer", {
+        store: ws.boot.store?.name, expected_printer: device,
+      });
+      const deadline = Date.now() + 15000;
+      while (["Queued", "Printing"].includes(job.status) && Date.now() < deadline) {
+        await new Promise(resolve => setTimeout(resolve, 750));
+        job = await rpc<Job>("rms.api.thermal_print.status", {name: job.name});
+      }
+      if (["Printed", "Sent to printer"].includes(job.status))
+        setTestStatus(t("Test slip sent to", "تم إرسال ورقة الاختبار إلى") + " " + device);
+      else if (["Queued", "Printing"].includes(job.status))
+        setTestStatus(t("Test slip is still in the print queue", "ورقة الاختبار ما زالت في قائمة الطباعة") + " · " + job.name);
+      else throw new Error(job.error || job.status);
+    } catch (error) {
+      setTestStatus("");
+      setPrinterError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setTestingPrinter(false);
+    }
+  }
+  const inherited = profile?.profile_printer || t("Browser print dialog", "نافذة طباعة المتصفح");
+  async function changePrinter(printer: string) {
+    setSavingPrinter(true);
+    setTestStatus("");
+    setPrinterError("");
+    try {
+      onProfile(await rpc<Profile>("set_default_printer", {store: ws.boot.store?.name, printer}));
+    } catch (error) {
+      setPrinterError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setSavingPrinter(false);
+    }
+  }
   const layout = layoutFor(prefs);
   const toggles = [
     {
@@ -71,27 +154,45 @@ export function Settings({
       set: () => setPrefs(withLayout(prefs, patchColumn(layout, key, { visible: !prefs.columns[key] }))),
     })),
   ];
+  const groups = [
+    { title: t("Preferences", "التفضيلات"), pages: [
+      { id: "display", title: t("Display & layout", "الشاشة والتخطيط"), icon: "sliders" },
+      { id: "shortcuts", title: t("Keyboard shortcuts", "اختصارات لوحة المفاتيح"), icon: "keyboard" },
+    ] },
+    { title: t("Workstation", "محطة العمل"), pages: [
+      { id: "register", title: t("Register details", "تفاصيل نقطة البيع"), icon: "store" },
+      { id: "devices", title: t("Devices & printing", "الأجهزة والطباعة"), icon: "printer" },
+    ] },
+  ] as const;
+  const current = groups.flatMap(group => [...group.pages]).find(page => page.id === route.section) || groups[0].pages[0];
+  const sectionUrl = (id: string) => registerPath("settings", id);
   return (
     <section class="secondary-view settings-view">
-      <header class="secondary-page-heading">
-        <div>
-          <h1>{t("Settings", "الإعدادات")}</h1>
-          <p>
-            {t("Row density, catalog, and invoice columns.", "كثافة الصفوف والكاتالوج وأعمدة الفاتورة.")}
-          </p>
-        </div>
-      </header>
-      <div class="settings-layout">
-        <div class="settings-main">
-          <section class="secondary-panel settings-panel">
-            <div class="secondary-panel-heading">
-              <div class="settings-section-title">
-                <span class="settings-section-icon">
-                  <Icon name="sliders" />
-                </span>
-                <h2>{t("Display & layout", "الشاشة والتخطيط")}</h2>
-              </div>
-            </div>
+      <div class="settings-workspace">
+        <nav class="settings-subnav" aria-label={t("Settings sections", "أقسام الإعدادات")}>
+          {groups.map(group => <div class="settings-nav-group" key={group.title}>
+            <h2>{group.title}</h2>
+            {group.pages.map(page => <a key={page.id} href={sectionUrl(page.id)}
+              aria-current={current.id === page.id ? "page" : undefined}
+              onClick={event => {
+                if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+                event.preventDefault();
+                route.go(sectionUrl(page.id));
+              }}><Icon name={page.icon} size={17} />{page.title}</a>)}
+          </div>)}
+          <select class="settings-section-select" value={current.id} aria-label={t("Settings section", "قسم الإعدادات")}
+            onChange={event => route.go(sectionUrl(event.currentTarget.value))}>
+            {groups.map(group => <optgroup key={group.title} label={group.title}>
+              {group.pages.map(page => <option key={page.id} value={page.id}>{page.title}</option>)}
+            </optgroup>)}
+          </select>
+        </nav>
+        <section class="secondary-panel settings-panel" aria-labelledby="settings-section-title">
+          <header class="secondary-panel-heading"><div class="settings-section-title">
+            <span class="settings-section-icon"><Icon name={current.icon} /></span>
+            <h2 id="settings-section-title">{current.title}</h2>
+          </div></header>
+          {current.id === "display" && <>
             <div class="settings-group">
               <RowHeight
                 lang={lang}
@@ -114,11 +215,12 @@ export function Settings({
                 </label>
               ))}
             </div>
-          </section>
-          <section class="secondary-panel settings-panel">
-            <div class="secondary-panel-heading">
-              <h2>{t("Register", "إعدادات نقطة البيع")}</h2>
-            </div>
+            <div class="settings-restore"><button class="button secondary" onClick={() => setPrefs(defaults)}>
+              <Icon name="refresh" size={15} />{t("Restore display defaults", "استعادة إعدادات العرض الافتراضية")}
+            </button></div>
+          </>}
+          {current.id === "shortcuts" && children}
+          {current.id === "register" &&
             <div class="settings-group">
               {[
                 [t("Store", "الفرع"), ws.boot.store?.title],
@@ -140,29 +242,33 @@ export function Settings({
                 </button>
               </div>
             </div>
-          </section>
-        </div>
-        <aside class="settings-aside">
-          <section class="secondary-panel settings-panel"><div class="secondary-panel-heading"><h2>{t("Register devices","أجهزة نقطة البيع")}</h2></div>
+          }
+          {current.id === "devices" &&
             <div class="modal-body order-fields">
+              <div class="settings-printer-row"><label>{t("Default receipt printer", "طابعة الإيصالات الافتراضية")}
+                {profile?.printer_choices ? <select class="input" value={profile.default_printer || ""}
+                  disabled={savingPrinter || testingPrinter} onChange={event => {
+                    const choice = event.currentTarget.value;
+                    event.currentTarget.value = profile.default_printer || "";
+                    void changePrinter(choice);
+                  }}>
+                  <option value="">{t("Use profile default", "استخدم الطابعة الافتراضية للملف")} · {inherited}</option>
+                  {profile.default_printer && !profile.printer_choices.some(p => p.name === profile.default_printer) &&
+                    <option disabled value={profile.default_printer}>{profile.default_printer}</option>}
+                  {profile.printer_choices.map(p => <option key={p.name} value={p.name}>{p.title || p.name}</option>)}
+                </select> : <strong>{profile?.default_printer || inherited}</strong>}
+              </label>
+              <button type="button" class="button secondary" disabled={!device || savingPrinter || testingPrinter}
+                onClick={testPrinter}><Icon name="printer" size={16} />{t("Test print", "طباعة اختبار")}</button>
+              </div>
+              {testStatus && <p role="status">{testStatus}</p>}
+              {printerError && <p role="alert">{printerError}</p>}
               <button class="button secondary" onClick={labels}>{t("Print barcode labels","طباعة ملصقات الباركود")}</button>
               <button class="button secondary" onClick={display}>{t("Open customer display","فتح شاشة العميل")}</button>
               {ws.profile?.pos_profile && <a href={"/app/pos-profile/"+encodeURIComponent(ws.profile.pos_profile)} target="_blank" rel="noopener">{t("Receipt format and letterhead","تنسيق الإيصال والترويسة")}</a>}
             </div>
-          </section>
-          <section class="settings-shortcuts">
-            <Icon name="keyboard" size={35} />
-            <h2>{t("Keyboard shortcuts", "اختصارات لوحة المفاتيح")}</h2>
-            <Shortcuts lang={lang} />
-          </section>
-          <section class="secondary-panel settings-reset">
-            <Icon name="refresh" />
-            <h3>{t("Display preferences", "تفضيلات العرض")}</h3>
-            <button class="button secondary" onClick={() => setPrefs(defaults)}>
-              {t("Restore defaults", "استعادة الإعدادات الافتراضية")}
-            </button>
-          </section>
-        </aside>
+          }
+        </section>
       </div>
     </section>
   );

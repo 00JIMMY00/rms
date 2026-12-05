@@ -1,7 +1,7 @@
 import json
 import socket
 import struct
-import subprocess
+from tempfile import NamedTemporaryFile
 from urllib.parse import urlsplit, urlunsplit
 import urllib.request
 
@@ -148,18 +148,31 @@ def dispatch(device, payload):
 		return
 
 	if device.print_method == "System Queue":
-		process = subprocess.run(
-			["lp", "-d", device.queue_name],
-			input=payload,
-			capture_output=True,
-			timeout=30,
-			check=False,
-		)
-		if process.returncode:
-			raise RuntimeError(process.stderr.decode("utf-8", errors="replace") or "System print queue failed.")
+		print_cups(device.queue_name, payload)
 		return
 
 	raise ValueError(f"Unsupported Print Method: {device.print_method}")
+
+
+def print_cups(queue_name, payload, title="RMS print job", before_send=None):
+	try:
+		import cups
+	except ImportError as exc:
+		raise RuntimeError("System Queue printing requires pycups in the bench Python environment.") from exc
+
+	try:
+		connection = cups.Connection()
+	except RuntimeError as exc:
+		raise RuntimeError(f"Cannot connect to CUPS for queue {queue_name}: {exc}") from exc
+
+	# ESC/POS includes the rendered image and cut command. CUPS must pass those bytes through.
+	options = {"raw": ""} if payload.startswith(b"\x1b@") else {}
+	with NamedTemporaryFile(prefix="rms-print-") as spool:
+		spool.write(payload)
+		spool.flush()
+		if before_send is not None:
+			before_send()
+		connection.printFile(queue_name, spool.name, title, options)
 
 
 def print_ipp(url, payload):

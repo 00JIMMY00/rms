@@ -123,7 +123,7 @@
       "label": "Thermal printable width (dots)",
       "options": "512\n576",
       "default": "512",
-      "depends_on": "eval:doc.print_method == 'Network Socket'"
+      "depends_on": "eval:doc.print_method == 'Network Socket' || doc.print_method == 'System Queue'"
     },
     {
       "fieldname": "read_status",

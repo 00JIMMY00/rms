@@ -3,6 +3,8 @@ from frappe import _
 from frappe.utils import flt, nowdate, nowtime
 
 from erpnext.stock.get_item_details import get_conversion_factor
+from erpnext.stock.doctype.stock_entry.stock_entry import StockEntry
+from erpnext.stock.stock_ledger import get_previous_sle
 
 
 def source_tracking(row):
@@ -47,7 +49,23 @@ def ensure_void_stock_entry_type():
 	return "Void"
 
 
-def create_material_issue(company, items, expense_account=None, remarks=None, stock_entry_type=None):
+class RetailRecipeIssue(StockEntry):
+	"""POS recipe issues record the available quantity and may consume beyond it."""
+
+	def set_actual_qty(self):
+		self.validate_warehouses_company()
+		for row in self.items:
+			previous = get_previous_sle({
+				"item_code": row.item_code, "warehouse": row.s_warehouse,
+				"posting_date": self.posting_date, "posting_time": self.posting_time,
+			})
+			row.actual_qty = previous.get("qty_after_transaction") or 0
+
+	def update_stock_ledger(self, allow_negative_stock=False):
+		return super().update_stock_ledger(allow_negative_stock=True)
+
+
+def create_material_issue(company, items, expense_account=None, remarks=None, stock_entry_type=None, *, retail_sale=False):
 	"""Create one standard ERPNext Material Issue for stock component rows."""
 	quantities = {}
 	for row in items:
@@ -61,7 +79,7 @@ def create_material_issue(company, items, expense_account=None, remarks=None, st
 	if frappe.db.get_value("Stock Entry Type", stock_entry_type, "purpose") != "Material Issue":
 		frappe.throw(_("Choose a Stock Entry Type with purpose Material Issue."))
 	company_doc = frappe.get_doc("Company", company)
-	entry = frappe.new_doc("Stock Entry")
+	entry = RetailRecipeIssue(frappe.new_doc("Stock Entry").as_dict()) if retail_sale else frappe.new_doc("Stock Entry")
 	entry.stock_entry_type = stock_entry_type
 	entry.purpose = "Material Issue"
 	entry.company = company

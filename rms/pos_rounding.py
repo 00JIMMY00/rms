@@ -97,8 +97,21 @@ def apply_pos_brand_rounding(doc, method=None):
 	return True
 
 
+_RETAIL_STOCK_SALE = object()
+
+
+def allow_retail_stock_sale(invoice):
+	invoice.flags.rms_retail_stock_policy = _RETAIL_STOCK_SALE
+
+
 class POSInvoiceRoundingMixin:
 	"""Keep brand rounding in place whenever ERPNext recalculates POS totals."""
+
+	def validate_stock_availablility(self):
+		# The authorized retail register validates serials and batches at checkout.
+		if not self.is_return and self.flags.rms_retail_stock_policy is _RETAIL_STOCK_SALE:
+			return
+		return super().validate_stock_availablility()
 
 	def set_pos_fields(self, for_validate=False):
 		profile = super().set_pos_fields(for_validate)

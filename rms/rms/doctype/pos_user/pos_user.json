@@ -18,6 +18,8 @@
     "enabled",
     "store_section",
     "stores",
+    "default_printer",
+    "can_change_printer",
     "view_section",
     "can_view_tables",
     "can_view_open_orders",
@@ -128,6 +130,19 @@
       "options": "POS User Store",
       "reqd": 1,
       "description": "Assign stores and optionally a cashier-specific POS profile from that store company. Select at most one default store."
+    },
+    {
+      "fieldname": "default_printer",
+      "fieldtype": "Link",
+      "label": "Default Printer",
+      "options": "Print Device",
+      "link_filters": "[[\"Print Device\",\"enabled\",\"=\",\"1\"],[\"Print Device\",\"print_method\",\"in\",[\"Network Socket\",\"System Queue\"]]]"
+    },
+    {
+      "fieldname": "can_change_printer",
+      "fieldtype": "Check",
+      "label": "Allow Cashier to Change Default Printer",
+      "default": "0"
     },
     {
       "fieldname": "view_section",

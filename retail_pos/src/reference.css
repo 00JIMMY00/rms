@@ -2355,24 +2355,6 @@ select {
 .toggle-row input:checked:before {
   transform: translate(16px);
 }
-.shortcuts-list > div {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px 0;
-  border-bottom: 1px solid #edf2e6;
-  color: #728a5f;
-  font-size: 14px;
-}
-.shortcuts-list > div:first-child {
-  padding-top: 0;
-}
-.shortcuts-list p {
-  font-size: 12px;
-  margin: 20px 0 0;
-  line-height: 1.9;
-  color: #9dad8e;
-}
 .scanner-help {
   text-align: center;
 }
@@ -3778,9 +3760,6 @@ html[dir="rtl"] .product-info > strong {
 .field-label {
   font-size: 14px;
   color: #607d4b;
-}
-.modal-body .shortcuts-list {
-  font-size: 14px;
 }
 .payment-total > span,
 .payment-total > div {

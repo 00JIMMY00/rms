@@ -1,6 +1,7 @@
 """ERP pricing and currency regressions for the seeded Retail Demo Store."""
 
 from unittest import TestCase
+from unittest.mock import patch
 from uuid import uuid4
 
 import frappe
@@ -65,6 +66,100 @@ class TestRetailPricing(TestCase):
 		frappe.db.set_value("Price List", prices.name, "enabled", 0)
 		with self.assertRaisesRegex(frappe.ValidationError, "Select an available"):
 			retail_invoice.quote(cart)
+
+	def test_print_first_receipt_exists_before_invoice_and_retries_reuse_it(self):
+		from rms.api import thermal_print
+		device = frappe.db.get_value("Print Device", {"enabled": 1, "print_method": "Network Socket"}, "name")
+		if not device:
+			self.skipTest("Requires a network printer fixture")
+		with patch.object(thermal_print, "settings", return_value=frappe._dict(rms_receipt_printer=device)):
+			first = retail_invoice.prepare_checkout_receipt(self.cart, self.cash)
+			retry = retail_invoice.prepare_checkout_receipt(self.cart, self.cash)
+			self.assertEqual(first["job"]["name"], retry["job"]["name"])
+			self.assertFalse(frappe.db.exists("POS Invoice", {"rms_retail_key": self.cart["client_id"]}))
+			job = frappe.get_doc("Print Dispatch Job", first["job"]["name"])
+			self.assertIn("Pending invoice", job.snapshot)
+			self.assertEqual(job.checkout_cart_key, self.cart["client_id"])
+			self.assertFalse(job.document_type)
+			self.assertFalse(job.document_name)
+			with self.assertRaisesRegex(frappe.ValidationError, "pricing changed"):
+				retail_invoice.prepare_checkout_receipt(self.cart, self.cash, expected_quote="stale")
+			with patch.object(thermal_print, "after_payment") as print_again:
+				result = retail_invoice.save(self.cart, [dict(mode_of_payment=self.cash, amount=first["due"])],
+					expected_total=first["due"], expected_quote=first["quote"]["quote_hash"], print_receipt=False)
+				self.assertEqual(frappe.db.get_value("POS Invoice", result["pos_invoice"], "docstatus"), 1)
+				self.assertTrue(retail_invoice.prepare_checkout_receipt(self.cart, self.cash)["already_saved"])
+				print_again.assert_not_called()
+
+	def test_parallel_checkout_saves_while_the_receipt_is_queued(self):
+		from rms import checkout_queue
+		from rms.api import thermal_print
+
+		device = frappe.db.get_value("Print Device", {"enabled": 1, "print_method": "Network Socket"}, "name")
+		if not device:
+			self.skipTest("Requires a network printer fixture")
+		with (
+			patch.dict(frappe.conf, workers={checkout_queue.QUEUE: {}}),
+			patch.object(thermal_print, "settings", return_value=frappe._dict(rms_receipt_printer=device)),
+			patch.object(thermal_print, "after_payment") as print_again,
+		):
+			request = retail_invoice.prepare_checkout_receipt(self.cart, self.cash, parallel=True)["checkout"]
+			retry = retail_invoice.prepare_checkout_receipt(self.cart, self.cash, parallel=True)["checkout"]
+			self.assertEqual(retry, request)
+			self.assertEqual(request["status"], "Queued")
+			self.assertEqual(request["job"]["status"], "Queued")
+			with self.assertRaisesRegex(frappe.ValidationError, "already queued"):
+				retail_invoice.save(self.cart, payments=[])
+
+			# Model the worker's rollback without discarding the uncommitted test fixtures.
+			savepoint = "parallel_checkout_save"
+			frappe.db.savepoint(savepoint)
+			rollback = frappe.db.rollback
+			with (
+				patch.object(retail_invoice, "save", side_effect=frappe.ValidationError("Save failed")),
+				patch.object(frappe.db, "rollback", side_effect=lambda: rollback(save_point=savepoint)),
+			):
+				checkout_queue.save_invoice(request["name"])
+			failed = checkout_queue.status(request["name"])
+			self.assertEqual((failed["status"], failed["error"]), ("Failed", "Save failed"))
+			self.assertEqual(retail_invoice.prepare_checkout_receipt(self.cart, self.cash, parallel=True)["checkout"], request)
+
+			checkout_queue.save_invoice(request["name"])
+			finished = checkout_queue.status(request["name"])
+			self.assertEqual(finished["status"], "Completed", finished.get("error"))
+			self.assertEqual(finished["job"], request["job"])
+			self.assertEqual(frappe.db.get_value("POS Invoice", finished["pos_invoice"], "docstatus"), 1)
+			checkout_queue.save_invoice(request["name"])
+			self.assertEqual(retail_invoice.prepare_checkout_receipt(self.cart, self.cash, parallel=True)["checkout"], finished)
+			print_again.assert_not_called()
+
+	def test_checkout_receipt_choices_and_retry(self):
+		round_rule = frappe.db.get_value("Restaurant Brand", self.cart["brand"], "pos_rounding_method")
+		with patch("rms.api.thermal_print.after_payment", return_value={"status": "Queued"}) as receipt:
+			for options, requested in (({"print_receipt": False}, None), ({"print_receipt": True}, True), ({}, False)):
+				with self.subTest(options=options):
+					cart = dict(self.cart, client_id=str(uuid4()))
+					quote = retail_invoice.quote(cart)
+					due = float(round_pos_payable(quote["total"], round_rule))
+					args = dict(
+						payments=[dict(mode_of_payment=self.cash, amount=due)],
+						expected_total=due, expected_currency=quote["currency"],
+						expected_rate=quote["conversion_rate"], expected_quote=quote["quote_hash"],
+						**options,
+					)
+					receipt.reset_mock()
+					result = retail_invoice.save(cart, **args)
+					invoice = result["pos_invoice"]
+					self.assertEqual(frappe.db.get_value("POS Invoice", invoice, "docstatus"), 1)
+					if requested is None:
+						receipt.assert_not_called()
+					else:
+						receipt.assert_called_once()
+						self.assertEqual(receipt.call_args.kwargs["requested"], requested)
+						self.assertEqual(result["print_job"]["status"], "Queued")
+					receipt.reset_mock()
+					self.assertEqual(retail_invoice.save(cart, **args)["pos_invoice"], invoice)
+					self.assertEqual(receipt.call_count, int(requested is True))
 
 	def test_customer_price_rule_foreign_payment_and_reversals(self):
 		customer = frappe.copy_doc(frappe.get_doc("Customer", self.profile.customer))

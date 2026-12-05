@@ -1,4 +1,5 @@
 
+[pre_model_sync]
 execute:frappe.get_attr("rms.patches.backfill_pos_order_item_confirmation_from_kitchen_tickets")()
 execute:frappe.get_attr("rms.patches.enable_negative_stock_by_default")()
 
@@ -10,3 +11,6 @@ execute:frappe.get_attr("rms.patches.preserve_pos_manager_payout_access")()
 execute:frappe.get_attr("rms.api.retail_inventory.install_fields")()
 execute:frappe.get_attr("rms.api.retail_documents.install")()
 execute:frappe.get_attr("rms.api.retail_documents.install")() # register material requests
+
+[post_model_sync]
+execute:frappe.get_attr("rms.patches.migrate_print_dispatch_job_sources")()

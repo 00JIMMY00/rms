@@ -1,3 +1,4 @@
+import { shortcutKey } from "./shortcuts";
 import { useId, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { Icon } from "./Icon";
 import type { ShellProps } from "./Shell";
@@ -135,7 +136,7 @@ export function LayoutStudio({ p, onClose }: { p: ShellProps; onClose(): void })
     const previous = document.activeElement;
     panel.current?.querySelector<HTMLButtonElement>("button")?.focus();
     function trap(e: KeyboardEvent) {
-      if (e.key === "Escape") {
+      if (shortcutKey(e) === p.checkoutShortcuts.close) {
         e.preventDefault();
         e.stopPropagation();
         close.current();

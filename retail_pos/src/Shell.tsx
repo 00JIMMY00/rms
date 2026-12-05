@@ -17,6 +17,7 @@ import "./sidebar.css";
 import {Commands, type Command} from "./Commands";
 import { registerPath, type PurchasingList } from "./routes";
 import { useKeyboardScanner } from "./useKeyboardScanner";
+import { shortcutKey, type CheckoutAction, type CheckoutShortcuts } from "./shortcuts";
 
 export type Page = "pos" | "invoices" | "payments" | "settings" | "documents";
 export type ShellAction =
@@ -114,6 +115,9 @@ export interface ShellProps {
   sessionLabel: string;
   busy?: boolean;
   dialogOpen?: boolean;
+  checkoutShortcuts: CheckoutShortcuts;
+  onFastCheckout(action: CheckoutAction): void;
+  scanReset: number;
   preferences: Preferences;
   onPreferences(next: Preferences): void;
   allowed?: Partial<Record<ShellAction, boolean>>;
@@ -422,12 +426,12 @@ function Cart({ p, t, format, openStudio, focusSearch }: {
           </button>
           <button
             disabled={!p.lines.length || disabled("hold")}
-            title={t("Hold invoice · F8", "تعليق الفاتورة · F8")}
+            title={t("Hold invoice", "تعليق الفاتورة") + " · " + p.checkoutShortcuts.hold}
             onClick={() => p.onAction("hold")}
           >
             <Icon name="hold" size={16} />
             <span>{t("Hold", "تعليق")}</span>
-            <kbd>F8</kbd>
+            <kbd>{p.checkoutShortcuts.hold}</kbd>
           </button>
           {p.allowed?.returnMode && <button aria-pressed={!!p.returnMode} class={p.returnMode ? "tool-active" : ""}
             disabled={p.busy} title={t("Return without invoice", "إرجاع بدون فاتورة")} onClick={() => p.onAction("returnMode")}>
@@ -473,7 +477,7 @@ function Cart({ p, t, format, openStudio, focusSearch }: {
             {p.returnMode ? t("Review return", "مراجعة المرتجع") : t("Charge", "تحصيل")}
           </span>
           <b dir="ltr">{amount(p.totals.payable)}</b>
-          <kbd>F9</kbd>
+          <kbd>{p.checkoutShortcuts.pay}</kbd>
         </button>
       </div>
     </section>
@@ -764,6 +768,16 @@ function Register({
   const [mobileOpen, setMobileOpen] = useState(false);
   const [isNarrow, setIsNarrow] = useState(() => matchMedia("(max-width: 899px)").matches);
   const search = useRef<HTMLInputElement>(null);
+  const lastScanReset = useRef(p.scanReset);
+  useLayoutEffect(() => {
+    if (lastScanReset.current === p.scanReset || p.busy) return;
+    lastScanReset.current = p.scanReset;
+    setQuery("");
+    setSelected(0);
+    setSearchOpen(false);
+    setScanFeedback(undefined);
+    search.current?.focus();
+  }, [p.scanReset, p.busy]);
   const catalogToggle = useRef<HTMLButtonElement>(null);
   const catalogVisible = isNarrow ? mobileOpen : p.preferences.showCatalog;
   const [commandsOpen, setCommandsOpen] = useState(false);
@@ -779,7 +793,7 @@ function Register({
       ),
       icon: "columns",
       keywords: "layout تخطيط",
-      shortcut: "Ctrl+Shift+L",
+      shortcut: p.checkoutShortcuts.layout,
       run: () => setColumnsOpen(true),
     },
     {
@@ -813,6 +827,13 @@ function Register({
       icon: night ? "sun" : "moon",
       run: toggleTheme,
     },
+    {
+      label: t("Keyboard shortcuts", "اختصارات لوحة المفاتيح"),
+      description: t("Edit register shortcuts", "عدّل اختصارات نقطة البيع"),
+      icon: "keyboard",
+      shortcut: p.checkoutShortcuts.help,
+      run: () => p.onAction("help"),
+    },
   ];
   for (const [action, label, description, icon, shortcut] of [
     ["new", t("New sale", "بيع جديد"), t("Start a fresh cart", "افتح سلة جديدة"), "plus", ""],
@@ -828,14 +849,14 @@ function Register({
       t("Hold current order", "تعليق الطلب الحالي"),
       t("Save this cart for later", "حفظ الطلب لوقت لاحق"),
       "clock",
-      "F8",
+      p.checkoutShortcuts.hold,
     ],
     [
       "pay",
       t("Open checkout", "فتح الدفع"),
       t("Review totals and collect payment", "مراجعة المبلغ والتحصيل"),
       "creditcard",
-      "F9",
+      p.checkoutShortcuts.pay,
     ],
   ] as const) {
     if (p.allowed?.[action] !== false && (action === "new" || p.lines.length))
@@ -1014,7 +1035,7 @@ function Register({
               <Icon name="x" size={14} />
             </button>
           ) : (
-            <kbd>F2</kbd>
+            <kbd>{p.checkoutShortcuts.search}</kbd>
           )}
           <button
             class="toolbar-icon scan-button"
@@ -1101,7 +1122,8 @@ function Register({
           <button
             class="toolbar-customer shell-chooser"
             disabled={!allowed("customer")}
-            title={[p.customer, t("Customer · F4", "العميل · F4")].filter(Boolean).join(" · ")}
+            title={[p.customer, t("Customer", "العميل"), p.checkoutShortcuts.customer].filter(Boolean).join(" · ")}
+            aria-keyshortcuts={p.checkoutShortcuts.customer}
             onClick={() => p.onAction("customer")}
           >
             <Icon name="user" size={16} />
@@ -1109,7 +1131,7 @@ function Register({
               <small>{t("Customer", "العميل")}</small>
               <b dir="auto">{p.customer || t("Customer", "العميل")}</b>
             </span>
-            <kbd>F4</kbd>
+            <kbd>{p.checkoutShortcuts.customer}</kbd>
           </button>
           <button
             class="toolbar-prices shell-chooser"
@@ -1129,7 +1151,7 @@ function Register({
             class="toolbar-icon layout-launcher"
             aria-label={t("Customize layout", "تخصيص التخطيط")}
             aria-expanded={columnsOpen}
-            title={t("Customize columns · Ctrl+Shift+L", "تخصيص الأعمدة · Ctrl+Shift+L")}
+            title={t("Customize columns", "تخصيص الأعمدة") + " · " + p.checkoutShortcuts.layout}
             onClick={() => setColumnsOpen(true)}
           >
             <Icon name="columns" size={17} />
@@ -1156,7 +1178,7 @@ function Register({
         <button class="toolbar-icon theme-toggle" title={night?t("Switch to daylight theme","التبديل للمظهر النهاري"):t("Switch to night theme","التبديل للمظهر الليلي")} onClick={toggleTheme}><Icon name={night?"sun":"moon"} size={17}/></button>
         <button
           class="toolbar-icon command-launcher"
-          title={t("Quick actions · Ctrl+K", "إجراءات سريعة · Ctrl+K")}
+          title={t("Quick actions", "إجراءات سريعة") + " · " + p.checkoutShortcuts.commands}
           aria-label={t("Quick actions", "إجراءات سريعة")}
           onClick={() => setCommandsOpen(true)}
         >
@@ -1199,29 +1221,42 @@ function Register({
 
 export default function Shell(p: ShellProps) {
   const t: Translate = (en, ar) => (p.lang === "ar" ? ar : en);
+  const latest = useRef(p);
   useEffect(() => {
     document.documentElement.lang = p.lang;
     document.documentElement.dir = p.lang === "ar" ? "rtl" : "ltr";
   }, [p.lang]);
   // Register shortcuts run against the same render as the visible cart.
   useLayoutEffect(() => {
+    latest.current = p;
     function shortcut(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.isComposing) return;
+      const key = shortcutKey(event);
+      const keys = p.checkoutShortcuts;
+      const direct = p.page !== "pos" ? undefined
+        : key === keys.save ? "save" : key === keys.saveAndPrint ? "saveAndPrint" : undefined;
+      if (direct) event.preventDefault();
       if (
         p.busy ||
         p.dialogOpen ||
-        event.defaultPrevented ||
-        event.isComposing ||
+        event.repeat ||
         document.querySelector('[role="dialog"], dialog[open]')
       )
         return;
+      if (direct) {
+        const editing = document.activeElement;
+        if (editing instanceof HTMLInputElement && editing.closest(".sale-panel, .item-inspector")) {
+          // Finish the cell edit before reading the checkout cart.
+          editing.blur();
+          requestAnimationFrame(() => latest.current.onFastCheckout(direct));
+        } else p.onFastCheckout(direct);
+        return;
+      }
       // The purchasing register handles its own search and checkout shortcuts.
       if (p.page === "documents" && document.querySelector(".pr-entry:not([hidden]) .pr-register, .pr-readonly")) return;
-      if (
-        (event.ctrlKey || event.metaKey) &&
-        (event.key.toLowerCase() === "k" || (event.shiftKey && event.key.toLowerCase() === "l"))
-      ) {
+      if (key === keys.commands || key === keys.layout) {
         event.preventDefault();
-        const selector = event.key.toLowerCase() === "k" ? ".command-launcher" : ".layout-launcher";
+        const selector = key === keys.commands ? ".command-launcher" : ".layout-launcher";
         if (p.page !== "pos") p.onPage("pos");
         requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(selector)?.click());
         return;
@@ -1229,7 +1264,7 @@ export default function Shell(p: ShellProps) {
       const typing = document.activeElement?.matches(
         'input, textarea, select, [contenteditable="true"]'
       );
-      if (event.key === "F2" || (event.key === "/" && !typing)) {
+      if (key === keys.search || (key === keys.searchAlt && (key !== "/" || !typing))) {
         event.preventDefault();
         const focusSearch = () => {
           const input = document.querySelector<HTMLInputElement>(
@@ -1245,21 +1280,21 @@ export default function Shell(p: ShellProps) {
         }
         return;
       }
-      if (event.key === "?" && !typing) {
+      if (key === keys.help && (key !== "?" || !typing)) {
         event.preventDefault();
         p.onAction("help");
         return;
       }
       if (p.page !== "pos") return;
       const actions: Record<string, ShellAction> = {
-        F4: "customer",
-        F8: "hold",
-        F9: "pay",
+        [p.checkoutShortcuts.customer]: "customer",
+        [p.checkoutShortcuts.hold]: "hold",
+        [p.checkoutShortcuts.pay]: "pay",
       };
       const action =
-        event.key === "Enter" && (event.ctrlKey || event.metaKey)
+        key === keys.payAlt
           ? "pay"
-          : actions[event.key];
+          : actions[key];
       if (action) {
         event.preventDefault();
         if (

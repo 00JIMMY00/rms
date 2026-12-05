@@ -66,7 +66,7 @@ website_route_rules = [
 	)
 ]
 
-scheduler_events = {"cron": {"* * * * *": ["rms.print_queue.recover"]}}
+scheduler_events = {"cron": {"* * * * *": ["rms.print_queue.recover", "rms.checkout_queue.recover"]}}
 
 after_migrate = ["rms.receipt_format.install", "rms.api.retail_inventory.install_fields", "rms.onboarding.install_defaults", "rms.setup.ensure_streaming_reference_roles", "rms.setup.ensure_stock_type_translation", "rms.setup.ensure_pos_roles", "rms.branding.apply_branding", "rms.analytics.install.ensure_analytics", "rms.streaming_policy.ensure_defaults", "rms.streaming_targets.install", "rms.onboarding.preserve_pending_slave_setup"]
 after_install = ["rms.receipt_format.install", "rms.api.retail_documents.install", "rms.api.retail_inventory.install_fields", "rms.setup.ensure_retail_invoice_fields", "rms.onboarding.install_defaults", "rms.setup.ensure_streaming_reference_roles", "rms.setup.ensure_stock_type_translation", "rms.branding.apply_branding", "rms.streaming_policy.ensure_defaults", "rms.streaming_targets.install"]
@@ -136,6 +136,7 @@ for _doctype in _rms_title_masters:
 
 extend_doctype_class = {
 	"POS Invoice": "rms.pos_rounding.POSInvoiceRoundingMixin",
+	"Sales Invoice": "rms.pos_invoice.RetailStockPostingMixin",
 }
 
 # Frappe 15 does not implement extend_doctype_class. Use its supported override
