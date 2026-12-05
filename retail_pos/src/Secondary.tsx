@@ -3,7 +3,7 @@ import { Icon, type IconName } from "./Icon";
 import { registerPath } from "./routes";
 import { rpc } from "./api";
 import { AccountSettlement } from "./AccountSettlement";
-import { ReceiptDialog } from "./ReceiptDialog";
+import { ReceiptDialog, ReceiptPrintControls } from "./ReceiptDialog";
 import { ReturnDialog } from "./SecondaryReturn";
 import { PaymentActivity } from "./SecondaryPayments";
 import {
@@ -32,6 +32,7 @@ interface Invoice {
   source?: string;
   customer?: string;
   due_date?: string;
+  return_name?: string;
   refunds?: { mode_of_payment: string; amount: number }[];
   customer_credit?: number;
   receivable_reduction?: number;
@@ -250,7 +251,7 @@ function Invoices({ store, currency, sessionName, lang, permissions, page, start
                       <button
                         title={t("Print receipt", "طباعة الإيصال")}
                         aria-label={t("Print receipt", "طباعة الإيصال")}
-                        disabled={!row.order || !canPrint}
+                        disabled={!canPrint}
                         onClick={() => openReceipt(row)}
                       >
                         <Icon name="printer" size={17} />
@@ -374,6 +375,8 @@ function Invoices({ store, currency, sessionName, lang, permissions, page, start
                 </span>
               )}
             </div>
+            <ReceiptPrintControls order={receipt.name} invoice={receipt.name} returnName={receipt.return_name}
+              printable={canPrint} t={t}/>
           </ActivityDialog>
         ))}
       {returnInvoice && (

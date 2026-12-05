@@ -197,4 +197,6 @@ def submit(
 		create_material_receipt(invoice.company, components, invoice.name)
 	finally:
 		frappe.set_user(actor)
+	from rms.api.thermal_print import after_payment
+	after_payment(invoice, session)
 	return invoice.name

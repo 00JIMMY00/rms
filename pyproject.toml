@@ -5,7 +5,7 @@ description = "Restaurant and retail operations for ERPNext"
 requires-python = ">=3.10,<3.15"
 readme = "README.md"
 dynamic = ["version"]
-dependencies = []
+dependencies = ["weasyprint>=70,<71", "pypdfium2>=4.30,<6"]
 
 [build-system]
 requires = ["flit_core >=3.4,<4"]

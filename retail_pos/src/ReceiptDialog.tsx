@@ -1,8 +1,17 @@
+import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { Icon } from "./Icon";
 import { OrderModal } from "./OrderDialogs";
-import { rpc } from "./api";
+import { rpc, transactionId } from "./api";
 
+interface PrintJob {
+  name: string;
+  printer: string;
+  status: string;
+  ahead: number;
+  error?: string;
+  next_attempt?: string;
+}
 interface Receipt {
   invoice: string;
   store: string;
@@ -59,12 +68,7 @@ export function ReceiptDialog({
 }) {
   const [details, setDetails] = useState<Receipt>();
   const [error, setError] = useState("");
-  const [printError, setPrintError] = useState("");
   const [version, reload] = useState(0);
-  const [preparing, setPreparing] = useState(false);
-  const [html, setHTML] = useState("");
-  const frame = useRef<HTMLIFrameElement>(null);
-  const printLock = useRef(false);
   useEffect(() => {
     let active = true;
     setError("");
@@ -80,35 +84,6 @@ export function ReceiptDialog({
       active = false;
     };
   }, [order, invoice, version]);
-  function printFrame() {
-    try {
-      frame.current?.contentWindow?.print();
-    } catch (err) {
-      setPrintError(String(err));
-    } finally {
-      setPreparing(false);
-      printLock.current = false;
-    }
-  }
-  async function print() {
-    if (printLock.current) return;
-    printLock.current = true;
-    setPreparing(true);
-    setPrintError("");
-    if (html) {
-      printFrame();
-      return;
-    }
-    try {
-      setHTML(
-        await rpc<string>("get_pos_invoice_print_html", { order_name: order, invoice_name: invoice })
-      );
-    } catch (err) {
-      setPrintError(err instanceof Error ? err.message : String(err));
-      setPreparing(false);
-      printLock.current = false;
-    }
-  }
   return (
     <OrderModal
       title={success ? t("Sale recorded", "تم تسجيل البيع") : t("Invoice details", "تفاصيل الفاتورة")}
@@ -278,6 +253,112 @@ export function ReceiptDialog({
           )}
         </div>
       )}
+      <ReceiptPrintControls order={order} invoice={invoice} printable={printable} t={t}>
+        <button class="button primary" onClick={onClose}>
+          {success ? t("Next sale", "البيع التالي") : t("Done", "تم")}
+        </button>
+      </ReceiptPrintControls>
+    </OrderModal>
+  );
+}
+
+export function ReceiptPrintControls({order, invoice, returnName, printable, t, children}: {
+  order: string; invoice: string; returnName?: string; printable: boolean;
+  t: (en: string, ar: string) => string; children?: ComponentChildren;
+}) {
+  const [printError, setPrintError] = useState("");
+  const [preparing, setPreparing] = useState(false);
+  const [html, setHTML] = useState("");
+  const frame = useRef<HTMLIFrameElement>(null);
+  const printLock = useRef(false);
+  const [route, setRoute] = useState<{printer?: string; job?: PrintJob}>();
+  const job = route?.job;
+  useEffect(() => {
+    let active = true;
+    setRoute(undefined);
+    rpc<{printer?: string; job?: PrintJob}>("rms.api.thermal_print.receipt",
+      {order_name: order, invoice_name: invoice, return_name: returnName, lookup: 1})
+      .then(result => { if (active) setRoute(prev => prev?.job ? prev : result); })
+      .catch(err => { if (active) setPrintError(String(err.message || err)); });
+    return () => { active = false; };
+  }, [order, invoice, returnName]);
+  useEffect(() => {
+    if (!job || !["Queued", "Printing"].includes(job.status)) return;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      try {
+        const update = await rpc<PrintJob>("rms.api.thermal_print.status", {name: job.name});
+        if (active) {
+          setRoute(prev => ({...prev, job: update}));
+          if (["Queued", "Printing"].includes(update.status)) timer = setTimeout(poll, 1800);
+        }
+      } catch {
+        if (active) timer = setTimeout(poll, 5000);
+      }
+    };
+    timer = setTimeout(poll, 700);
+    return () => { active = false; clearTimeout(timer); };
+  }, [job?.name, job?.status]);
+  const jobLabel = (state: string) => ({
+    Queued: t("Queued", "في الانتظار"), Printing: t("In progress", "قيد الطباعة"),
+    "Sent to printer": t("Sent to printer", "أُرسل إلى الطابعة"), Failed: t("Failed", "فشلت الطباعة"),
+    "Check printer": t("Check printer", "تحقق من الطابعة"), Printed: t("Printed", "تمت الطباعة"),
+  }[state] || state);
+  function printFrame() {
+    try {
+      frame.current?.contentWindow?.print();
+    } catch (err) {
+      setPrintError(String(err));
+    } finally {
+      setPreparing(false);
+      printLock.current = false;
+    }
+  }
+  async function print() {
+    if (printLock.current) return;
+    printLock.current = true;
+    setPreparing(true);
+    setPrintError("");
+    if (route?.printer || !route) {
+      try {
+        let result: PrintJob | null;
+        if (job?.status === "Failed") {
+          result = await rpc<PrintJob>("rms.api.thermal_print.retry", {name: job.name});
+        } else if (job) {
+          const request = transactionId("print-copy", {name: job.name});
+          result = await rpc<PrintJob>("rms.api.thermal_print.print_copy", {name: job.name, request_id: request.id});
+          request.completed();
+        } else {
+          result = await rpc<PrintJob | null>("rms.api.thermal_print.receipt", {order_name: order, invoice_name: invoice, return_name: returnName});
+        }
+        if (result) {
+          setRoute({printer: result.printer, job: result});
+          setPreparing(false); printLock.current = false;
+          return;
+        }
+        setRoute({});
+      } catch (err) {
+        setPrintError(err instanceof Error ? err.message : String(err));
+        setPreparing(false); printLock.current = false;
+        return;
+      }
+    }
+    if (html) {
+      printFrame();
+      return;
+    }
+    try {
+      setHTML(
+        await rpc<string>("get_pos_invoice_print_html", { order_name: order, invoice_name: invoice })
+      );
+    } catch (err) {
+      setPrintError(err instanceof Error ? err.message : String(err));
+      setPreparing(false);
+      printLock.current = false;
+    }
+  }
+  return <>
       {printError && (
         <p role="alert" class="order-error">
           {printError}
@@ -293,17 +374,20 @@ export function ReceiptDialog({
           onLoad={printFrame}
         />
       )}
+      {job && <div role="status" aria-live="polite">
+        <strong>{jobLabel(job.status)} · {job.printer}</strong>
+        {job.status === "Queued" && <div>{t("Jobs ahead", "المهام السابقة")} · {job.ahead}</div>}
+        {job.error && <div>{job.error}</div>}
+        {job.next_attempt && <div>{t("Next attempt", "المحاولة التالية")} · {job.next_attempt}</div>}
+      </div>}
       <div class="receipt-actions">
-        {printable && (
-          <button class="button secondary" disabled={preparing} onClick={() => void print()}>
+        {printable && (!returnName || route?.printer) && (
+          <button class="button secondary" disabled={preparing || job?.status === "Queued" || job?.status === "Printing"} onClick={() => void print()}>
             <Icon name="printer" />
-            {t("Print receipt", "طباعة الإيصال")}
+            {job?.status === "Failed" ? t("Retry", "إعادة المحاولة") : job ? t("Print copy", "طباعة نسخة") : t("Print receipt", "طباعة الإيصال")}
           </button>
         )}
-        <button class="button primary" onClick={onClose}>
-          {success ? t("Next sale", "البيع التالي") : t("Done", "تم")}
-        </button>
+        {children}
       </div>
-    </OrderModal>
-  );
+  </>;
 }

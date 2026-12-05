@@ -1,0 +1,263 @@
+"""POS print actions. Destination and content always come from the authorized source."""
+
+import json
+import uuid
+
+import frappe
+from frappe import _
+from frappe.utils import cint
+
+from rms import receipt_format, thermal
+from rms.api import pos
+from rms.print_queue import ACTIVE, JOB, key, next_sequence
+
+
+def job_status(job):
+	ahead = 0
+	if job.status == "Queued":
+		ahead = frappe.db.count(
+			JOB,
+			{
+				"endpoint_key": job.endpoint_key,
+				"status": ["in", ACTIVE],
+				"queue_sequence": ["<", job.queue_sequence],
+			},
+		)
+	return dict(
+		name=job.name,
+		printer=job.print_device,
+		status=job.status,
+		ahead=ahead,
+		error=job.last_error,
+		next_attempt=job.next_attempt_at,
+		copy_of=job.copy_of,
+	)
+
+
+def _can_view(job):
+	pos.assert_store_access(job.store)
+	if {"POS Manager", "System Manager"}.intersection(
+		frappe.get_roles()
+	) or frappe.session.user == "Administrator":
+		return
+	if job.requested_by != frappe.session.user and not (
+		job.cashier_session
+		and frappe.db.get_value("Cashier Session", job.cashier_session, "user") == frappe.session.user
+	):
+		frappe.throw(_("This print job belongs to another cashier."), frappe.PermissionError)
+
+
+@frappe.whitelist()
+def status(name):
+	job = frappe.get_doc(JOB, name)
+	_can_view(job)
+	return job_status(job)
+
+
+def validate_profile(doc, method=None):
+	device = doc.get("rms_receipt_printer")
+	if device and frappe.db.get_value("Print Device", device, "print_method") != "Network Socket":
+		frappe.throw(_("Choose a Network Socket printer for thermal receipts."))
+
+
+def settings(profile):
+	return frappe.db.get_value(
+		"POS Profile", profile, ["rms_receipt_printer", "rms_auto_receipt"], as_dict=True
+	)
+
+
+def _new(doctype, source, session, device, identifier, rows, **extra):
+	return frappe.get_doc(
+		dict(
+			doctype=JOB,
+			document_type=doctype,
+			document_name=source,
+			store=session.store,
+			cashier_session=session.name,
+			print_device=device,
+			idempotency_key=identifier,
+			snapshot=frappe.as_json(rows),
+			format_version=rows.get("format") if isinstance(rows, dict) else None,
+			**extra,
+		)
+	).insert(ignore_permissions=True)
+
+
+def _original(invoice, session, device, order=None, guest=None):
+	# All paths (payment, history, and two tabs) take the same source-row lock.
+	frappe.db.get_value("POS Invoice", invoice.name, "name", for_update=True)
+	sequence = next_sequence()
+	identifier = key("receipt", invoice.name)
+	existing = frappe.db.get_value(JOB, {"idempotency_key": identifier}, "name", for_update=True)
+	if existing:
+		return frappe.get_doc(JOB, existing, for_update=True)
+	try:
+		rows = receipt_format.snapshot(
+			invoice, session.store, session.user, order.dining_table if order else None, guest
+		)
+	except Exception as exc:
+		# A rendering error must leave a visible audit record and a completed sale.
+		rows = [thermal.line(invoice.name)]
+		job = _new("POS Invoice", invoice.name, session, device, identifier, rows, queue_sequence=sequence)
+		job.db_set(
+			{
+				"status": "Failed",
+				"delivery_phase": "Snapshot failed",
+				"last_error": f"Could not format invoice {invoice.name}: {exc}",
+				"completed_at": frappe.utils.now_datetime(),
+			}
+		)
+		return job
+	return _new("POS Invoice", invoice.name, session, device, identifier, rows, queue_sequence=sequence)
+
+
+def after_payment(invoice, session, order=None, guest=None, requested=False):
+	config = settings(invoice.pos_profile)
+	if config and config.rms_receipt_printer and (requested or config.rms_auto_receipt):
+		frappe.db.savepoint("thermal_receipt")
+		try:
+			return job_status(_original(invoice, session, config.rms_receipt_printer, order, guest))
+		except Exception:
+			frappe.db.rollback(save_point="thermal_receipt")
+			frappe.log_error(title=f"Automatic receipt unavailable for {invoice.name}")
+			return {
+				"status": "Failed",
+				"printer": config.rms_receipt_printer,
+				"error": _("Payment recorded. Open the invoice in Sales History to request its receipt."),
+			}
+
+
+def invoice_context(order_name, invoice_name, return_name=None, lookup=False):
+	if return_name:
+		ret = frappe.get_doc("POS Return", return_name)
+		ret.check_permission("read")
+		pos.assert_store_access(ret.store)
+		if ret.status != "Approved" or ret.return_pos_invoice != invoice_name:
+			frappe.throw(_("Choose the approved return invoice."))
+		return (
+			frappe.get_doc("POS Invoice", invoice_name),
+			frappe.get_doc("Cashier Session", ret.cashier_session),
+			None,
+			None,
+		)
+	invoice, session_name, order = pos.receipt_source(order_name, invoice_name, lookup=lookup)
+	session = frappe.get_doc("Cashier Session", session_name)
+	guest = (
+		next((row.guest_name for row in order.guest_checks if row.pos_invoice == invoice.name), None)
+		if order
+		else None
+	)
+	return invoice, session, order, guest
+
+
+@frappe.whitelist(methods=["POST"])
+def receipt(order_name, invoice_name=None, lookup=0, return_name=None):
+	if not cint(lookup):
+		pos.require_pos_action("can_reprint_receipts")
+	invoice, session, order, guest = invoice_context(
+		order_name, invoice_name, return_name, lookup=bool(cint(lookup))
+	)
+	config = settings(invoice.pos_profile)
+	if cint(lookup):
+		last = frappe.get_all(
+			JOB,
+			filters={"document_type": "POS Invoice", "document_name": invoice.name},
+			order_by="creation desc",
+			pluck="name",
+			limit=1,
+		)
+		return dict(
+			printer=config.rms_receipt_printer, job=job_status(frappe.get_doc(JOB, last[0])) if last else None
+		)
+	if not config.rms_receipt_printer:
+		return None
+	return job_status(_original(invoice, session, config.rms_receipt_printer, order, guest))
+
+
+@frappe.whitelist(methods=["POST"])
+def print_copy(name, request_id):
+	pos.require_pos_action("can_reprint_receipts")
+	original = frappe.get_doc(JOB, name, for_update=True)
+	_can_view(original)
+	if original.status in ACTIVE:
+		return job_status(original)
+	if original.delivery_phase == "Snapshot failed":
+		frappe.throw(_("Retry the failed receipt to rebuild its content."))
+	if original.copy_of:
+		original = frappe.get_doc(JOB, original.copy_of, for_update=True)
+	if not original.snapshot:
+		frappe.throw(_("This historical job has no saved thermal content."))
+	sequence = next_sequence()
+	identifier = key("copy", original.name, str(uuid.UUID(request_id)))
+	existing = frappe.db.get_value(JOB, {"idempotency_key": identifier}, "name", for_update=True)
+	if existing:
+		return job_status(frappe.get_doc(JOB, existing, for_update=True))
+	session = frappe._dict(name=original.cashier_session, store=original.store)
+	rows = json.loads(original.snapshot)
+	if isinstance(rows, list):
+		rows = [thermal.line("نسخة / COPY", "heading"), *rows]
+	job = _new(
+		original.document_type,
+		original.document_name,
+		session,
+		original.print_device,
+		identifier,
+		rows,
+		queue_sequence=sequence,
+		copy_of=original.name,
+		preparation_area=original.preparation_area,
+		dot_width=original.dot_width,
+	)
+	return job_status(job)
+
+
+@frappe.whitelist(methods=["POST"])
+def queue_check(order_name, request_id, guest_check_name=None, table_service=0):
+	doc = frappe.get_doc("POS Order", order_name, for_update=True)
+	pos.assert_store_access(doc.store)
+	pos.require_order_scope(doc)
+	pos.require_pos_action("can_reprint_receipts")
+	session = frappe.get_doc("Cashier Session", doc.cashier_session)
+	config = settings(session.pos_profile)
+	if not config.rms_receipt_printer:
+		return None
+	sequence = next_sequence()
+	identifier = key("check", doc.name, guest_check_name, str(uuid.UUID(request_id)))
+	prior = frappe.db.get_value(JOB, {"idempotency_key": identifier}, "name", for_update=True)
+	if prior:
+		_can_view(frappe.get_doc(JOB, prior))
+		return status(prior)
+	# Reuse all check eligibility, split allocations, discounts and rounding rules.
+	rows = pos._open_check(doc.name, guest_check_name, thermal_rows=True)
+	if cint(table_service):
+		doc.bill_requested_at = frappe.utils.now_datetime()
+		doc.save(ignore_permissions=True)
+	return job_status(
+		_new(
+			"POS Order",
+			doc.name,
+			session,
+			config.rms_receipt_printer,
+			identifier,
+			rows,
+			queue_sequence=sequence,
+		)
+	)
+
+
+@frappe.whitelist(methods=["POST"])
+def retry(name):
+	pos.require_pos_action("can_reprint_receipts")
+	job = frappe.get_doc(JOB, name, for_update=True)
+	_can_view(job)
+	job.retry()
+	return job_status(job)
+
+
+@frappe.whitelist()
+def preview(name):
+	job = frappe.get_doc(JOB, name)
+	_can_view(job)
+	if not job.snapshot:
+		frappe.throw(_("No thermal preview is available for this historical job."))
+	return job.bitmap or thermal.encode_bitmap(thermal.job_bitmap(job))

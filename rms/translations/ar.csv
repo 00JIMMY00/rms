@@ -1578,3 +1578,13 @@ Currently busy; confirm it will be free before arrival.,مشغولة حاليً�
 Start a new order before changing its Order Type.,ابدأ طلبًا جديدًا قبل تغيير نوع الطلب.
 Purchase Payment Methods,طرق دفع المشتريات
 Leave empty to allow all eligible methods from the open drawer. Select methods to restrict supplier payouts for this cashier.,اترك الحقل فارغًا للسماح بجميع طرق الدفع المتاحة في الوردية المفتوحة. اختر طرقًا محددة لتقييد مدفوعات الموردين لهذا الكاشير.
+Sent to printer,أُرسل إلى الطابعة
+Check printer,تحقق من الطابعة
+View slip,عرض الإيصال
+Print copy,طباعة نسخة
+Jobs ahead,مهام الطباعة السابقة
+Next attempt,المحاولة التالية
+Network Receipt Printer,طابعة الإيصالات الشبكية
+Print Receipt After Payment,طباعة الإيصال بعد الدفع
+Sent / Printed,أُرسل أو طُبع
+Needs attention,بحاجة إلى متابعة

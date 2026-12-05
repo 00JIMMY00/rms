@@ -1581,7 +1581,7 @@
   width: auto;
   min-width: 0;
   max-width: none;
-  padding: 0 7px;
+  padding: 0 var(--cart-cell-padding, 7px);
   vertical-align: middle;
   white-space: nowrap;
   box-sizing: border-box;
@@ -1594,14 +1594,17 @@
   position: sticky;
   top: 0;
   z-index: 4;
-  height: 30px;
+  height: var(--station-panel-header);
   background: var(--fx-elevated, #182535);
   color: var(--fx-muted, #8ba2b7);
   border-bottom: 1px solid var(--fx-line, #2b3d4d);
-  font-size: 12px;
-  font-weight: 550;
+  font-size: .875rem;
+  font-weight: 650;
   letter-spacing: 0.1px;
   overflow: visible;
+}
+.app-shell.dense-register.future-register .dynamic-cart-head {
+  --cart-cell-padding: 4px;
 }
 .app-shell.dense-register.future-register .dynamic-cart .dynamic-cart-table td {
   height: var(--register-row, 32px);
@@ -1700,7 +1703,6 @@
   display: flex;
   align-items: center;
   gap: 3px;
-  height: 29px;
   min-width: 0;
 }
 .app-shell.dense-register.future-register .dynamic-cart-heading-label {
@@ -1797,9 +1799,8 @@
   position: absolute;
   z-index: 7;
   inset-inline-end: -3px;
-  top: 0;
+  inset-block: 0;
   width: 7px;
-  height: 30px;
   cursor: col-resize;
   touch-action: none;
 }
@@ -1808,7 +1809,8 @@
   position: absolute;
   width: 1px;
   height: 14px;
-  top: 8px;
+  top: 50%;
+  translate: 0 -50%;
   left: 3px;
   background: var(--fx-line, #2b3d4d);
   transition: background 0.12s, height 0.12s;
@@ -1821,7 +1823,6 @@
   .dynamic-cart-resizer:after {
   background: var(--fx-accent, #5fe4ce);
   height: 24px;
-  top: 3px;
   width: 2px;
 }
 .app-shell.dense-register.future-register
@@ -2346,7 +2347,7 @@
   .dynamic-cart
   .dynamic-cart-table
   .dynamic-cart-selection-head {
-  padding: 0;
+  --cart-cell-padding: 0px;
   position: sticky;
   inset-inline-start: 0;
   z-index: 8;
@@ -2357,7 +2358,7 @@
   .dynamic-cart
   .dynamic-cart-table
   .dynamic-cart-selection {
-  padding: 0;
+  --cart-cell-padding: 0px;
   position: sticky;
   inset-inline-start: 0;
   z-index: 4;
@@ -2446,7 +2447,7 @@
   position: relative;
   display: grid;
   place-items: center;
-  width: 28px;
+  width: 100%;
   height: 29px;
   margin: auto;
   cursor: pointer;

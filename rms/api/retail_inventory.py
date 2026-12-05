@@ -18,6 +18,11 @@ def install_fields():
 	create_custom_fields(
 		{
 			"POS Profile": [
+				{"fieldname": "rms_receipt_printer", "label": "Network Receipt Printer", "fieldtype": "Link",
+				 "options": "Print Device", "insert_after": "print_format",
+				 "link_filters": '[["Print Device","print_method","=","Network Socket"],["Print Device","enabled","=",1]]'},
+				{"fieldname": "rms_auto_receipt", "label": "Print Receipt After Payment", "fieldtype": "Check",
+				 "insert_after": "rms_receipt_printer", "depends_on": "rms_receipt_printer"},
 				{
 					"fieldname": "rms_scale_mask",
 					"label": "Retail Scale Label Format",

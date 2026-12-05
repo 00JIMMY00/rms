@@ -1,6 +1,7 @@
 /* Selling workspace. The cart and catalog scroll independently below the register toolbar. */
 .app-shell.dense-register.future-register {
   --station-control: 36px;
+  --station-panel-header: calc(var(--station-control) + 14px);
   --station-radius: 7px;
   --station-gap: 8px;
 
@@ -85,7 +86,7 @@
     align-items: center;
     gap: 6px;
     height: auto;
-    min-height: calc(var(--station-control) + 14px);
+    min-height: var(--station-panel-header);
     padding: 6px 8px;
     background: var(--fx-panel);
     border-bottom: 1px solid var(--fx-line);
@@ -196,7 +197,7 @@
   .dynamic-cart-empty {
     position: sticky;
     inset-inline-start: 0;
-    min-height: calc(100% - 32px);
+    min-height: calc(100% - var(--station-panel-header));
     padding: 20px;
     gap: 8px;
   }

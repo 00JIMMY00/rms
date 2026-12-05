@@ -112,6 +112,7 @@ def invoices(store):
 				result.append(
 					{
 						"name": ret.return_pos_invoice or ret.name,
+						"return_name": ret.name,
 						"source": ret.source_pos_invoice,
 						"party": ret.customer,
 						"date": str(ret.approved_at or "")[:10],

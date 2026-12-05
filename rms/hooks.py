@@ -66,8 +66,10 @@ website_route_rules = [
 	)
 ]
 
-after_migrate = ["rms.onboarding.install_defaults", "rms.setup.ensure_streaming_reference_roles", "rms.setup.ensure_stock_type_translation", "rms.setup.ensure_pos_roles", "rms.branding.apply_branding", "rms.analytics.install.ensure_analytics", "rms.streaming_policy.ensure_defaults", "rms.streaming_targets.install", "rms.onboarding.preserve_pending_slave_setup"]
-after_install = ["rms.api.retail_documents.install", "rms.api.retail_inventory.install_fields", "rms.setup.ensure_retail_invoice_fields", "rms.onboarding.install_defaults", "rms.setup.ensure_streaming_reference_roles", "rms.setup.ensure_stock_type_translation", "rms.branding.apply_branding", "rms.streaming_policy.ensure_defaults", "rms.streaming_targets.install"]
+scheduler_events = {"cron": {"* * * * *": ["rms.print_queue.recover"]}}
+
+after_migrate = ["rms.receipt_format.install", "rms.api.retail_inventory.install_fields", "rms.onboarding.install_defaults", "rms.setup.ensure_streaming_reference_roles", "rms.setup.ensure_stock_type_translation", "rms.setup.ensure_pos_roles", "rms.branding.apply_branding", "rms.analytics.install.ensure_analytics", "rms.streaming_policy.ensure_defaults", "rms.streaming_targets.install", "rms.onboarding.preserve_pending_slave_setup"]
+after_install = ["rms.receipt_format.install", "rms.api.retail_documents.install", "rms.api.retail_inventory.install_fields", "rms.setup.ensure_retail_invoice_fields", "rms.onboarding.install_defaults", "rms.setup.ensure_streaming_reference_roles", "rms.setup.ensure_stock_type_translation", "rms.branding.apply_branding", "rms.streaming_policy.ensure_defaults", "rms.streaming_targets.install"]
 
 # Native controllers generate prices, audit journals and print jobs locally.
 arab_streaming_local_doctypes = ["Approval Challenge", "Print Dispatch Job", "RMS Sync Event", "RMS Sync Settings", "Item Price", "Loyalty Point Entry", "POS Invoice Merge Log"]
@@ -114,6 +116,10 @@ for _dt in ("Material Request", "Quotation", "Sales Order", "Delivery Note", "Sa
 	_events = doc_events.setdefault(_dt, {})
 	_existing = _events.get("validate", [])
 	_events["validate"] = ([_existing] if isinstance(_existing, str) else list(_existing)) + ["rms.api.retail_documents.validate_document"]
+
+_profile_validators = doc_events.setdefault("POS Profile", {}).get("validate", [])
+doc_events["POS Profile"]["validate"] = ([_profile_validators] if isinstance(_profile_validators, str)
+	else list(_profile_validators)) + ["rms.api.thermal_print.validate_profile"]
 
 _payment_cancel = doc_events["Payment Entry"].get("before_cancel", [])
 doc_events["Payment Entry"]["before_cancel"] = ([_payment_cancel] if isinstance(_payment_cancel, str) else list(_payment_cancel)) + ["rms.api.retail_documents.validate_document"]

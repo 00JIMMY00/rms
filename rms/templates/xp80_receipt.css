@@ -1,0 +1,9 @@
+.print-format { max-width: 512px; margin: auto; padding: 8px; box-sizing: border-box; font: 23px/1.35 "DejaVu Sans", sans-serif; color: black; overflow-wrap: anywhere; }
+.print-format header { text-align: center; }
+.print-format .logo { display: block; width: 160px; max-width: 75%; height: auto; margin: 0 auto 5px; }
+.print-format h2, .print-format p { margin: 5px 0; }
+.print-format section { break-inside: avoid; margin-bottom: 6px; }
+.print-format .pair { display: flex; justify-content: space-between; gap: 12px; }
+.print-format .pair > :last-child { white-space: nowrap; }
+.print-format .total { font-size: 26px; }
+.print-format hr { border: 0; border-top: 2px solid black; }

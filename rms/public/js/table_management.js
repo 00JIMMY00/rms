@@ -706,13 +706,14 @@ window.RMSTableManagement = class RMSTableManagement {
 	async openOrder(name) { this.launchPOS({ store: this.state.store, order_name: name }); }
 
 	async printCheck(name) {
-		const popup = window.open("", "_blank");
-		if (!popup) return frappe.msgprint(__("Allow pop-ups to print the check."));
+		if (this.printingCheck) return;
+		this.printingCheck = true;
 		try {
-			const html = await this.call("rms.api.table_service.print_table_check", { order_name: name });
-			popup.document.open(); popup.document.write(html); popup.document.close();
+			const job = await this.pos.printRequest("queue_check", {order_name: name, table_service: 1});
+			if (job) this.pos.trackNetworkPrint(job);
+			else this.pos.printBrowserHtml(await this.call("rms.api.table_service.print_table_check", {order_name:name}));
 			await this.load(true);
-		} catch (error) { popup.close(); this.showError(error); }
+		} catch (error) { this.showError(error); } finally { this.printingCheck = false; }
 	}
 
 	async viewOrder(name) {

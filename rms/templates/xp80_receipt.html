@@ -1,0 +1,27 @@
+{% set logo = frappe.db.get_value("Letter Head", "we", "image") %}
+{% macro money(amount) %}{{ "{:,.{}f}".format(amount or 0, doc.precision("grand_total")) }}{% endmacro %}
+<header>
+  {% if logo %}<img class="logo" src="{{ logo|e }}" alt="">{% endif %}
+  <strong>{{ (store_title or doc.company)|e }}</strong>
+  <h2>{{ "مرتجع / RETURN" if doc.is_return else "إيصال / RECEIPT" }}</h2>
+  <div>{{ doc.name|e }}</div>
+  <small>{{ doc.posting_date }} · {{ (doc.posting_time|string).split('.')[0] }}</small>
+</header>
+<p>{{ (cashier or doc.owner)|e }}<br>{{ (doc.customer_name or doc.customer)|e }}
+{% if table %}<br>{{ table|e }}{% endif %}{% if guest %}<br>{{ guest|e }}{% endif %}</p>
+<hr>
+{% for item in doc.items %}
+<section><b>{{ (item.item_name or item.item_code)|e }}</b>
+<div class="pair"><span>{{ "%g"|format(item.qty) }} × {{ money(item.rate) }}</span><span>{{ money(item.amount) }}</span></div></section>
+{% endfor %}
+<hr>
+{% for label, amount in [("خصم / Discount", doc.discount_amount), ("ضريبة / Tax", doc.total_taxes_and_charges), ("تقريب / Rounding", doc.rounding_adjustment)] %}
+{% if amount %}<div class="pair"><span>{{ label }}</span><span>{{ money(amount) }}</span></div>{% endif %}
+{% endfor %}
+<div class="pair total"><b>الإجمالي / Total</b><b>{{ money(doc.rounded_total or doc.grand_total) }} {{ doc.currency|e }}</b></div>
+{% for payment in doc.payments if payment.amount %}
+<div class="pair"><span>{{ payment.mode_of_payment|e }}</span><span>{{ money(payment.amount) }}</span></div>
+{% endfor %}
+{% for label, amount in [("الباقي / Change", doc.change_amount), ("المستحق / Due", doc.outstanding_amount)] %}
+{% if amount %}<div class="pair"><span>{{ label }}</span><span>{{ money(amount) }}</span></div>{% endif %}
+{% endfor %}

@@ -3,6 +3,7 @@
 import math
 from copy import deepcopy
 import frappe
+from rms.print_queue import key as print_key
 from frappe import _
 from frappe.utils import cint, flt, get_datetime, now_datetime, add_to_date
 
@@ -434,9 +435,7 @@ def merge_table_orders(target_order, source_order):
 					"print_device": config.print_device,
 					"document_type": "POS Order",
 					"document_name": target.name,
-					"idempotency_key": frappe.generate_hash(
-						f"MERGE|{target.name}|{source.name}|{area}", length=32
-					),
+					"idempotency_key": print_key("MERGE", target.name, source.name, area),
 					"status": "Queued",
 					"payload": _("CHECKS MERGED\nFrom: {0}\nInto: {1}\nTable: {2}").format(
 						source.name, target.name, target.dining_table
@@ -800,9 +799,7 @@ def _split_table_order(order_name, dining_table, quantities, guests, expected_mo
 					print_device=area.print_device,
 					document_type="POS Order",
 					document_name=new.name,
-					idempotency_key=frappe.generate_hash(
-						f"TABLE-SPLIT|{source.name}|{new.name}|{area.name}", length=32
-					),
+					idempotency_key=print_key(f"TABLE-SPLIT|{source.name}|{new.name}|{area.name}"),
 					status="Queued",
 					payload=_("TABLE CHECK SPLIT\n{0}").format(message),
 				)

@@ -28,7 +28,22 @@
     "rms_diagnostics_section",
     "last_error",
     "payload",
-    "idempotency_key"
+    "idempotency_key",
+    "endpoint_key",
+    "destination",
+    "queue_sequence",
+    "cashier_session",
+    "requested_by",
+    "copy_of",
+    "format_version",
+    "snapshot",
+    "bitmap",
+    "dot_width",
+    "started_at",
+    "completed_at",
+    "next_attempt_at",
+    "delivery_phase",
+    "attempt_history"
   ],
   "fields": [
     {
@@ -81,7 +96,7 @@
       "fieldname": "status",
       "fieldtype": "Select",
       "label": "Status",
-      "options": "Queued\nPrinting\nPrinted\nFailed\nCancelled",
+      "options": "Queued\nPrinting\nSent to printer\nPrinted\nCheck printer\nFailed\nCancelled",
       "default": "Queued",
       "reqd": 1,
       "in_list_view": 1,
@@ -157,6 +172,103 @@
       "unique": 1,
       "read_only": 1,
       "hidden": 1
+    },
+    {
+      "fieldname": "endpoint_key",
+      "fieldtype": "Data",
+      "label": "Printer endpoint key",
+      "read_only": 1,
+      "hidden": 1,
+      "search_index": 1
+    },
+    {
+      "fieldname": "destination",
+      "fieldtype": "Small Text",
+      "label": "Delivery destination",
+      "read_only": 1
+    },
+    {
+      "fieldname": "queue_sequence",
+      "fieldtype": "Int",
+      "label": "Queue sequence",
+      "read_only": 1,
+      "search_index": 1
+    },
+    {
+      "fieldname": "cashier_session",
+      "fieldtype": "Link",
+      "label": "Cashier session",
+      "read_only": 1,
+      "options": "Cashier Session"
+    },
+    {
+      "fieldname": "requested_by",
+      "fieldtype": "Link",
+      "label": "Requested by",
+      "read_only": 1,
+      "options": "User"
+    },
+    {
+      "fieldname": "copy_of",
+      "fieldtype": "Link",
+      "label": "Copy of",
+      "read_only": 1,
+      "options": "Print Dispatch Job"
+    },
+    {
+      "fieldname": "format_version",
+      "fieldtype": "Data",
+      "label": "Format",
+      "read_only": 1
+    },
+    {
+      "fieldname": "snapshot",
+      "fieldtype": "Long Text",
+      "label": "Print content",
+      "read_only": 1
+    },
+    {
+      "fieldname": "bitmap",
+      "fieldtype": "Long Text",
+      "label": "Frozen thermal image",
+      "read_only": 1,
+      "hidden": 1
+    },
+    {
+      "fieldname": "dot_width",
+      "fieldtype": "Int",
+      "label": "Printable width (dots)",
+      "read_only": 1
+    },
+    {
+      "fieldname": "started_at",
+      "fieldtype": "Datetime",
+      "label": "Attempt started",
+      "read_only": 1
+    },
+    {
+      "fieldname": "completed_at",
+      "fieldtype": "Datetime",
+      "label": "Delivery ended",
+      "read_only": 1
+    },
+    {
+      "fieldname": "next_attempt_at",
+      "fieldtype": "Datetime",
+      "label": "Next attempt",
+      "read_only": 1
+    },
+    {
+      "fieldname": "delivery_phase",
+      "fieldtype": "Data",
+      "label": "Dispatch phase",
+      "read_only": 1
+    },
+    {
+      "fieldname": "attempt_history",
+      "fieldtype": "Long Text",
+      "label": "Attempt history",
+      "read_only": 1
     }
   ],
   "permissions": [

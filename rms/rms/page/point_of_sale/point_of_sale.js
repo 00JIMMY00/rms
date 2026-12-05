@@ -184,6 +184,84 @@ class RMSPointOfSale {
 			callback: (r) => resolve(r.message), error: (e) => { if (options.silent) e.rmsSilent = true; reject(e); } }));
 	}
 
+	printBrowserHtml(html) {
+		const frame = document.createElement("iframe");
+		frame.setAttribute("sandbox", "allow-same-origin allow-modals");
+		frame.style.cssText = "position:fixed;width:1px;height:1px;left:-9999px";
+		frame.onload = () => {
+			const output = frame.contentWindow;
+			output.addEventListener("afterprint", () => frame.remove(), {once: true});
+			output.print();
+		};
+		frame.srcdoc = html;
+		document.body.appendChild(frame);
+	}
+
+	async printRequest(method, args) {
+		const scope = "rms:print:" + JSON.stringify([method, args]);
+		const token = sessionStorage.getItem(scope) || this.printRequestId();
+		sessionStorage.setItem(scope, token);
+		const result = await this.call("rms.api.thermal_print." + method, {...args, request_id: token});
+		sessionStorage.removeItem(scope);
+		return result;
+	}
+
+	async trackNetworkPrint(job) {
+		if (!job) return;
+		const root = this.page.main;
+		let panel = root.find("[data-network-print-status]");
+		if (!panel.length) panel = $('<div role="status" aria-live="polite" data-network-print-status class="alert alert-info"></div>').prependTo(root);
+		panel.attr("data-job", job.name);
+		const update = async (current) => {
+			if (panel.attr("data-job") !== job.name) return;
+			panel.empty().append($("<strong>").text(__(current.status) + " · " + current.printer));
+			if (current.status === "Queued") panel.append($("<span>").text(" · " + __("Jobs ahead") + ": " + current.ahead));
+			if (current.error) panel.append($("<div>").text(current.error));
+			if (current.next_attempt) panel.append($("<div>").text(__("Next attempt") + ": " + current.next_attempt));
+			if (current.name && ["Failed", "Check printer"].includes(current.status)) {
+				const retry = current.status === "Failed";
+				const requestId = this.printRequestId();
+				$("<button class='btn btn-default btn-xs'>").text(retry ? __("Retry") : __("Print copy")).appendTo(panel).on("click", async event => {
+					event.currentTarget.disabled = true;
+					try {
+						const next = await this.call("rms.api.thermal_print." + (retry ? "retry" : "print_copy"), retry ? {name: current.name} : {name: current.name, request_id: requestId});
+						this.trackNetworkPrint(next);
+					} catch (e) { this.showError(e); panel.find("button").prop("disabled", false); }
+				});
+			}
+			if (["Queued", "Printing"].includes(current.status)) {
+				setTimeout(async () => {
+					if (panel.attr("data-job") !== job.name || !panel.is(":visible")) return;
+					try { update(await this.call("rms.api.thermal_print.status", {name: job.name})); }
+					catch { setTimeout(() => update(current), 3500); }
+				}, 1200);
+			}
+		};
+		update(job);
+	}
+
+	async networkReceipt(args, copy = false) {
+		if (copy) {
+			const route = await this.call("rms.api.thermal_print.receipt", {...args, lookup: 1});
+			if (route.job && route.printer) {
+				if (["Queued", "Printing", "Failed", "Check printer"].includes(route.job.status)) {
+					this.trackNetworkPrint(route.job);
+					return true;
+				}
+				const job = await this.printRequest("print_copy", {name: route.job.name});
+				this.trackNetworkPrint(job);
+				return true;
+			}
+		}
+		const job = await this.call("rms.api.thermal_print.receipt", args);
+		if (job) this.trackNetworkPrint(job);
+		return Boolean(job);
+	}
+
+	printRequestId() {
+		return Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, "0")).join("");
+	}
+
 	escape(value) { return frappe.utils.escape_html(String(value ?? "")); }
 	currency(value) { return format_currency(value || 0, this.state.currency || undefined); }
 	orderNumber(name) {
@@ -2916,16 +2994,15 @@ class RMSPointOfSale {
 	async printOpenOrderCheck() {
 		if (this.hasUnconfirmedItems()) return frappe.msgprint(__("Confirm or remove unconfirmed items before using order actions."));
 		if (this.paymentSubmitting) return;
-		const printWindow = window.open("about:blank", "_blank");
-		if (!printWindow) return frappe.msgprint(__("Your browser blocked the print window. Allow pop-ups for this POS, then try again."));
 		this.paymentSubmitting = true;
 		const button = this.page.main.find('[data-action="payment-print-only"]');
 		button.prop("disabled", true);
 		try {
+			const job = await this.printRequest("queue_check", {order_name: this.state.order_name, guest_check_name: this.activeGuestPayment?.guest_check_name});
+			if (job) { this.trackNetworkPrint(job); return; }
 			const html = this.activeGuestPayment ? await this.call("get_guest_check_print_html", { order_name: this.state.order_name, guest_check_name: this.activeGuestPayment.guest_check_name }) : await this.call("get_open_order_check_print_html", { order_name: this.state.order_name });
-			printWindow.document.open(); printWindow.document.write(html); printWindow.document.close();
+			this.printBrowserHtml(html);
 		} catch (error) {
-			if (!printWindow.closed) printWindow.close();
 			this.showError(error);
 		} finally {
 			this.paymentSubmitting = false;
@@ -3292,16 +3369,15 @@ class RMSPointOfSale {
 		if (!activeGuestPayment && this.paymentDiscount?.value > 0 && !this.paymentDiscount.reason.trim()) return frappe.msgprint(__("Enter a reason for the discount."));
 		const tendered = payments.reduce((sum, row) => sum + row.amount, 0);
 		if (tendered + 0.01 < total) return frappe.msgprint(__("Payment amounts must cover the order total."));
-		const printWindow = print ? window.open("about:blank", "_blank") : null;
-		if (print && !printWindow) return frappe.msgprint(__("Your browser blocked the print window. Allow pop-ups for this POS, then try again."));
+
 		this.paymentSubmitting = true;
 		const paymentButtons = this.page.main.find('[data-action="payment-pay"], [data-action="payment-pay-print"]');
 		paymentButtons.prop("disabled", true);
 		let paymentRecorded = false;
 		try {
 			const result = activeGuestPayment
-				? await this.call("pay_guest_check", { order_name: this.state.order_name, guest_check_name: activeGuestPayment.guest_check_name, payments: JSON.stringify(payments), deposit_amount: this.paymentDepositUsed || 0, discount_type: this.paymentDiscount?.type || "Percentage", discount_value: this.paymentDiscount?.value || 0, discount_reason: this.paymentDiscount?.reason || "", discount_approval_code: this.paymentDiscountApprovalCode || null, discount_approval_approver: this.paymentDiscountApprovalApprover || null })
-				: await this.call("pay_order", { order_name: this.state.order_name, payments: JSON.stringify(payments), guest_breakdown: isSplit ? JSON.stringify(guestRows) : null, deposit_amount: this.paymentDepositUsed || 0, discount_type: this.paymentDiscount?.type || "Percentage", discount_value: this.paymentDiscount?.value || 0, discount_reason: this.paymentDiscount?.reason || "", discount_approval_code: this.paymentDiscountApprovalCode || null, discount_approval_approver: this.paymentDiscountApprovalApprover || null });
+				? await this.call("pay_guest_check", { order_name: this.state.order_name, guest_check_name: activeGuestPayment.guest_check_name, payments: JSON.stringify(payments), deposit_amount: this.paymentDepositUsed || 0, discount_type: this.paymentDiscount?.type || "Percentage", discount_value: this.paymentDiscount?.value || 0, discount_reason: this.paymentDiscount?.reason || "", discount_approval_code: this.paymentDiscountApprovalCode || null, discount_approval_approver: this.paymentDiscountApprovalApprover || null, print_requested: Number(Boolean(print)) })
+				: await this.call("pay_order", { order_name: this.state.order_name, payments: JSON.stringify(payments), guest_breakdown: isSplit ? JSON.stringify(guestRows) : null, deposit_amount: this.paymentDepositUsed || 0, discount_type: this.paymentDiscount?.type || "Percentage", discount_value: this.paymentDiscount?.value || 0, discount_reason: this.paymentDiscount?.reason || "", discount_approval_code: this.paymentDiscountApprovalCode || null, discount_approval_approver: this.paymentDiscountApprovalApprover || null, print_requested: Number(Boolean(print)) });
 			paymentRecorded = true;
 			if (activeGuestPayment) {
 				if (result.guest_checks?.length) this.guestCheckState = { order_name: this.state.order_name, guest_checks: result.guest_checks };
@@ -3312,14 +3388,13 @@ class RMSPointOfSale {
 				const guest = this.paymentGuests?.[activeGuestPayment.index];
 				if (guest) guest.paid = true;
 			}
-			if (print) {
+			if (result.print_job) this.trackNetworkPrint(result.print_job);
+			if (print && !result.print_job) {
 				try {
-					const html = await this.call("get_pos_invoice_print_html", { order_name: this.state.order_name, ...(activeGuestPayment ? { invoice_name: result.pos_invoice } : {}) });
-					printWindow.document.open(); printWindow.document.write(html); printWindow.document.close();
-					setTimeout(() => printWindow.print(), 500);
+					const args = {order_name: this.state.order_name, invoice_name: result.pos_invoice};
+					if (!await this.networkReceipt(args)) this.printBrowserHtml(await this.call("get_pos_invoice_print_html", args));
 				} catch (error) {
-					printWindow.close();
-					frappe.msgprint({ title: __("Payment recorded; print unavailable"), message: __("The payment was recorded as {0}, but the receipt could not be prepared. Reprint it from Sales History.", [result.pos_invoice]), indicator: "orange" });
+					frappe.msgprint(__("Payment recorded. Open Sales History to print the receipt."));
 				}
 			}
 			if (activeGuestPayment && result.status !== "Paid") {
@@ -3332,7 +3407,7 @@ class RMSPointOfSale {
 			this.page.main.find("[data-screen]").prop("hidden", true);
 			this.page.main.find(".rms-pos-shell").prop("hidden", false);
 			this.onAction("new-sale");
-		} catch (error) { if (printWindow && !printWindow.closed) printWindow.close(); this.showError(error); }
+		} catch (error) { this.showError(error); }
 		finally {
 			this.paymentSubmitting = false;
 			if (!paymentRecorded) paymentButtons.prop("disabled", false);
@@ -3361,13 +3436,13 @@ class RMSPointOfSale {
 				primary_action_label: __("Close"), primary_action: () => dialog.hide() });
 			dialog.show();
 			dialog.$wrapper.on("click", "[data-reprint-order]", async (event) => {
-				const printWindow = window.open("about:blank", "_blank");
-				if (!printWindow) return frappe.msgprint(__("Allow pop-ups to open the receipt for reprinting."));
+				const button = event.currentTarget;
+				button.disabled = true;
 				try {
-					const html = await this.call("get_pos_invoice_print_html", { order_name: event.currentTarget.dataset.reprintOrder, invoice_name: event.currentTarget.dataset.reprintInvoice });
-					printWindow.document.open(); printWindow.document.write(html); printWindow.document.close();
-					setTimeout(() => printWindow.print(), 700);
-				} catch (error) { printWindow.close(); this.showError(error); }
+					const args = {order_name: button.dataset.reprintOrder, invoice_name: button.dataset.reprintInvoice};
+					if (await this.networkReceipt(args, true)) dialog.hide();
+					else this.printBrowserHtml(await this.call("get_pos_invoice_print_html", args));
+				} catch (e) { this.showError(e); } finally { button.disabled = false; }
 			});
 		} catch (error) { this.showError(error); }
 	}
@@ -4042,13 +4117,20 @@ class RMSPointOfSale {
 	}
 
 	showReturnConfirmed(result, paymentMethod) {
+		if (result.print_job) this.trackNetworkPrint(result.print_job);
 		const details = [
 			`${__("Credit note")}: <strong>${this.escape(result.return_pos_invoice || "—")}</strong>`,
 			`${__("Refund method")}: <strong>${this.escape(paymentMethod || "—")}</strong>`,
 			`${__("Refund total")}: <strong>${this.currency(result.refund_total)}</strong>`,
 		];
 		if (result.stock_entry) details.push(`${__("Stock Entry")}: <strong>${this.escape(result.stock_entry)}</strong>`);
-		frappe.msgprint({ title: __("Return confirmed"), message: `<p>${this.escape(result.name)}</p>${details.map((row) => `<p>${row}</p>`).join("")}` });
+		frappe.msgprint({ title: __("Return confirmed"),
+			...(this.state.session?.receipt_printer && this.state.permissions.can_reprint_receipts ? {primary_action: {
+				label: __("Print receipt"), action: async () => {
+					await this.networkReceipt({order_name:result.name, return_name:result.name, invoice_name:result.return_pos_invoice}, true);
+					frappe.hide_msgprint();
+				}
+			}} : {}), message: `<p>${this.escape(result.name)}</p>${details.map((row) => `<p>${row}</p>`).join("")}` });
 	}
 
 	renderOrderTypePicker() {

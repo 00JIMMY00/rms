@@ -7,14 +7,13 @@ import urllib.request
 
 import frappe
 from frappe import _
-from frappe.utils import now_datetime
 
 
 PRINT_JOB_FIELDS = [
 	"name", "store", "preparation_area", "print_device", "status", "document_type",
-	"document_name", "attempt_count", "last_error", "queued_at", "printed_at",
+	"document_name", "attempt_count", "last_error", "queued_at", "printed_at", "next_attempt_at", "format_version",
 ]
-PRINT_JOB_STATUSES = {"Queued", "Printing", "Printed", "Failed", "Cancelled"}
+PRINT_JOB_STATUSES = {"Queued", "Printing", "Printed", "Failed", "Cancelled", "Check printer", "Sent to printer"}
 
 
 def _require_print_manager():
@@ -53,7 +52,8 @@ def get_print_dispatch_job_permission_query(user=None):
 	)
 
 
-def has_print_dispatch_job_permission(doc, user=None, permission_type=None):
+def has_print_dispatch_job_permission(doc, user=None, permission_type=None, ptype=None):
+	permission_type = ptype or permission_type
 	user = user or frappe.session.user
 	roles = set(frappe.get_roles(user))
 	if user == "Administrator" or "System Manager" in roles:
@@ -94,25 +94,12 @@ def retry_print_job(print_job_name):
 
 
 def process_print_job(print_job_name):
-	job = frappe.get_doc("Print Dispatch Job", print_job_name)
-	if job.status != "Queued":
-		return
-
-	device = frappe.get_doc("Print Device", job.print_device)
-	job.status = "Printing"
-	job.attempt_count = (job.attempt_count or 0) + 1
-	job.save(ignore_permissions=True)
-
-	try:
-		payload = render_ticket(job)
-		dispatch(device, payload)
-		job.status = "Printed"
-		job.printed_at = now_datetime()
-		job.last_error = None
-	except Exception as error:
-		job.status = "Failed"
-		job.last_error = str(error)[:2000]
-	job.save(ignore_permissions=True)
+	# RQ jobs enqueued before the upgrade still call this entry point.
+	from rms.print_queue import adopt_legacy, wake
+	adopt_legacy(print_job_name)
+	endpoint = frappe.db.get_value("Print Dispatch Job", print_job_name, "endpoint_key")
+	if endpoint:
+		wake(endpoint)
 
 
 def render_ticket(job):

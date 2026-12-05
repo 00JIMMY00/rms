@@ -2,6 +2,7 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 from frappe.utils import now_datetime
+from rms import print_queue
 
 
 class PrintDispatchJob(Document):
@@ -9,15 +10,48 @@ class PrintDispatchJob(Document):
 		self.status = "Queued"
 		self.attempt_count = 0
 		self.queued_at = self.queued_at or now_datetime()
+		print_queue.freeze(self)
 
 	def validate(self):
+		previous = self.get_doc_before_save()
+		if previous and not self.flags.queue_transition:
+			for field in (
+				"store",
+				"print_device",
+				"document_type",
+				"document_name",
+				"copy_of",
+				"idempotency_key",
+				"requested_by",
+				"cashier_session",
+				"endpoint_key",
+				"destination",
+				"queue_sequence",
+				"dot_width",
+				"snapshot",
+				"bitmap",
+				"payload",
+				"format_version",
+				"status",
+				"attempt_history",
+				"attempt_count",
+				"delivery_phase",
+				"last_error",
+				"next_attempt_at",
+				"started_at",
+				"queued_at",
+				"completed_at",
+				"printed_at",
+			):
+				if self.has_value_changed(field):
+					frappe.throw(_("Print job content and delivery history are read-only."))
 		if not self.idempotency_key:
 			frappe.throw(_("Print Dispatch Job requires an Idempotency Key."))
 		device = frappe.db.get_value(
 			"Print Device", self.print_device, ["enabled", "print_method"], as_dict=True
 		)
-		if not device or not device.enabled:
-			frappe.throw(_("Choose an enabled Print Device."))
+		if not device:
+			frappe.throw(_("Choose an existing Print Device."))
 		if self.preparation_area:
 			area_store = frappe.db.get_value("Preparation Area", self.preparation_area, "store")
 			if area_store != self.store:
@@ -26,25 +60,35 @@ class PrintDispatchJob(Document):
 			frappe.throw(_("Print Job needs a source document."))
 
 	def after_insert(self):
-		frappe.enqueue(
-			"rms.api.printing.process_print_job",
-			queue="short",
-			job_name=f"rms-print-{self.name}",
-			enqueue_after_commit=True,
-			print_job_name=self.name,
-		)
+		frappe.db.after_commit.add(lambda: print_queue.wake(self.endpoint_key))
 
 	def retry(self):
-		if self.status not in ("Failed", "Cancelled"):
+		current = frappe.get_doc(self.doctype, self.name, for_update=True)
+		if current.status not in ("Failed", "Cancelled"):
 			frappe.throw(_("Only a failed or cancelled Print Job can be retried."))
-		self.status = "Queued"
-		self.last_error = None
-		self.queued_at = now_datetime()
-		self.save(ignore_permissions=True)
-		frappe.enqueue(
-			"rms.api.printing.process_print_job",
-			queue="short",
-			job_name=f"rms-print-{self.name}-retry-{self.attempt_count + 1}",
-			enqueue_after_commit=True,
-			print_job_name=self.name,
-		)
+		if not current.endpoint_key:
+			print_queue.freeze(current)
+		if current.delivery_phase == "Snapshot failed":
+			from rms.receipt_format import snapshot
+
+			invoice = frappe.get_doc(current.document_type, current.document_name)
+			cashier = frappe.db.get_value("Cashier Session", current.cashier_session, "user")
+			slip = snapshot(invoice, current.store, cashier)
+			current.snapshot = frappe.as_json(slip)
+			current.format_version = slip["format"]
+			current.bitmap = None
+		current.queue_sequence = print_queue.next_sequence()
+		current.status = "Queued"
+		current.last_error = None
+		current.next_attempt_at = None
+		current.completed_at = None
+		current.queued_at = now_datetime()
+		current.flags.queue_transition = True
+		current.save(ignore_permissions=True)
+		self.update(current.as_dict())
+		current.after_insert()
+
+
+def on_doctype_update():
+	frappe.db.add_index("Print Dispatch Job", ["endpoint_key", "queue_sequence"], "rms_printer_fifo")
+	frappe.db.add_index("Print Dispatch Job", ["document_type", "document_name"], "rms_print_source")

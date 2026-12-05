@@ -469,7 +469,8 @@ def save(
 	finally:
 		frappe.set_user(actor)
 	if checkout:
-		return dict(status="Paid", pos_invoice=invoice.name, order_name=invoice.name)
+		from rms.api.thermal_print import after_payment
+		return dict(status="Paid", pos_invoice=invoice.name, order_name=invoice.name, print_job=after_payment(invoice, session))
 	return dict(
 		cart,
 		name=invoice.name,

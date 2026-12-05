@@ -825,7 +825,7 @@ function App() {
             {error && <p role="alert">{error}</p>}
             <button class="refund-confirm" disabled={busy || !refundMethod} onClick={()=>void run(async()=>{
               const name = await rpc<string>("rms.api.retail_return.submit", {cart:draft, outcome:"Refund", method:refundMethod, expected_total:returnQuote.amount, expected_currency:returnQuote.currency, expected_rate:returnQuote.conversion_rate,expected_quote:returnQuote.quote_hash});
-              reset(); refresh(n=>n+1); inform(t("Refund posted","تم رد المبلغ")+" · "+name);
+              reset(); refresh(n=>n+1); setReceipt({invoice:name, order:name}); show("receipt");
             })}>{t("Confirm refund","تأكيد رد المبلغ")}</button>
           </div>
         </OrderModal>

@@ -30,3 +30,23 @@ RMS seeds defaults during installation and migration. A connected site can have 
 - **Menu configuration.** A Selling Product can override a shared modifier group’s selection requirements for that product. Check its configuration when a choice is required on one item and optional on another. [Selling Product validation](../rms/rms/doctype/selling_product/selling_product.py)
 - **Approvals.** Discount, void, return and expense workflows depend on the operation and the operator’s permissions. Check the server-side approval flow when changing cashier controls. [Approval logic](../rms/pos_operation_approval.py) · [POS API](../rms/api/pos.py)
 - **Management and reporting.** Use the shipped workspace and report definitions for current navigation and calculations. Demo menus and prices come from an explicitly invoked seed that takes an image manifest. [Management workspace](../rms/rms/workspace/management/management.json) · [Reports](../rms/rms/report) · [Demo seed](../rms/demo.py)
+
+## Network thermal printing
+
+Register each physical printer once in **Print Device** using **Network Socket**, its reserved LAN address and its raw TCP port (usually 9100). Choose the printable dot width from its self-test. Enable ESC/POS status checks only on models that answer both real-time status and buffered paper-status commands. The XP-80 on the development LAN answered both. The conservative profile uses 512 dots. [Xprinter programming manuals](https://www.xprintertech.com/download/xp-80c)
+
+On the branch bench, merge the following entry into the existing `workers` object in `sites/common_site_config.json`.
+
+```json
+{"rms_print": {"timeout": 300, "background_workers": 2}}
+```
+
+Run two supervised processes with `bench worker --queue rms_print` from the bench directory. Keep the Frappe scheduler enabled for recovery. On a Supervisor-managed bench, regenerate and activate the worker configuration using its normal deployment process. On the development bench these processes run as the enabled systemd user services `rms-print@1` and `rms-print@2`. Keep the branch database and workers on a host with private connectivity to the printer. Install DejaVu Sans regular/bold and Pillow with RAQM support. Run `bench --site SITE migrate` and build the retail client with `npm --prefix retail_pos run build` from the RMS application directory. [Frappe custom queues](https://docs.frappe.io/framework/user/en/api/background_jobs)
+
+Choose **Network Receipt Printer** on the POS Profile. **Print Receipt After Payment** enables one automatic original. Set **Has Printer** and **Print Device** on each Preparation Area that sends kitchen tickets. Use the same device for both roles when they share a printer. Reload open registers after changing their printer assignment.
+
+Select an enabled POS Invoice HTML/Jinja format in **POS Profile → Print Format**. An empty selection uses **RMS XP80 Thermal Receipt**. Edit the selected **Print Format** to change the HTML/Jinja or Custom CSS for POS sale and return receipts. The supplied template uses the image from Letter Head **we**. Saving affects newly requested originals. Each job preserves its rendered content and logo for retries and copies.
+
+**Print Dispatch Queue** shows the latest 100 matching jobs. Open a job for its timestamps and attempt history, or use **View slip** for its frozen thermal image. Use **Retry** for a definite failure. **Check printer** means output may already exist. Inspect the paper before choosing **Print copy**. The XP-80 reports paper and mechanism status, so its successful deliveries are labeled **Sent to printer**.
+
+To commission a register, send a marked bilingual sample and inspect the last line and cut on paper. Submit two slips together, then open their job records to verify FIFO sequence and separate receipts. A paper-status reply acknowledges processing by the printer interface. It cannot certify that a customer received the slip.

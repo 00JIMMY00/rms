@@ -20,6 +20,8 @@
     "rms_connection_section",
     "host",
     "port",
+    "dot_width",
+    "read_status",
     "rms_column_rms_connection_section_1",
     "queue_name",
     "ipp_url",
@@ -114,6 +116,21 @@
       "fieldname": "comments",
       "fieldtype": "Small Text",
       "label": "Comments"
+    },
+    {
+      "fieldname": "dot_width",
+      "fieldtype": "Select",
+      "label": "Thermal printable width (dots)",
+      "options": "512\n576",
+      "default": "512",
+      "depends_on": "eval:doc.print_method == 'Network Socket'"
+    },
+    {
+      "fieldname": "read_status",
+      "fieldtype": "Check",
+      "label": "Check ESC/POS status before sending",
+      "default": "0",
+      "depends_on": "eval:doc.print_method == 'Network Socket'"
     }
   ],
   "permissions": [

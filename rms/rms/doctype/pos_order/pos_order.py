@@ -1,6 +1,7 @@
 import math
 
 import frappe
+from rms.print_queue import key as print_key
 from frappe import _
 from frappe.model.document import Document
 from frappe.utils import flt, now_datetime
@@ -1012,9 +1013,7 @@ class POSOrder(SalePricing, Document):
 			created.append(ticket.name)
 
 			if area.has_printer:
-				idempotency_key = frappe.generate_hash(
-					f"{ticket.name}|{','.join(item.pos_order_item for item in ticket.items)}", length=32
-				)
+				idempotency_key = print_key(f"{ticket.name}|{','.join(item.pos_order_item for item in ticket.items)}")
 				if not frappe.db.exists("Print Dispatch Job", {"idempotency_key": idempotency_key}):
 					frappe.get_doc(
 						{
