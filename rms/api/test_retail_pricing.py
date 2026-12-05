@@ -69,7 +69,7 @@ class TestRetailPricing(TestCase):
 
 	def test_print_first_receipt_exists_before_invoice_and_retries_reuse_it(self):
 		from rms.api import thermal_print
-		device = frappe.db.get_value("Print Device", {"enabled": 1, "print_method": "Network Socket"}, "name")
+		device = frappe.db.get_value("Network Printer Settings", {}, "name")
 		if not device:
 			self.skipTest("Requires a network printer fixture")
 		with patch.object(thermal_print, "settings", return_value=frappe._dict(rms_receipt_printer=device)):
@@ -78,7 +78,7 @@ class TestRetailPricing(TestCase):
 			self.assertEqual(first["job"]["name"], retry["job"]["name"])
 			self.assertFalse(frappe.db.exists("POS Invoice", {"rms_retail_key": self.cart["client_id"]}))
 			job = frappe.get_doc("Print Dispatch Job", first["job"]["name"])
-			self.assertIn("Pending invoice", job.snapshot)
+			self.assertNotIn("Pending invoice", job.snapshot)
 			self.assertEqual(job.checkout_cart_key, self.cart["client_id"])
 			self.assertFalse(job.document_type)
 			self.assertFalse(job.document_name)
@@ -95,7 +95,7 @@ class TestRetailPricing(TestCase):
 		from rms import checkout_queue
 		from rms.api import thermal_print
 
-		device = frappe.db.get_value("Print Device", {"enabled": 1, "print_method": "Network Socket"}, "name")
+		device = frappe.db.get_value("Network Printer Settings", {}, "name")
 		if not device:
 			self.skipTest("Requires a network printer fixture")
 		with (

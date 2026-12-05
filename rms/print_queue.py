@@ -2,9 +2,7 @@
 
 import hashlib
 import json
-import socket
 import time
-from datetime import timedelta
 
 import frappe
 from frappe.utils import get_datetime, now_datetime
@@ -26,8 +24,13 @@ def next_sequence():
 	return frappe.db.sql("select current from `tabSeries` where name='rms-thermal-sequence' for update")[0][0]
 
 
+def cups_destination(settings):
+	return dict(print_method="System Queue", queue_name=settings.printer_name,
+		server=settings.server_ip, port=int(settings.port or 631))
+
+
 def freeze(job):
-	device = frappe.get_doc("Print Device", job.print_device)
+	settings = frappe.get_doc("Network Printer Settings", job.print_device)
 	if not job.cashier_session:
 		order = None
 		if job.document_type == "Kitchen Ticket":
@@ -36,22 +39,15 @@ def freeze(job):
 			order = job.document_name
 		if order:
 			job.cashier_session = frappe.db.get_value("POS Order", order, "cashier_session")
-	target = dict(print_method=device.print_method)
-	if device.print_method == "Network Socket":
-		target.update(host=device.host.strip().lower(), port=int(device.port))
-	elif device.print_method == "IPP":
-		target.update(ipp_url=device.ipp_url)
-	else:
-		target.update(queue_name=device.queue_name)
+	target = cups_destination(settings)
 	job.destination = json.dumps(target)
 	job.endpoint_key = key(target)
 	job.queue_sequence = job.queue_sequence or next_sequence()
 	job.requested_by = job.requested_by or frappe.session.user
-	if device.print_method == "Network Socket" or (device.print_method == "System Queue" and job.snapshot):
-		job.dot_width = job.dot_width or int(device.dot_width or 512)
-		job.format_version = job.format_version or "RMS thermal v1"
-		if not job.snapshot:
-			job.snapshot = frappe.as_json(thermal.kitchen_lines(job))
+	job.dot_width = job.dot_width or int(settings.get("rms_dot_width") or 512)
+	job.format_version = job.format_version or "RMS thermal v1"
+	if not job.snapshot:
+		job.snapshot = frappe.as_json(thermal.kitchen_lines(job))
 
 
 def wake(endpoint):
@@ -114,26 +110,8 @@ def record(job, status, phase, error=None, next_attempt=None):
 	frappe.db.commit()
 
 
-def check_ready(conn):
-	for group, mask, reason in [
-		(2, 4, "Cover open. Close the printer cover."),
-		(4, 96, "Paper out. Load a new roll."),
-		(3, 108, "Printer error. Check the cutter and printer indicators."),
-	]:
-		conn.sendall(bytes((16, 4, group)))
-		reply = conn.recv(1)
-		if not reply:
-			raise ConnectionError("Printer closed the status connection before receiving the slip.")
-		if reply[0] & 0x93 != 0x12:
-			raise ValueError(
-				"No valid status reply. Check the printer connection and ESC/POS status setting."
-			)
-		if reply[0] & mask:
-			raise ValueError(reason)
-
-
 def deliver(job):
-	from rms.api.printing import dispatch, print_cups, render_ticket
+	from rms.api.printing import print_cups, render_ticket
 
 	device = frappe._dict(json.loads(job.destination))
 	if job.status == "Printing" and job.delivery_phase == "Sending":
@@ -148,8 +126,8 @@ def deliver(job):
 	job.started_at = now_datetime()
 	record(job, "Printing", "Preparing")
 	try:
-		if not frappe.db.get_value("Print Device", job.print_device, "enabled"):
-			raise ValueError("Printer disabled. Enable the configured printer before retrying.")
+		if device.print_method != "System Queue" or not device.queue_name:
+			raise ValueError("Select a CUPS queue in Network Printer Settings.")
 		if job.format_version:
 			if not job.bitmap:
 				job.bitmap = thermal.encode_bitmap(thermal.job_bitmap(job))
@@ -157,46 +135,10 @@ def deliver(job):
 			data = thermal.commands(thermal.decode_bitmap(job.bitmap))
 		else:
 			data = render_ticket(job)
-		if device.print_method == "Network Socket":
-			read_status = frappe.db.get_value("Print Device", job.print_device, "read_status")
-			for probe in range(2):
-				try:
-					with socket.create_connection((device.host, device.port), timeout=3) as conn:
-						if read_status:
-							check_ready(conn)
-						conn.settimeout(30)
-						record(job, "Printing", "Sending")
-						conn.sendall(data)
-						if read_status:
-							# Buffered paper-status command follows the cut in the command stream.
-							conn.sendall(b"\x1dr\x01")
-							reply = conn.recv(1)
-							if not reply or reply[0] & 0x6C:
-								raise OSError("Missing or abnormal paper status after the receipt")
-					break
-				except OSError as exc:
-					if job.delivery_phase == "Sending":
-						raise
-					if probe == 0:
-						time.sleep(0.35)
-						continue
-					reason = f"Cannot reach {device.host}:{device.port} ({exc}). Check printer power and network cable."
-					if job.attempt_count < 3:
-						record(
-							job,
-							"Queued",
-							"Connection retry",
-							reason,
-							now_datetime() + timedelta(minutes=job.attempt_count),
-						)
-					else:
-						record(job, "Failed", "Connect failed", reason)
-					return
-		elif device.print_method == "System Queue":
-			print_cups(device.queue_name, data, title=job.name, before_send=lambda: record(job, "Printing", "Sending"))
-		else:
-			record(job, "Printing", "Sending")
-			dispatch(device, data)
+		print_cups(
+			device.queue_name, data, title=job.name, server=device.server, port=device.port,
+			before_send=lambda: record(job, "Printing", "Sending"),
+		)
 	except Exception as exc:
 		frappe.db.rollback()
 		uncertain = job.delivery_phase == "Sending"

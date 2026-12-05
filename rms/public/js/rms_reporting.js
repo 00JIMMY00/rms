@@ -251,7 +251,7 @@
         }
       );
     if (family === "printing")
-      filters.push(link("print_device", "Print Device", "Print Device"));
+      filters.push(link("print_device", "Printer", "Network Printer Settings"));
     if (stat || family === "dormant")
       filters.push({
         fieldname: "enabled",

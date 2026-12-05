@@ -82,12 +82,11 @@
     {
       "fieldname": "print_device",
       "fieldtype": "Link",
-      "label": "Print Device",
-      "options": "Print Device",
+      "label": "Printer",
+      "options": "Network Printer Settings",
       "reqd": 1,
       "in_list_view": 1,
-      "columns": 2,
-      "link_filters": "[[\"Print Device\",\"enabled\",\"=\",\"1\"]]"
+      "columns": 2
     },
     {
       "fieldname": "rms_column_job_section_1",

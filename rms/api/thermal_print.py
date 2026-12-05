@@ -10,7 +10,6 @@ from frappe.utils import cint
 from rms import receipt_format, thermal
 from rms.api import pos
 from rms.print_queue import ACTIVE, JOB, key, next_sequence
-from rms.rms.doctype.print_device.print_device import THERMAL_PRINT_METHODS
 
 
 def job_status(job):
@@ -57,8 +56,8 @@ def status(name):
 
 def validate_profile(doc, method=None):
 	device = doc.get("rms_receipt_printer")
-	if device and frappe.db.get_value("Print Device", device, "print_method") not in THERMAL_PRINT_METHODS:
-		frappe.throw(_("Choose a Network Socket or System Queue printer for thermal receipts."))
+	if device and not frappe.db.exists("Network Printer Settings", device):
+		frappe.throw(_("Choose an existing Network Printer Settings record."))
 
 
 def settings(profile):
@@ -104,7 +103,7 @@ def test_printer(store: str, expected_printer: str):
 		thermal.line(store),
 		thermal.line(frappe.utils.now()),
 	]
-	job = _new("Print Device", device, frappe._dict(store=store), device, key("printer-test", uuid.uuid4()), rows)
+	job = _new("Network Printer Settings", device, frappe._dict(store=store), device, key("printer-test", uuid.uuid4()), rows)
 	return job_status(job)
 
 

@@ -1,6 +1,5 @@
 """Retail selling units, stock identifiers and scale labels."""
 
-import json
 import re
 from collections import defaultdict
 from decimal import Decimal
@@ -11,7 +10,6 @@ from frappe.utils import flt, getdate, nowdate
 
 from rms.api import pos
 from rms.api.retail_register import current_session
-from rms.rms.doctype.print_device.print_device import THERMAL_PRINT_METHODS
 
 
 def install_fields():
@@ -19,13 +17,11 @@ def install_fields():
 
 	create_custom_fields(
 		{
+			"Network Printer Settings": [{"fieldname": "rms_dot_width", "label": "Thermal printable width (dots)",
+				"fieldtype": "Select", "options": "512\n576", "default": "512"}],
 			"POS Profile": [
 				{"fieldname": "rms_receipt_printer", "label": "Receipt Printer", "fieldtype": "Link",
-				 "options": "Print Device", "insert_after": "print_format",
-				 "link_filters": json.dumps([
-					 ["Print Device", "print_method", "in", THERMAL_PRINT_METHODS],
-					 ["Print Device", "enabled", "=", 1],
-				 ])},
+				 "options": "Network Printer Settings", "insert_after": "print_format", "link_filters": "[]"},
 				{"fieldname": "rms_auto_receipt", "label": "Print Receipt After Payment", "fieldtype": "Check",
 				 "insert_after": "rms_receipt_printer", "depends_on": "rms_receipt_printer"},
 				{

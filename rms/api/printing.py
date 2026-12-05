@@ -1,9 +1,5 @@
 import json
-import socket
-import struct
 from tempfile import NamedTemporaryFile
-from urllib.parse import urlsplit, urlunsplit
-import urllib.request
 
 import frappe
 from frappe import _
@@ -137,31 +133,14 @@ def render_ticket(job):
 	return "\n".join(lines).encode("utf-8")
 
 
-def dispatch(device, payload):
-	if device.print_method == "Network Socket":
-		with socket.create_connection((device.host, int(device.port)), timeout=10) as connection:
-			connection.sendall(payload)
-		return
-
-	if device.print_method == "IPP":
-		print_ipp(device.ipp_url, payload)
-		return
-
-	if device.print_method == "System Queue":
-		print_cups(device.queue_name, payload)
-		return
-
-	raise ValueError(f"Unsupported Print Method: {device.print_method}")
-
-
-def print_cups(queue_name, payload, title="RMS print job", before_send=None):
+def print_cups(queue_name, payload, title="RMS print job", before_send=None, server=None, port=None):
 	try:
 		import cups
 	except ImportError as exc:
 		raise RuntimeError("System Queue printing requires pycups in the bench Python environment.") from exc
 
 	try:
-		connection = cups.Connection()
+		connection = cups.Connection(host=server, port=int(port or 631)) if server else cups.Connection()
 	except RuntimeError as exc:
 		raise RuntimeError(f"Cannot connect to CUPS for queue {queue_name}: {exc}") from exc
 
@@ -173,45 +152,3 @@ def print_cups(queue_name, payload, title="RMS print job", before_send=None):
 		if before_send is not None:
 			before_send()
 		connection.printFile(queue_name, spool.name, title, options)
-
-
-def print_ipp(url, payload):
-	parts = urlsplit(url)
-	transport_scheme = {"ipp": "http", "ipps": "https", "http": "http", "https": "https"}.get(parts.scheme.lower())
-	if not transport_scheme or not parts.netloc or not parts.path:
-		raise ValueError("IPP URL must use ipp://, ipps://, http:// or https:// and include a printer path.")
-	transport_url = urlunsplit((transport_scheme, parts.netloc, parts.path, parts.query, ""))
-	request_id = 1
-	attributes = bytearray(b"\x01\x01\x00\x02" + struct.pack(">I", request_id) + b"\x01")
-	attributes += ipp_attribute(0x47, "attributes-charset", "utf-8")
-	attributes += ipp_attribute(0x48, "attributes-natural-language", "en")
-	attributes += ipp_attribute(0x45, "printer-uri", url)
-	attributes += ipp_attribute(0x42, "requesting-user-name", "RMS")
-	attributes += ipp_attribute(0x49, "document-format", "application/octet-stream")
-	attributes += b"\x03" + payload
-
-	request = urllib.request.Request(
-		transport_url,
-		data=bytes(attributes),
-		headers={"Content-Type": "application/ipp", "Accept": "application/ipp"},
-		method="POST",
-	)
-	with urllib.request.urlopen(request, timeout=20) as response:
-		result = response.read()
-	if len(result) < 4:
-		raise RuntimeError("IPP printer returned an incomplete response.")
-	status_code = struct.unpack(">H", result[2:4])[0]
-	if status_code >= 0x0400:
-		raise RuntimeError(f"IPP printer rejected the job with status 0x{status_code:04x}.")
-
-
-def ipp_attribute(tag, name, value):
-	name_bytes = name.encode("utf-8")
-	value_bytes = value.encode("utf-8")
-	return (
-		bytes([tag])
-		+ struct.pack(">H", len(name_bytes))
-		+ name_bytes
-		+ struct.pack(">H", len(value_bytes))
-		+ value_bytes
-	)

@@ -14,6 +14,18 @@ _pdfium_lock = Lock()
 
 
 def install():
+	from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
+
+	create_custom_fields({"Print Format": [{
+		"fieldname": "rms_thermal_bottom_margin_mm",
+		"label": "Receipt bottom spacing (mm)",
+		"fieldtype": "Float",
+		"default": "8",
+		"non_negative": 1,
+		"insert_after": "html",
+		"depends_on": "eval:doc.doc_type == 'POS Invoice' && !doc.raw_printing",
+		"description": "Extra blank paper after the last line on the thermal receipt.",
+	}]}, update=True)
 	if frappe.db.exists("Print Format", NAME):
 		return
 	templates = Path(__file__).parent / "templates"
@@ -60,10 +72,6 @@ def snapshot(invoice, store, cashier, table=None, guest=None, *, checkout_previe
 		),
 	)
 	html = BeautifulSoup(content, "html.parser")
-	if checkout_preview:
-		notice = html.new_tag("p")
-		notice.string = f"بانتظار حفظ الفاتورة / Pending invoice · {invoice.name}"
-		html.insert(0, notice)
 	for img in html.find_all("img", src=True):
 		src = img["src"]
 		if src.startswith("data:image/"):
@@ -76,7 +84,8 @@ def snapshot(invoice, store, cashier, table=None, guest=None, *, checkout_previe
 			buf = io.BytesIO()
 			logo.convert("RGBA").save(buf, format="PNG")
 		img["src"] = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
-	return dict(format=fmt.name, revision=str(fmt.modified), html=str(html), css=fmt.css or "")
+	return dict(format=fmt.name, revision=str(fmt.modified), html=str(html), css=fmt.css or "",
+		bottom_margin_mm=frappe.utils.flt(fmt.rms_thermal_bottom_margin_mm))
 
 
 def bitmap(slip, width):
@@ -110,7 +119,9 @@ def bitmap(slip, width):
 				page.close()
 	if not bands:
 		raise ValueError("The thermal Print Format produced a blank receipt.")
-	image = Image.new("1", (width, sum(b.height for b in bands)), 1)
+	# The XP-80 advances eight raster rows per millimetre. Add spacing after trimming the PDF.
+	bottom_padding = round(max(0, slip.get("bottom_margin_mm", 0)) * 8)
+	image = Image.new("1", (width, sum(b.height for b in bands) + bottom_padding), 1)
 	top = 0
 	for band in bands:
 		image.paste(band, (0, top))

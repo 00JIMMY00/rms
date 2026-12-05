@@ -3,14 +3,11 @@ from frappe import _
 from frappe.model.document import Document
 
 from rms.rms.doctype.pos_user_store.pos_user_store import POSUserStore
-from rms.rms.doctype.print_device.print_device import THERMAL_PRINT_METHODS
 
 
 def validate_default_printer(printer):
-	if printer and not frappe.db.exists("Print Device", {
-		"name": printer, "enabled": 1, "print_method": ["in", THERMAL_PRINT_METHODS],
-	}):
-		frappe.throw(_("Choose an enabled receipt printer."))
+	if printer and not frappe.db.exists("Network Printer Settings", printer):
+		frappe.throw(_("Choose an existing receipt printer."))
 
 
 class POSUser(Document):

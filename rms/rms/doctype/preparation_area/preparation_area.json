@@ -99,11 +99,10 @@
     {
       "fieldname": "print_device",
       "fieldtype": "Link",
-      "label": "Print Device",
-      "options": "Print Device",
+      "label": "Printer",
+      "options": "Network Printer Settings",
       "depends_on": "eval:doc.has_printer",
-      "mandatory_depends_on": "eval:doc.has_printer",
-      "link_filters": "[[\"Print Device\",\"enabled\",\"=\",\"1\"]]"
+      "mandatory_depends_on": "eval:doc.has_printer"
     },
     {
       "fieldname": "comments_section",

@@ -247,7 +247,7 @@ def printing(ctx):
 		g["attempts"] += cint(r.attempt_count)
 	return [
 		col("store", "Store", "Link", "Store"),
-		col("print_device", "Print Device", "Link", "Print Device", 190),
+		col("print_device", "Printer", "Link", "Network Printer Settings", 190),
 		col("jobs", "Print Jobs", "Int"),
 		col("printed", "Sent / Printed", "Int"),
 		col("uncertain", "Check Printer", "Int"),

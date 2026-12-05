@@ -48,11 +48,8 @@ class PrintDispatchJob(Document):
 					frappe.throw(_("Print job content and delivery history are read-only."))
 		if not self.idempotency_key:
 			frappe.throw(_("Print Dispatch Job requires an Idempotency Key."))
-		device = frappe.db.get_value(
-			"Print Device", self.print_device, ["enabled", "print_method"], as_dict=True
-		)
-		if not device:
-			frappe.throw(_("Choose an existing Print Device."))
+		if not frappe.db.exists("Network Printer Settings", self.print_device):
+			frappe.throw(_("Choose an existing receipt printer."))
 		if self.preparation_area:
 			area_store = frappe.db.get_value("Preparation Area", self.preparation_area, "store")
 			if area_store != self.store:

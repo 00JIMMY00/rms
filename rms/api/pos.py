@@ -15,7 +15,6 @@ from frappe.utils import cint, flt, now_datetime, nowdate
 from rms.stock import create_material_issue
 from rms.snapshots import parse_json_rows, serialize_json_rows
 from rms.rms.doctype.pos_order.pos_order import get_active_order_item_qty, validate_confirmed_item_cancellation
-from rms.rms.doctype.print_device.print_device import THERMAL_PRINT_METHODS
 from rms.rms.doctype.selling_product_modifier_group.selling_product_modifier_group import (
 	allows_multiple_selections,
 	get_maximum_selections,
@@ -486,9 +485,7 @@ def get_pos_context(store):
 		"auto_receipt": bool(profile.get("rms_auto_receipt") and (cashier.default_printer or profile_printer)),
 		"default_printer": cashier.default_printer,
 		"profile_printer": profile_printer,
-		"printer_choices": frappe.get_all("Print Device",
-			filters={"enabled": 1, "print_method": ["in", THERMAL_PRINT_METHODS]}, fields=["name", "title"],
-			order_by="title asc") if cashier.can_change_printer else None,
+		"printer_choices": frappe.get_all("Network Printer Settings", fields=["name", "name as title"], order_by="name asc") if cashier.can_change_printer else None,
 		"can_create_item": bool(get_pos_capabilities()["can_create_retail_items"] and frappe.has_permission("Item","create") and frappe.has_permission("Selling Product","create")),
 		"customer": profile.customer,
 		"selling_price_list": profile.selling_price_list,

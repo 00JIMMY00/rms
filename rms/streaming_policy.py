@@ -53,7 +53,7 @@ MASTER_DATA = (
 	"Dining Table",
 	"Expense Category",
 	"POS Action Reason",
-	"Print Device",
+	"Network Printer Settings",
 )
 BOTH_DATA = ("Customer", "Contact", "Address", "Customer Group", "Industry Type")
 ERP_TRANSACTIONS = (

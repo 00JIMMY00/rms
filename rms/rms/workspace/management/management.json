@@ -300,9 +300,9 @@
     },
     {
       "type": "Link",
-      "label": "Print Devices",
+      "label": "Network Printers",
       "link_type": "DocType",
-      "link_to": "Print Device",
+      "link_to": "Network Printer Settings",
       "hidden": 0,
       "onboard": 0
     },

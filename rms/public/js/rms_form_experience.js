@@ -41,10 +41,6 @@
       "Kitchen and preparation",
       "Choose the store and enable the kitchen display, printing, or both.",
     ],
-    "Print Device": [
-      "Printer connection",
-      "Choose the printing method. Only the relevant connection settings are shown.",
-    ],
     "Order Type": [
       "Order behavior",
       "Choose the information this order type needs, then map its accounts by company.",

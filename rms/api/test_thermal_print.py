@@ -1,5 +1,4 @@
 import json
-import socket
 import sys
 import unittest
 from datetime import datetime
@@ -29,18 +28,6 @@ class TestThermalOutput(unittest.TestCase):
 		)
 		self.assertTrue(thermal.commands(copy).endswith(b"\x1dV\x00"))
 
-	def test_report_paper_out_only_on_printer_reply(self):
-		conn = MagicMock()
-		conn.recv.side_effect = [b"\x12", b"\x72"]
-		with self.assertRaisesRegex(ValueError, "Paper out"):
-			print_queue.check_ready(conn)
-
-	def test_missing_status_does_not_claim_paper_out(self):
-		conn = MagicMock()
-		conn.recv.return_value = b""
-		with self.assertRaisesRegex(ConnectionError, "closed the status connection"):
-			print_queue.check_ready(conn)
-
 
 class TestThermalDelivery(unittest.TestCase):
 	def setUp(self):
@@ -51,7 +38,7 @@ class TestThermalDelivery(unittest.TestCase):
 			status="Queued",
 			format_version="RMS thermal v1",
 			bitmap=thermal.encode_bitmap(thermal.raster([thermal.line("TEST")], 512)),
-			destination=json.dumps(dict(print_method="Network Socket", host="printer", port=9100)),
+			destination=json.dumps(dict(print_method="System Queue", queue_name="Counter")),
 		)
 		self.history = []
 
@@ -72,36 +59,12 @@ class TestThermalDelivery(unittest.TestCase):
 			p.start()
 			self.addCleanup(p.stop)
 
-	def test_ambiguous_write_never_replayed(self):
-		with patch("socket.create_connection") as connect:
-			sock = connect.return_value.__enter__.return_value
-			sock.sendall.side_effect = ConnectionResetError("lost connection")
-			print_queue.deliver(self.job)
-		self.assertEqual(connect.call_count, 1)
-		self.assertIn(("Printing", "Sending"), self.history)
-		self.assertEqual(self.job.status, "Check printer")
-
-	def test_crash_after_sending_never_opens_socket(self):
+	def test_interrupted_send_is_not_replayed(self):
 		self.job.update(status="Printing", delivery_phase="Sending")
-		with patch("socket.create_connection") as connect:
+		with patch("rms.api.printing.print_cups") as submit:
 			print_queue.deliver(self.job)
-			connect.assert_not_called()
+			submit.assert_not_called()
 		self.assertEqual(self.job.status, "Check printer")
-
-	def test_unreachable_retries_are_bounded(self):
-		with patch("socket.create_connection", side_effect=socket.timeout("timed out")):
-			for expected in ("Queued", "Queued", "Failed"):
-				print_queue.deliver(self.job)
-				self.assertEqual(self.job.status, expected)
-		self.assertIn("printer:9100", self.job.last_error)
-		self.assertNotIn(("Printing", "Sending"), self.history)
-
-	def test_restart_before_write_is_safe(self):
-		self.job.update(status="Printing", delivery_phase="Preparing")
-		with patch("socket.create_connection") as connect:
-			print_queue.deliver(self.job)
-			connect.return_value.__enter__.return_value.sendall.assert_called_once()
-		self.assertEqual(self.job.status, "Sent to printer")
 
 	def test_system_queue_submits_unchanged_escpos_through_pycups(self):
 		self.job.destination = json.dumps(dict(print_method="System Queue", queue_name="Counter"))

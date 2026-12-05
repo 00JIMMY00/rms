@@ -135,8 +135,7 @@
       "fieldname": "default_printer",
       "fieldtype": "Link",
       "label": "Default Printer",
-      "options": "Print Device",
-      "link_filters": "[[\"Print Device\",\"enabled\",\"=\",\"1\"],[\"Print Device\",\"print_method\",\"in\",[\"Network Socket\",\"System Queue\"]]]"
+      "options": "Network Printer Settings"
     },
     {
       "fieldname": "can_change_printer",

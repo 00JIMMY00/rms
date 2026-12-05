@@ -242,7 +242,7 @@ class Context:
 			"account": "Account",
 			"cost_center": "Cost Center",
 			"preparation_area": "Preparation Area",
-			"print_device": "Print Device",
+			"print_device": "Network Printer Settings",
 			"workstation": "Workstation",
 			"operation": "Operation",
 			"inspected_by": "User",

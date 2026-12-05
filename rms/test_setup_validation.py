@@ -9,7 +9,6 @@ from rms.rms.doctype.restaurant_brand.restaurant_brand import RestaurantBrand
 from rms.rms.doctype.dining_area.dining_area import DiningArea
 from rms.rms.doctype.dining_table.dining_table import DiningTable
 from rms.rms.doctype.preparation_area.preparation_area import PreparationArea
-from rms.rms.doctype.print_device.print_device import PrintDevice
 from rms.rms.doctype.order_type.order_type import OrderType
 from rms.rms.doctype.pos_action_reason.pos_action_reason import validate_pos_action_reason
 
@@ -29,8 +28,8 @@ class TestSetupValidation(unittest.TestCase):
 		with self.assertRaisesRegex(frappe.ValidationError, "only be added once"):
 			store.validate_brands()
 		store.set("brands", [dict(restaurant_brand="B", is_default=1)])
-		with patch("frappe.db.get_value", return_value=0):
-			with self.assertRaisesRegex(frappe.ValidationError, "disabled"):
+		with patch("frappe.db.exists", return_value=False):
+			with self.assertRaisesRegex(frappe.ValidationError, "existing"):
 				store.validate_brands()
 
 	def test_store_warehouse_requires_same_company_enabled_leaf(self):
@@ -96,29 +95,15 @@ class TestSetupValidation(unittest.TestCase):
 
 	def test_preparation_requires_enabled_printer_and_clears_unused_link(self):
 		area = self.doc("Preparation Area", has_printer=1)
-		with self.assertRaisesRegex(frappe.ValidationError, "Print Device"):
+		with self.assertRaisesRegex(frappe.ValidationError, "receipt printer"):
 			area.validate()
 		area.print_device = "PRINTER"
-		with patch("frappe.db.get_value", return_value=0):
-			with self.assertRaisesRegex(frappe.ValidationError, "disabled"):
+		with patch("frappe.db.exists", return_value=False):
+			with self.assertRaisesRegex(frappe.ValidationError, "existing"):
 				area.validate()
 		area.has_printer = 0
 		area.validate()
 		self.assertIsNone(area.print_device)
-
-	def test_each_print_method_requires_only_its_connection_fields(self):
-		for method, field, value in (("Network Socket", "host", "127.0.0.1"), ("IPP", "ipp_url", "ipp://printer.local/jobs"), ("System Queue", "queue_name", "QUEUE")):
-			device = self.doc("Print Device", print_method=method, port=9100)
-			with self.assertRaises(frappe.ValidationError):
-				device.validate()
-			device.set(field, value)
-			device.validate()
-
-	def test_print_connection_port_has_valid_bounds(self):
-		for port in (-1, 65536):
-			device = self.doc("Print Device", print_method="Network Socket", host="127.0.0.1", port=port)
-			with self.assertRaisesRegex(frappe.ValidationError, "65535"):
-				device.validate()
 
 	def test_order_type_account_must_be_matching_company_leaf_and_root(self):
 		order_type = self.doc("Order Type")
