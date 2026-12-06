@@ -7,7 +7,7 @@ import frappe
 from frappe import _
 from frappe.utils import cint
 
-from rms import receipt_format, thermal
+from rms import local_print, receipt_format, thermal
 from rms.api import pos
 from rms.print_queue import ACTIVE, JOB, key, next_sequence
 
@@ -26,6 +26,7 @@ def job_status(job):
 	return dict(
 		name=job.name,
 		printer=job.print_device,
+		workstation_usb=bool(job.get("usb_terminal") and frappe.parse_json(job.destination or "{}").get("print_method") == "Browser print dialog"),
 		status=job.status,
 		ahead=ahead,
 		error=job.last_error,
@@ -66,6 +67,7 @@ def settings(profile):
 	)
 	if config:
 		config.rms_receipt_printer = pos.cashier_printer_settings().default_printer or config.rms_receipt_printer
+		config.local_usb = local_print.selected(config.rms_receipt_printer)
 	return config
 
 
@@ -97,6 +99,8 @@ def test_printer(store: str, expected_printer: str):
 	if not device or device != expected_printer:
 		frappe.throw(_("Printer settings changed. Refresh the POS and check the selected printer."))
 	validate_default_printer(device)
+	if config.local_usb:
+		frappe.throw(_("Use Test print on the USB workstation."))
 	rows = [
 		thermal.line("Printer test / اختبار الطابعة", "heading"),
 		thermal.line(device),
@@ -137,6 +141,8 @@ def _original(invoice, session, device, order=None, guest=None):
 
 def after_payment(invoice, session, order=None, guest=None, requested=False):
 	config = settings(invoice.pos_profile)
+	if config and config.local_usb:
+		return None
 	if config and config.rms_receipt_printer and (requested or config.rms_auto_receipt):
 		frappe.db.savepoint("thermal_receipt")
 		try:
@@ -182,6 +188,8 @@ def receipt(order_name, invoice_name=None, lookup=0, return_name=None):
 		order_name, invoice_name, return_name, lookup=bool(cint(lookup))
 	)
 	config = settings(invoice.pos_profile)
+	if config.local_usb:
+		return dict(local_usb=True) if cint(lookup) else None
 	if cint(lookup):
 		last = frappe.get_all(
 			JOB,
@@ -203,6 +211,8 @@ def print_copy(name, request_id):
 	pos.require_pos_action("can_reprint_receipts")
 	original = frappe.get_doc(JOB, name, for_update=True)
 	_can_view(original)
+	if local_print.usb_device(original.print_device):
+		frappe.throw(_("Open the source receipt on the USB workstation to print a copy."))
 	if original.status in ACTIVE:
 		return job_status(original)
 	if original.delivery_phase == "Snapshot failed":
@@ -244,7 +254,7 @@ def queue_check(order_name, request_id, guest_check_name=None, table_service=0):
 	pos.require_pos_action("can_reprint_receipts")
 	session = frappe.get_doc("Cashier Session", doc.cashier_session)
 	config = settings(session.pos_profile)
-	if not config.rms_receipt_printer:
+	if config.local_usb or not config.rms_receipt_printer:
 		return None
 	sequence = next_sequence()
 	identifier = key("check", doc.name, guest_check_name, str(uuid.UUID(request_id)))

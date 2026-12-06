@@ -9,7 +9,7 @@ PRINT_JOB_FIELDS = [
 	"name", "store", "preparation_area", "print_device", "status", "document_type",
 	"document_name", "attempt_count", "last_error", "queued_at", "printed_at", "next_attempt_at", "format_version",
 ]
-PRINT_JOB_STATUSES = {"Queued", "Printing", "Printed", "Failed", "Cancelled", "Check printer", "Sent to printer"}
+PRINT_JOB_STATUSES = {"Queued", "Printing", "Printed", "Failed", "Cancelled", "Check printer", "Sent to printer", "Print dialog requested"}
 
 
 def _require_print_manager():
@@ -86,7 +86,8 @@ def retry_print_job(print_job_name):
 	if user != "Administrator" and "System Manager" not in roles and not _user_has_store_access(user, job.store):
 		frappe.throw(_("You do not have access to this Store."), frappe.PermissionError)
 	job.retry()
-	return {"name": job.name, "status": job.status, "attempt_count": job.attempt_count}
+	return {"name": job.name, "status": job.status, "attempt_count": job.attempt_count,
+		"workstation_usb": bool(job.usb_terminal and frappe.parse_json(job.destination or "{}").get("print_method") == "Browser print dialog")}
 
 
 def process_print_job(print_job_name):

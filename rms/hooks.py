@@ -30,6 +30,10 @@ add_to_apps_screen = [
 ]
 
 app_include_js = [
+	"/assets/frappe/node_modules/js-sha256/build/sha256.min.js",
+	"/assets/frappe/node_modules/qz-tray/qz-tray.js",
+	"/assets/rms/js/local_print.js?v=2",
+	"/assets/rms/js/usb_print.js?v=7",
 	"/assets/rms/js/rms_reporting.js?v=analytics-5",
 	"/assets/rms/js/rms_management_workspace.js?v=studio-10",
 	"/assets/rms/js/rms_desk.js?v=desk-a-126",
@@ -55,6 +59,7 @@ website_route_rules = [
 		"payments",
 		"payments/<any(receive,pay,deposit):mode>",
 		"settings",
+		"settings/devices",
 		"purchasing",
 		"purchasing/overview",
 		"purchasing/invoices",
@@ -148,6 +153,7 @@ if int(_frappe.__version__.split(".")[0]) < 16:
 
 override_doctype_class = {
 	**globals().get("override_doctype_class", {}),
+	"Network Printer Settings": "rms.printer_settings.RMSNetworkPrinterSettings",
 	"Company": "rms.setup_company.RMSSetupCompany",
 	"Account": "rms.setup_company.RMSSetupAccount",
 	"Cost Center": "rms.setup_company.RMSSetupCostCenter",
@@ -180,6 +186,7 @@ company_data_to_be_ignored = [
 ]
 
 doctype_js = {
+	"Network Printer Settings": "public/js/network_printer_settings.js",
 	"Store": "public/js/store_streaming.js",
 	"Approval Challenge": "public/js/approval_challenge.js",
 	"POS User": "public/js/pos_user.js",

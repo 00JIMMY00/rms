@@ -181,7 +181,41 @@ class RMSPointOfSale {
 
 	call(method, args = {}, options = {}) {
 		return new Promise((resolve, reject) => frappe.call({ method: method.includes(".") ? method : `rms.api.pos.${method}`, args, silent: Boolean(options.silent),
-			callback: (r) => resolve(r.message), error: (e) => { if (options.silent) e.rmsSilent = true; reject(e); } }));
+			headers: {"X-RMS-Workstation-Print": window.rmsLocalPrint?.enabled() ? "1" : "0"},
+			callback: (r) => {
+				const result = r.message;
+				if (result?.local_checks && args.order_name) {
+					this.localChecks ||= new Map();
+					this.localChecks.set(args.order_name, result.local_checks);
+				} else if (result && Object.hasOwn(result, "local_checks")) this.localChecks?.delete(args.order_name);
+				for (const slip of r.rms_local_slips || []) void this.printLocalSlip(slip);
+				if (result?.workstation_usb || result?.print_job?.workstation_usb) window.rmsUSB?.wake(true);
+				resolve(result);
+			}, error: (e) => { if (options.silent) e.rmsSilent = true; reject(e); } }));
+	}
+
+	usesLocalPrinter() {
+		return Boolean(this.state.session?.local_usb || window.rmsLocalPrint?.enabled());
+	}
+
+	async printLocalSlip(slip, copy = false) {
+		if (!slip) {
+			frappe.msgprint(__("Open the receipt or order details to load its printable content."));
+			return;
+		}
+		const scope = {user: frappe.session.user, store: slip.store};
+		try {
+			const previous = (await window.rmsLocalPrint.history(scope)).find(job => job.original === slip.id);
+			const action = previous?.status === "Failed" ? "retry" : copy && previous ? "copy" : "original";
+			const job = await window.rmsLocalPrint.print(scope, slip, action, previous?.name);
+			frappe.show_alert({message: __(job.status), indicator: job.error ? "orange" : "green"});
+			if (job.error) frappe.msgprint({
+				title: __(job.status), message: this.escape(job.error),
+				primary_action: {label: __("Print history on this device"), action: () => {
+					window.open("/retail-pos/settings/devices", "_blank", "noopener");
+				}},
+			});
+		} catch (error) { frappe.msgprint(this.escape(error.message || String(error))); }
 	}
 
 	printBrowserHtml(html) {
@@ -2998,6 +3032,11 @@ class RMSPointOfSale {
 		const button = this.page.main.find('[data-action="payment-print-only"]');
 		button.prop("disabled", true);
 		try {
+			const slips = this.localChecks?.get(this.state.order_name);
+			if (slips || this.usesLocalPrinter()) {
+				await this.printLocalSlip(slips?.[this.activeGuestPayment?.guest_check_name || ""], true);
+				return;
+			}
 			const job = await this.printRequest("queue_check", {order_name: this.state.order_name, guest_check_name: this.activeGuestPayment?.guest_check_name});
 			if (job) { this.trackNetworkPrint(job); return; }
 			const html = this.activeGuestPayment ? await this.call("get_guest_check_print_html", { order_name: this.state.order_name, guest_check_name: this.activeGuestPayment.guest_check_name }) : await this.call("get_open_order_check_print_html", { order_name: this.state.order_name });
@@ -3389,7 +3428,8 @@ class RMSPointOfSale {
 				if (guest) guest.paid = true;
 			}
 			if (result.print_job) this.trackNetworkPrint(result.print_job);
-			if (print && !result.print_job) {
+			if (result.local_receipt && (print || result.auto_local_receipt)) void this.printLocalSlip(result.local_receipt);
+			if (print && !result.print_job && !result.local_receipt && !this.usesLocalPrinter()) {
 				try {
 					const args = {order_name: this.state.order_name, invoice_name: result.pos_invoice};
 					if (!await this.networkReceipt(args)) this.printBrowserHtml(await this.call("get_pos_invoice_print_html", args));
@@ -3440,7 +3480,9 @@ class RMSPointOfSale {
 				button.disabled = true;
 				try {
 					const args = {order_name: button.dataset.reprintOrder, invoice_name: button.dataset.reprintInvoice};
-					if (await this.networkReceipt(args, true)) dialog.hide();
+					const row = sales.find(sale => sale.pos_invoice === args.invoice_name);
+					if (row?.local_receipt || this.usesLocalPrinter()) await this.printLocalSlip(row?.local_receipt, true);
+					else if (await this.networkReceipt(args, true)) dialog.hide();
 					else this.printBrowserHtml(await this.call("get_pos_invoice_print_html", args));
 				} catch (e) { this.showError(e); } finally { button.disabled = false; }
 			});
@@ -4117,6 +4159,7 @@ class RMSPointOfSale {
 	}
 
 	showReturnConfirmed(result, paymentMethod) {
+		if (result.auto_local_receipt && result.local_receipt) void this.printLocalSlip(result.local_receipt);
 		if (result.print_job) this.trackNetworkPrint(result.print_job);
 		const details = [
 			`${__("Credit note")}: <strong>${this.escape(result.return_pos_invoice || "—")}</strong>`,
@@ -4125,8 +4168,9 @@ class RMSPointOfSale {
 		];
 		if (result.stock_entry) details.push(`${__("Stock Entry")}: <strong>${this.escape(result.stock_entry)}</strong>`);
 		frappe.msgprint({ title: __("Return confirmed"),
-			...(this.state.session?.receipt_printer && this.state.permissions.can_reprint_receipts ? {primary_action: {
+			...((result.local_receipt || this.state.session?.receipt_printer) && this.state.permissions.can_reprint_receipts ? {primary_action: {
 				label: __("Print receipt"), action: async () => {
+					if (result.local_receipt) return this.printLocalSlip(result.local_receipt, true);
 					await this.networkReceipt({order_name:result.name, return_name:result.name, invoice_name:result.return_pos_invoice}, true);
 					frappe.hide_msgprint();
 				}

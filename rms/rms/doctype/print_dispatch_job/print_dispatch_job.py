@@ -1,3 +1,5 @@
+import json
+
 import frappe
 from frappe import _
 from frappe.model.document import Document
@@ -25,6 +27,7 @@ class PrintDispatchJob(Document):
 				"idempotency_key",
 				"requested_by",
 				"cashier_session",
+				"usb_terminal",
 				"endpoint_key",
 				"destination",
 				"queue_sequence",
@@ -59,7 +62,8 @@ class PrintDispatchJob(Document):
 				frappe.throw(_("Print Job needs a source document or checkout cart ID."))
 
 	def after_insert(self):
-		frappe.db.after_commit.add(lambda: print_queue.wake(self.endpoint_key))
+		if not self.endpoint_key.startswith("usb:"):
+			frappe.db.after_commit.add(lambda: print_queue.wake(self.endpoint_key))
 
 	def retry(self):
 		current = frappe.get_doc(self.doctype, self.name, for_update=True)
@@ -77,6 +81,21 @@ class PrintDispatchJob(Document):
 			current.format_version = slip["format"]
 			current.bitmap = None
 		current.queue_sequence = print_queue.next_sequence()
+		channel = frappe.db.get_value("Network Printer Settings", current.print_device, "rms_delivery_channel")
+		if channel == "Workstation USB":
+			frappe.throw(_("Open the source receipt on the USB workstation to request a new print."))
+		if channel == "Browser print dialog" or current.endpoint_key.startswith("usb:"):
+			previous_destination = json.loads(current.destination)
+			current.usb_terminal = None
+			# A definite failure can use the current printer configuration on explicit retry.
+			print_queue.freeze(current)
+			if channel == "Browser print dialog" and not current.usb_terminal:
+				frappe.throw(_("Open the POS on the USB workstation and retry."))
+			history = json.loads(current.attempt_history or "[]")
+			history.append(dict(time=str(now_datetime()), status="Queued", phase="Retry requested",
+				user=frappe.session.user, previous_destination=previous_destination))
+			current.attempt_history = frappe.as_json(history)
+		current.delivery_phase = None
 		current.status = "Queued"
 		current.last_error = None
 		current.next_attempt_at = None

@@ -8,10 +8,15 @@ from rms.api import pos
 
 
 @frappe.whitelist()
-def get_receipt(order_name, invoice_name):
+def get_receipt(order_name, invoice_name, return_name=None):
 	pos.require_pos_role()
 	direct_notes = {}
-	if order_name == invoice_name:
+	order = None
+	if return_name:
+		from rms.api.thermal_print import invoice_context
+		invoice, session, _order, _guest = invoice_context(order_name, invoice_name, return_name, lookup=True)
+		store, lines, check = session.store, {}, None
+	elif order_name == invoice_name:
 		from rms.api.retail_invoice import read_receipt
 		invoice, session = read_receipt(invoice_name)
 		store, lines, check = session.store, {}, None
@@ -77,7 +82,15 @@ def get_receipt(order_name, invoice_name):
 		from rms.api.retail_credit import invoice_write_off
 		written_off = flt(invoice_write_off(invoice.consolidated_invoice, invoice.customer))
 		balance = frappe.db.get_value("Sales Invoice", invoice.consolidated_invoice, "outstanding_amount")
+	from rms.api.thermal_print import settings
+	from rms.local_print import invoice_slip
+
+	config = settings(invoice.pos_profile)
+	receipt_session = frappe.get_doc("Cashier Session", order.cashier_session) if order and config and config.local_usb else session
 	return {
+		"local_receipt": invoice_slip(invoice, receipt_session, order, check.guest_name if check else None)
+			if config and config.local_usb and pos.get_pos_capabilities().get("can_reprint_receipts") else None,
+		"local_usb": bool(config and config.local_usb),
 		"due_date": invoice.due_date,
 		"at_sale": invoice.outstanding_amount,
 		"written_off": written_off,

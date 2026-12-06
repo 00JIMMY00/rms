@@ -1,6 +1,7 @@
 import math
 
 import frappe
+from rms.local_print import kitchen as queue_kitchen_print
 from rms.print_queue import key as print_key
 from frappe import _
 from frappe.model.document import Document
@@ -1024,8 +1025,7 @@ class POSOrder(SalePricing, Document):
 			if area.has_printer:
 				idempotency_key = print_key(f"{ticket.name}|{','.join(item.pos_order_item for item in ticket.items)}")
 				if not frappe.db.exists("Print Dispatch Job", {"idempotency_key": idempotency_key}):
-					frappe.get_doc(
-						{
+					queue_kitchen_print({
 							"doctype": "Print Dispatch Job",
 							"store": self.store,
 							"preparation_area": area_name,
@@ -1037,8 +1037,7 @@ class POSOrder(SalePricing, Document):
 							"idempotency_key": idempotency_key,
 							"payload": frappe.as_json(ticket.as_dict()),
 							"queued_at": now_datetime(),
-						}
-					).insert(ignore_permissions=True)
+						})
 		return created
 
 	def set_kitchen_status(self, status):

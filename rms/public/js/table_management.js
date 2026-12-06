@@ -19,8 +19,7 @@ window.RMSTableManagement = class RMSTableManagement {
 	}
 
 	call(method, args = {}) {
-		return new Promise((resolve, reject) => frappe.call({ method: method.includes(".") ? method : `rms.api.pos.${method}`, args,
-			callback: (response) => resolve(response.message), error: (error) => reject(error) }));
+		return this.pos.call(method, args);
 	}
 
 	escape(value) { return frappe.utils.escape_html(String(value ?? "")); }
@@ -709,6 +708,11 @@ window.RMSTableManagement = class RMSTableManagement {
 		if (this.printingCheck) return;
 		this.printingCheck = true;
 		try {
+			const order = this.state.order;
+			if (order?.local_checks || this.pos.usesLocalPrinter()) {
+				await this.pos.printLocalSlip(order?.name === name ? order.local_checks?.[""] : null, true);
+				return;
+			}
 			const job = await this.pos.printRequest("queue_check", {order_name: name, table_service: 1});
 			if (job) this.pos.trackNetworkPrint(job);
 			else this.pos.printBrowserHtml(await this.call("rms.api.table_service.print_table_check", {order_name:name}));

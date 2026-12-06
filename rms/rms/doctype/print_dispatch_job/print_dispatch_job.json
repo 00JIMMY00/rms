@@ -31,6 +31,7 @@
     "payload",
     "idempotency_key",
     "endpoint_key",
+    "usb_terminal",
     "destination",
     "queue_sequence",
     "cashier_session",
@@ -96,7 +97,7 @@
       "fieldname": "status",
       "fieldtype": "Select",
       "label": "Status",
-      "options": "Queued\nPrinting\nSent to printer\nPrinted\nCheck printer\nFailed\nCancelled",
+      "options": "Queued\nPrinting\nSent to printer\nPrint dialog requested\nPrinted\nCheck printer\nFailed\nCancelled",
       "default": "Queued",
       "reqd": 1,
       "in_list_view": 1,
@@ -186,6 +187,14 @@
       "fieldname": "endpoint_key",
       "fieldtype": "Data",
       "label": "Printer endpoint key",
+      "read_only": 1,
+      "hidden": 1,
+      "search_index": 1
+    },
+    {
+      "fieldname": "usb_terminal",
+      "fieldtype": "Data",
+      "label": "USB workstation identifier",
       "read_only": 1,
       "hidden": 1,
       "search_index": 1

@@ -53,3 +53,17 @@ Select an enabled POS Invoice HTML/Jinja format in **POS Profile → Print Forma
 **Print Dispatch Queue** shows the latest 100 matching jobs. Open a job for its timestamps and attempt history, or use **View slip** for its frozen thermal image. Use **Retry** for a definite failure. **Check printer** means output may already exist. Inspect the paper before choosing **Print copy**. For PyCUPS, **Sent to printer** means CUPS accepted the job.
 
 To commission a register, send a marked bilingual sample and inspect the last line and cut on paper. Submit two slips together, then open their job records to verify FIFO sequence and separate receipts.
+
+## USB receipt printer on the cashier computer
+
+Open Retail POS over HTTPS on the computer with the USB cable. In **Settings → Devices & printing**, select **Use a USB printer on this device**. This option is already active for a profile or cashier assigned a **Workstation USB** printer. Install QZ Tray and an OS printer queue that supports raw ESC/POS on the cashier computer. [QZ Tray downloads](https://qz.io/download/) · [QZ raw printing setup](https://qz.io/docs/raw)
+
+On each workstation, create its own pair in QZ Tray **Advanced → Site Manager**. Import that workstation's certificate and matching PKCS#8 private key in POS Settings, then select **Save signing pair**. Select **Verify connection**, approve and remember the verified identity in QZ Tray, and choose the local printer. The browser profile stores the certificate and a non-exportable signing key. [QZ signing documentation](https://qz.io/docs/signing)
+
+Use **Test print** twice and inspect both slips and cuts. Once the POS has loaded a receipt, the same browser can print it with Frappe temporarily unreachable. USB uses a built-in bilingual thermal layout. The HTML/Jinja format, letterhead, and CSS in the POS Profile apply to server-queued and browser-dialog printing.
+
+The **Print history on this device** section records the frozen slip, printer, status, and attempt history for the signed-in cashier and store. QZ acceptance appears as **Sent to printer**. Restart QZ Tray to retry a setup failure. If QZ loses contact during submission, inspect the local queue and paper before choosing **Print copy**. Legacy USB jobs remain visible in **Print Dispatch Queue** for review.
+
+## Browser receipt printing
+
+Choose **Browser print dialog** in the printer record's **POS Print Connection** field. Open the POS on the cashier computer and use **Test print** or **Print receipt**. The POS loads the saved thermal slip and calls the browser's native print command. Select the installed receipt printer and its 80 mm paper size in the system dialog. The audit status **Print dialog requested** records the browser handoff. Printing and cancelling both return control to the POS.

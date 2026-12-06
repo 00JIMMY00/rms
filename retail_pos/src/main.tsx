@@ -5,7 +5,7 @@ import { render, type ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { purchasingList, registerPath, useRegisterRoute } from "./routes";
 import Shell, { type Page, type ShellAction, type ShellProduct } from "./Shell";
-import { rpc } from "./api";
+import { printScope, rpc } from "./api";
 import { restoreLayoutPreferences } from "./cartLayout";
 import {
   loadAnnotations,
@@ -67,7 +67,7 @@ type PriceQuote = {loyalty?:LoyaltyOffer;total:number;subtotal:number;tax:number
   conversion_rate:number;quote_hash:string;price_list:string;lines:{key:string;rate:number;rules:string[];price_list:string}[]};
 type CheckoutPayment = { mode_of_payment: string; amount: number };
 type ReceiptJob = { name: string; status: string; error?: string };
-type CheckoutResult = { pos_invoice: string; print_job?: ReceiptJob };
+type CheckoutResult = { pos_invoice: string; print_job?: ReceiptJob; local_receipt?: LocalSlip; auto_local_receipt?: boolean };
 type QueuedCheckout = { name: string; status: string; pos_invoice: string | null; error?: string; job: ReceiptJob };
 type BrowserReceipt = { quote: PriceQuote; due: number; token: string; already_saved?: boolean; html?: string };
 type PreparedReceipt = BrowserReceipt | { checkout: QueuedCheckout };
@@ -137,7 +137,7 @@ function App() {
   const [editingKey, setEditingKey] = useState("");
   const [next, nextAction] = useState<Stage>();
   const target = useRef("");
-  const [receipt, setReceipt] = useState<{ invoice: string; order: string }>();
+  const [receipt, setReceipt] = useState<{ invoice: string; order: string; slip?: LocalSlip }>();
   const [browserReceipt, setBrowserReceipt] = useState<{
     token: string; html: string; done: () => void; fail: (error: Error) => void;
   }>();
@@ -630,6 +630,7 @@ function App() {
 
   function receiptOutcome(job: ReceiptJob) {
     switch (job.status) {
+      case "Print dialog requested": return t("Receipt opened for printing", "تم فتح الإيصال للطباعة");
       case "Sent to printer":
       case "Printed": return t("Receipt sent to printer", "أُرسل الإيصال إلى الطابعة");
       case "Failed":
@@ -673,6 +674,21 @@ function App() {
     printedToken.current = prepared.token;
     writeJSON("sessionStorage", userKey + ":checkout-slip", prepared.token);
   }
+  const localUSB = !!ws?.profile?.workstation_usb || window.rmsLocalPrint?.enabled();
+  async function printSavedReceipt(result: CheckoutResult) {
+    const slip = result.local_receipt;
+    if (!slip) {
+      inform(t("Invoice saved. Open its receipt to print.", "تم حفظ الفاتورة. افتح الإيصال للطباعة."));
+      return;
+    }
+    try {
+      const job = await window.rmsLocalPrint.print(printScope(slip.store), slip);
+      inform(checkoutNotice({...result, print_job: {name: String(job.name), status: job.status}}) +
+        (job.error ? " · " + job.error : ""));
+    } catch (error) {
+      inform(t("Invoice saved. Receipt printing failed.", "تم حفظ الفاتورة. تعذّرت الطباعة.") + " " + errorMessage(error));
+    }
+  }
   function fastCheckout(shortcut: CheckoutAction) {
     if (!draft || guard.current || page !== "pos" || dialog || !open || !permitted.can_checkout) return;
     if (draft.receiptlessReturn) {
@@ -695,7 +711,7 @@ function App() {
     inform("");
     setFastCheckoutPending(true);
     void run(async () => {
-      const prepared = print ? await rpc<PreparedReceipt>(invoiceApi + "prepare_checkout_receipt", {
+      const prepared = print && !localUSB ? await rpc<PreparedReceipt>(invoiceApi + "prepare_checkout_receipt", {
         cart: draft, payment_method: fastTender, expected_quote: prices?.quote_hash,
         expected_total: prices ? roundPayable(prices.total, rounding) : undefined, parallel: true,
       }) : undefined;
@@ -718,7 +734,11 @@ function App() {
       station(previous => previous && { ...previous, held: previous.held.filter(row => row.name !== result.pos_invoice) });
       refresh(value => value + 1);
       resetScanner(value => value + 1);
-      inform(checkoutNotice(result));
+      if (print && localUSB) {
+        setReceipt({invoice: result.pos_invoice, order: result.pos_invoice, slip: result.local_receipt});
+        show("receipt");
+        await printSavedReceipt(result);
+      } else inform(checkoutNotice(result));
     }).finally(() => setFastCheckoutPending(false));
   }
   return (
@@ -972,8 +992,10 @@ function App() {
             {!returnQuote.methods.length && <p>{t("No refund method is enabled on this till.", "لم يتم تفعيل وسيلة رد في نقطة البيع.")}</p>}
             {error && <p role="alert">{error}</p>}
             <button class="refund-confirm" disabled={busy || !refundMethod} onClick={()=>void run(async()=>{
-              const name = await rpc<string>("rms.api.retail_return.submit", {cart:draft, outcome:"Refund", method:refundMethod, expected_total:returnQuote.amount, expected_currency:returnQuote.currency, expected_rate:returnQuote.conversion_rate,expected_quote:returnQuote.quote_hash});
-              reset(); refresh(n=>n+1); setReceipt({invoice:name, order:name}); show("receipt");
+              const result = await rpc<string | CheckoutResult>("rms.api.retail_return.submit", {cart:draft, outcome:"Refund", method:refundMethod, expected_total:returnQuote.amount, expected_currency:returnQuote.currency, expected_rate:returnQuote.conversion_rate,expected_quote:returnQuote.quote_hash});
+              const name = typeof result === "string" ? result : result.pos_invoice;
+              reset(); refresh(n=>n+1); setReceipt({invoice:name, order:name, slip: typeof result === "string" ? undefined : result.local_receipt}); show("receipt");
+              if (typeof result !== "string" && result.auto_local_receipt) await printSavedReceipt(result);
             })}>{t("Confirm refund","تأكيد رد المبلغ")}</button>
           </div>
         </OrderModal>
@@ -992,7 +1014,7 @@ function App() {
               const cart = { ...draft, ...redemption };
               const due = roundPayable(draft.grand_total || 0, rounding);
               let result: CheckoutResult;
-              if (ws.profile?.auto_receipt) {
+              if (ws.profile?.auto_receipt && !localUSB) {
                 const prepared = await rpc<PreparedReceipt>(invoiceApi + "prepare_checkout_receipt", {
                   cart, payments, on_account, automatic: true, expected_total: due, expected_quote: prices?.quote_hash,
                   parallel: true,
@@ -1004,14 +1026,16 @@ function App() {
               } else {
                 result = await submitCheckout(cart, prices, due, payments, on_account, false);
               }
-              setReceipt({invoice:result.pos_invoice, order:result.pos_invoice});
-              reset();show("receipt");refresh(n=>n+1);await held();
+              setReceipt({invoice:result.pos_invoice, order:result.pos_invoice, slip:result.local_receipt});
+              reset();show("receipt");refresh(n=>n+1);
+              if (localUSB && ws.profile?.auto_receipt) await printSavedReceipt(result);
+              await held();
             })}>
             {ws.profile?.allow_partial_payment && draft.customer===ws.profile.customer && <button type="button" onClick={()=>show("customer")}>{t("Choose customer for partial payment","اختيار عميل للدفع الجزئي")}</button>}
           </LoyaltyCheckout>
         </OrderModal>
       )}
-      {dialog === "receipt" && receipt && <ReceiptDialog invoice={receipt.invoice} order={receipt.order}
+      {dialog === "receipt" && receipt && <ReceiptDialog invoice={receipt.invoice} order={receipt.order} initialSlip={receipt.slip}
         success printable={!!permitted.can_reprint_receipts} onClose={close} t={t}/>}
       {dialog === "customer" && (
         <CustomerDialog

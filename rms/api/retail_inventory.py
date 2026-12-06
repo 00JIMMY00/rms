@@ -17,7 +17,11 @@ def install_fields():
 
 	create_custom_fields(
 		{
-			"Network Printer Settings": [{"fieldname": "rms_dot_width", "label": "Thermal printable width (dots)",
+			"Network Printer Settings": [
+				{"fieldname": "rms_delivery_channel", "label": "POS Print Connection", "fieldtype": "Select",
+				 "options": "Server CUPS\nWorkstation USB\nBrowser print dialog", "default": "Server CUPS", "insert_after": "printer_name",
+				 "description": "Workstation USB uses the printer selected in POS Settings on each cashier computer."},
+				{"fieldname": "rms_dot_width", "label": "Thermal printable width (dots)",
 				"fieldtype": "Select", "options": "512\n576", "default": "512"}],
 			"POS Profile": [
 				{"fieldname": "rms_receipt_printer", "label": "Receipt Printer", "fieldtype": "Link",

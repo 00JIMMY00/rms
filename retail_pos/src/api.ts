@@ -22,6 +22,7 @@ export async function rpc<T>(method: string, args: Record<string, unknown> = {})
     headers: {
       "Content-Type": "application/json",
       Accept: "application/json",
+      "X-RMS-Workstation-Print": window.rmsLocalPrint?.enabled() ? "1" : "0",
       "X-RMS-Operator": encodeURIComponent(document.getElementById("app")?.dataset.user || ""),
       "X-Frappe-CSRF-Token":
         document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content || "",
@@ -35,6 +36,10 @@ export async function rpc<T>(method: string, args: Record<string, unknown> = {})
   });
   if (!response.ok || body.exc_type || body.exc) {
     throw new Error(errorText(body, response.statusText || "Request failed"));
+  }
+  if (body.message?.workstation_usb || body.message?.job?.workstation_usb ||
+      body.message?.checkout?.job?.workstation_usb || body.message?.print_job?.workstation_usb) {
+    window.rmsUSB?.wake(true);
   }
   return body.message as T;
 }
@@ -50,4 +55,8 @@ export function transactionId(scope: string, args: object) {
     sessionStorage.setItem(key, id);
   }
   return { id, completed: () => sessionStorage.removeItem(key) };
+}
+
+export function printScope(store: string): LocalPrintScope {
+  return {store, user: document.getElementById("app")?.dataset.user || ""};
 }

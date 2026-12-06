@@ -134,7 +134,7 @@ def submit(
 			and prior.rms_retail_session == session.name
 			and frappe.parse_json(prior.rms_retail_cart).get("_request_hash") == signature
 		):
-			return prior.name
+			return _refund_result(frappe.get_doc("POS Invoice", prior.name), session)
 		frappe.throw(_("This cart already belongs to a different transaction."))
 	invoice, components, options = prepare(cart, session)
 	retail_pricing.validate_reviewed_currency(frappe._dict(options), expected_currency, expected_rate)
@@ -199,4 +199,15 @@ def submit(
 		frappe.set_user(actor)
 	from rms.api.thermal_print import after_payment
 	after_payment(invoice, session)
+	return _refund_result(invoice, session)
+
+
+def _refund_result(invoice, session):
+	from rms.api.thermal_print import settings
+	from rms.local_print import invoice_slip
+
+	config = settings(invoice.pos_profile)
+	if config and config.local_usb:
+		return dict(pos_invoice=invoice.name, local_receipt=invoice_slip(invoice, session),
+			auto_local_receipt=bool(config.rms_auto_receipt))
 	return invoice.name

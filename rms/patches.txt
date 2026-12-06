@@ -16,3 +16,5 @@ execute:frappe.get_attr("rms.api.retail_documents.install")() # register materia
 execute:frappe.get_attr("rms.patches.migrate_print_dispatch_job_sources")()
 
 rms.migrations.cups_printers
+
+rms.migrations.retire_server_usb_jobs

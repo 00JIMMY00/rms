@@ -302,6 +302,8 @@ def prepare_checkout_receipt(cart: dict, payment_method=None, expected_quote=Non
 	identifier = thermal_print.key("checkout-slip", session.name, cart_key, quote["quote_hash"],
 		retail_credit.fingerprint({key: cart.get(key) for key in receipt_fields}), rows, due)
 	device = config.rms_receipt_printer
+	if config.local_usb:
+		frappe.throw(_("Save the sale before printing its receipt on this register."))
 	result = dict(quote=quote, due=due, token=identifier)
 	if device:
 		if parallel and checkout_queue.QUEUE not in frappe.conf.get("workers", {}):
@@ -607,7 +609,13 @@ def save(
 
 
 def _checkout_result(invoice, session, print_requested, auto_print):
+	from rms.api.thermal_print import settings
+	from rms.local_print import invoice_slip
+
 	result = dict(status="Paid", pos_invoice=invoice.name, order_name=invoice.name, print_job=None)
+	config = settings(invoice.pos_profile)
+	if config and config.local_usb:
+		result["local_receipt"] = invoice_slip(invoice, session)
 	if print_requested or auto_print:
 		from rms.api.thermal_print import after_payment
 

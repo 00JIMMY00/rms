@@ -2,7 +2,7 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { Icon } from "./Icon";
 import { OrderModal } from "./OrderDialogs";
-import { rpc, transactionId } from "./api";
+import { printScope, rpc, transactionId } from "./api";
 
 interface PrintJob {
   name: string;
@@ -13,6 +13,8 @@ interface PrintJob {
   next_attempt?: string;
 }
 interface Receipt {
+  local_usb?: boolean;
+  local_receipt?: LocalSlip;
   invoice: string;
   store: string;
   customer: string;
@@ -55,6 +57,7 @@ export function ReceiptDialog({
   order,
   invoice,
   success = false,
+  initialSlip,
   printable,
   onClose,
   t,
@@ -62,6 +65,7 @@ export function ReceiptDialog({
   order: string;
   invoice: string;
   success?: boolean;
+  initialSlip?: LocalSlip;
   printable: boolean;
   onClose: () => void;
   t: (en: string, ar: string) => string;
@@ -253,7 +257,7 @@ export function ReceiptDialog({
           )}
         </div>
       )}
-      <ReceiptPrintControls order={order} invoice={invoice} printable={printable} t={t}>
+      <ReceiptPrintControls order={order} invoice={invoice} printable={printable} t={t} details={details} initialSlip={initialSlip}>
         <button class="button primary" onClick={onClose}>
           {success ? t("Next sale", "البيع التالي") : t("Done", "تم")}
         </button>
@@ -262,8 +266,8 @@ export function ReceiptDialog({
   );
 }
 
-export function ReceiptPrintControls({order, invoice, returnName, printable, t, children}: {
-  order: string; invoice: string; returnName?: string; printable: boolean;
+export function ReceiptPrintControls({order, invoice, returnName, printable, t, children, details, initialSlip}: {
+  order: string; invoice: string; returnName?: string; printable: boolean; details?: Receipt; initialSlip?: LocalSlip;
   t: (en: string, ar: string) => string; children?: ComponentChildren;
 }) {
   const [printError, setPrintError] = useState("");
@@ -272,16 +276,43 @@ export function ReceiptPrintControls({order, invoice, returnName, printable, t, 
   const frame = useRef<HTMLIFrameElement>(null);
   const printLock = useRef(false);
   const [route, setRoute] = useState<{printer?: string; job?: PrintJob}>();
+  const [returnDetails, setReturnDetails] = useState<Receipt>();
+  const [localJob, setLocalJob] = useState<LocalPrintJob>();
+  const receipt = details || returnDetails;
+  const slip = initialSlip || receipt?.local_receipt;
+  const local = !!slip || !!receipt?.local_usb || window.rmsLocalPrint?.enabled();
+  const contentReady = !!receipt || !!initialSlip;
   const job = route?.job;
+  useEffect(() => {
+    if (!returnName) return;
+    let active = true;
+    rpc<Receipt>("rms.api.retail_receipt.get_receipt", {order_name: order, invoice_name: invoice, return_name: returnName})
+      .then(value => { if (active) setReturnDetails(value); })
+      .catch(err => { if (active) setPrintError(String(err.message || err)); });
+    return () => { active = false; };
+  }, [order, invoice, returnName]);
+  useEffect(() => {
+    if (!slip) return;
+    let active = true;
+    const refresh = () => void window.rmsLocalPrint.history(printScope(slip.store)).then(history => {
+      if (active) setLocalJob(history.find(row => row.original === slip.id));
+    }).catch(err => { if (active) setPrintError(String(err.message || err)); });
+    refresh();
+    void window.rmsLocalPrint.resume(printScope(slip.store)).catch(err => { if (active) setPrintError(String(err)); });
+    window.addEventListener("rms-local-print", refresh);
+    return () => { active = false; window.removeEventListener("rms-local-print", refresh); };
+  }, [slip]);
+
   useEffect(() => {
     let active = true;
     setRoute(undefined);
+    if (!contentReady || local) return;
     rpc<{printer?: string; job?: PrintJob}>("rms.api.thermal_print.receipt",
       {order_name: order, invoice_name: invoice, return_name: returnName, lookup: 1})
       .then(result => { if (active) setRoute(prev => prev?.job ? prev : result); })
       .catch(err => { if (active) setPrintError(String(err.message || err)); });
     return () => { active = false; };
-  }, [order, invoice, returnName]);
+  }, [order, invoice, returnName, contentReady, local]);
   useEffect(() => {
     if (!job || !["Queued", "Printing"].includes(job.status)) return;
     let active = true;
@@ -301,6 +332,7 @@ export function ReceiptPrintControls({order, invoice, returnName, printable, t, 
     return () => { active = false; clearTimeout(timer); };
   }, [job?.name, job?.status]);
   const jobLabel = (state: string) => ({
+    "Print dialog requested": t("Print dialog requested", "تم طلب نافذة الطباعة"),
     Queued: t("Queued", "في الانتظار"), Printing: t("In progress", "قيد الطباعة"),
     "Sent to printer": t("Sent to printer", "أُرسل إلى الطابعة"), Failed: t("Failed", "فشلت الطباعة"),
     "Check printer": t("Check printer", "تحقق من الطابعة"), Printed: t("Printed", "تمت الطباعة"),
@@ -320,6 +352,15 @@ export function ReceiptPrintControls({order, invoice, returnName, printable, t, 
     printLock.current = true;
     setPreparing(true);
     setPrintError("");
+    if (local && slip) {
+      try {
+        const action = localJob?.status === "Failed" ? "retry" : localJob ? "copy" : "original";
+        const result = await window.rmsLocalPrint.print(printScope(slip.store), slip, action, localJob?.name);
+        if (result.error) setPrintError(result.error);
+      } catch (err) { setPrintError(String(err instanceof Error ? err.message : err)); }
+      finally { setPreparing(false); printLock.current = false; }
+      return;
+    }
     if (route?.printer || !route) {
       try {
         let result: PrintJob | null;
@@ -374,6 +415,9 @@ export function ReceiptPrintControls({order, invoice, returnName, printable, t, 
           onLoad={printFrame}
         />
       )}
+      {localJob && <div role="status"><strong>{jobLabel(localJob.status)} · {localJob.printer}</strong>
+        {localJob.error && <div>{localJob.error}</div>}
+      </div>}
       {job && <div role="status" aria-live="polite">
         <strong>{jobLabel(job.status)} · {job.printer}</strong>
         {job.status === "Queued" && <div>{t("Jobs ahead", "المهام السابقة")} · {job.ahead}</div>}
@@ -381,10 +425,10 @@ export function ReceiptPrintControls({order, invoice, returnName, printable, t, 
         {job.next_attempt && <div>{t("Next attempt", "المحاولة التالية")} · {job.next_attempt}</div>}
       </div>}
       <div class="receipt-actions">
-        {printable && (!returnName || route?.printer) && (
-          <button class="button secondary" disabled={preparing || job?.status === "Queued" || job?.status === "Printing"} onClick={() => void print()}>
+        {printable && (local ? !!slip : !!route && (!returnName || route.printer)) && (
+          <button class="button secondary" disabled={preparing || [job?.status, localJob?.status].some(status => status === "Queued" || status === "Printing")} onClick={() => void print()}>
             <Icon name="printer" />
-            {job?.status === "Failed" ? t("Retry", "إعادة المحاولة") : job ? t("Print copy", "طباعة نسخة") : t("Print receipt", "طباعة الإيصال")}
+            {(localJob || job)?.status === "Failed" ? t("Retry", "إعادة المحاولة") : localJob || job ? t("Print copy", "طباعة نسخة") : t("Print receipt", "طباعة الإيصال")}
           </button>
         )}
         {children}

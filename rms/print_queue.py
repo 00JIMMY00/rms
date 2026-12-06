@@ -39,9 +39,29 @@ def freeze(job):
 			order = job.document_name
 		if order:
 			job.cashier_session = frappe.db.get_value("POS Order", order, "cashier_session")
-	target = cups_destination(settings)
+	channel = settings.get("rms_delivery_channel")
+	if channel == "Workstation USB":
+		# Old clients or custom integrations can still insert a dispatch record.
+		# Keep the record visible without allowing a legacy worker to send it.
+		job.status = "Failed"
+		job.delivery_phase = "Legacy USB dispatch retired"
+		job.last_error = "Open the source receipt on the workstation to print locally."
+		job.completed_at = now_datetime()
+		target = dict(print_method=channel)
+	elif channel == "Browser print dialog":
+		from rms.api.usb_print import terminal
+
+		job.usb_terminal = terminal()
+		target = dict(print_method=channel)
+		if not job.usb_terminal:
+			job.status = "Failed"
+			job.delivery_phase = "Workstation unavailable"
+			job.last_error = "Open the POS on the computer connected to the USB printer and retry."
+			job.completed_at = now_datetime()
+	else:
+		target = cups_destination(settings)
 	job.destination = json.dumps(target)
-	job.endpoint_key = key(target)
+	job.endpoint_key = "usb:" + (job.usb_terminal or "unassigned") if channel in ("Browser print dialog", "Workstation USB") else key(target)
 	job.queue_sequence = job.queue_sequence or next_sequence()
 	job.requested_by = job.requested_by or frappe.session.user
 	job.dot_width = job.dot_width or int(settings.get("rms_dot_width") or 512)
@@ -51,6 +71,8 @@ def freeze(job):
 
 
 def wake(endpoint):
+	if endpoint.startswith("usb:"):
+		return
 	try:
 		frappe.enqueue("rms.print_queue.drain", queue="rms_print", endpoint=endpoint)
 	except Exception:
@@ -58,8 +80,11 @@ def wake(endpoint):
 
 
 def recover():
+	from rms.api.usb_print import expire_jobs
+
+	expire_jobs()
 	for row in frappe.get_all(
-		JOB, filters={"status": ["in", ACTIVE]}, fields=["endpoint_key"], group_by="endpoint_key"
+		JOB, filters={"status": ["in", ACTIVE], "usb_terminal": ["is", "not set"]}, fields=["endpoint_key"], group_by="endpoint_key"
 	):
 		if row.endpoint_key:
 			wake(row.endpoint_key)
@@ -158,6 +183,8 @@ def deliver(job):
 
 
 def drain(endpoint):
+	if endpoint.startswith("usb:"):
+		return
 	# Unlike a TTL lease, this lock cannot expire while the worker is sending bytes.
 	if not frappe.db.sql("select get_lock(%s, 0)", (endpoint,))[0][0]:
 		return

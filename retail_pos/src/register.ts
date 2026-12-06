@@ -29,6 +29,7 @@ export interface Boot {
   };
 }
 export interface Profile {
+  workstation_usb?: boolean;
   default_printer?: string;
   profile_printer?: string;
   printer_choices?: {name: string; title: string}[] | null;

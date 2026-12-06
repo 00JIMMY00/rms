@@ -3,7 +3,7 @@ import { registerPath, type RegisterRoute } from "./routes";
 import { useEffect, useState } from "preact/hooks";
 import { OrderModal } from "./OrderDialogs";
 import { Icon } from "./Icon";
-import { rpc } from "./api";
+import { printScope, rpc } from "./api";
 import { defaults, translate, type Lang, type Profile, type Workstation } from "./register";
 import { RowHeight } from "./LayoutStudio";
 import { heightFor, layoutFor, withLayout, patchColumn } from "./cartLayout";
@@ -93,6 +93,9 @@ export function Settings({
   const [testStatus, setTestStatus] = useState("");
   const profile = ws.profile;
   const device = profile?.default_printer || profile?.profile_printer;
+  const [localEnabled, setLocalEnabled] = useState(() => window.rmsLocalPrint?.enabled());
+  const localMode = !!profile?.workstation_usb || localEnabled;
+  const storeName = ws.boot.store?.name;
   async function testPrinter() {
     if (!device || testingPrinter) return;
     type Job = {name: string; status: string; error?: string};
@@ -108,7 +111,9 @@ export function Settings({
         await new Promise(resolve => setTimeout(resolve, 750));
         job = await rpc<Job>("rms.api.thermal_print.status", {name: job.name});
       }
-      if (["Printed", "Sent to printer"].includes(job.status))
+      if (job.status === "Print dialog requested")
+        setTestStatus(t("Test slip opened for printing", "تم فتح ورقة الاختبار للطباعة"))
+      else if (["Printed", "Sent to printer"].includes(job.status))
         setTestStatus(t("Test slip sent to", "تم إرسال ورقة الاختبار إلى") + " " + device);
       else if (["Queued", "Printing"].includes(job.status))
         setTestStatus(t("Test slip is still in the print queue", "ورقة الاختبار ما زالت في قائمة الطباعة") + " · " + job.name);
@@ -258,9 +263,19 @@ export function Settings({
                   {profile.printer_choices.map(p => <option key={p.name} value={p.name}>{p.title || p.name}</option>)}
                 </select> : <strong>{profile?.default_printer || inherited}</strong>}
               </label>
-              <button type="button" class="button secondary" disabled={!device || savingPrinter || testingPrinter}
-                onClick={testPrinter}><Icon name="printer" size={16} />{t("Test print", "طباعة اختبار")}</button>
+              {!localMode && <button type="button" class="button secondary" disabled={!device || savingPrinter || testingPrinter}
+                onClick={testPrinter}><Icon name="printer" size={16} />{t("Test print", "طباعة اختبار")}</button>}
               </div>
+              {!profile?.workstation_usb && <label>
+                <input type="checkbox" checked={localEnabled} onChange={event => {
+                  const enabled = event.currentTarget.checked;
+                  window.rmsLocalPrint.setEnabled(enabled);
+                  setLocalEnabled(enabled);
+                  if (storeName) void rpc<Profile>("get_pos_context", {store: storeName}).then(onProfile).catch(() => {});
+                }}/>
+                {" "}{t("Use a USB printer on this device", "استخدم طابعة USB على هذا الجهاز")}
+              </label>}
+              {localMode && storeName && <LocalPrinterSettings store={storeName} t={t}/>}
               {testStatus && <p role="status">{testStatus}</p>}
               {printerError && <p role="alert">{printerError}</p>}
               <button class="button secondary" onClick={labels}>{t("Print barcode labels","طباعة ملصقات الباركود")}</button>
@@ -272,6 +287,114 @@ export function Settings({
       </div>
     </section>
   );
+}
+
+function LocalPrinterSettings({store, t}: {store: string; t: (en: string, ar: string) => string}) {
+  const scope = printScope(store);
+  const [certificate, setCertificate] = useState<File>();
+  const [key, setKey] = useState<File>();
+  const [pairVersion, setPairVersion] = useState(0);
+  const [config, setConfig] = useState<{paired: boolean; queue?: string; width?: number}>();
+  const [names, setNames] = useState<string[]>([]);
+  const [history, setHistory] = useState<LocalPrintJob[]>([]);
+  const [preview, setPreview] = useState<LocalPrintJob>();
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  async function run(action: () => Promise<void>) {
+    setBusy(true); setMessage(""); setError("");
+    try { await action(); }
+    catch (err) { setError(err instanceof Error ? err.message : String(err)); }
+    finally { setBusy(false); }
+  }
+  useEffect(() => {
+    let active = true;
+    const refresh = () => {
+      void Promise.all([window.rmsLocalPrint.settings(), window.rmsLocalPrint.history(scope)])
+        .then(([next, jobs]) => { if (active) {setConfig(next); setHistory(jobs);} })
+        .catch(err => { if (active) setError(String(err)); });
+    };
+    refresh();
+    void window.rmsLocalPrint.resume(scope).catch(err => { if (active) setError(String(err)); });
+    window.addEventListener("rms-local-print", refresh);
+    return () => { active = false; window.removeEventListener("rms-local-print", refresh); };
+  }, [store]);
+  const statusLabel = (status: LocalPrintJob["status"]) => ({
+    Queued: t("Queued", "في الانتظار"),
+    Printing: t("In progress", "قيد الطباعة"),
+    "Sent to printer": t("Sent to printer", "أُرسل إلى الطابعة"),
+    Failed: t("Failed", "فشلت الطباعة"),
+    "Check printer": t("Check printer", "تحقق من الطابعة"),
+  })[status];
+  function showResult(job: LocalPrintJob) {
+    if (job.error) setError(job.error);
+    else setMessage(t("Sent to printer", "أُرسل إلى الطابعة") + " · " + job.printer);
+  }
+  return <div class="order-fields">
+    <fieldset disabled={busy} class="order-fields">
+      <legend>{t("USB printing on this device", "طباعة USB على هذا الجهاز")}</legend>
+      <p>{config?.paired ? t("Signing pair saved on this device.", "تم حفظ زوج التوقيع على هذا الجهاز.") :
+        t("In QZ Tray, open Advanced → Site Manager → Create New. Select both files generated on this computer.",
+          "في QZ Tray افتح Advanced ثم Site Manager ثم Create New واختر الملفين الناتجين على هذا الجهاز.")}</p>
+      <label>{t("QZ certificate", "شهادة QZ")}<input key={"certificate-" + pairVersion} type="file" accept=".txt,.crt,.pem" onChange={event => setCertificate(event.currentTarget.files?.[0])}/></label>
+      <label>{t("QZ private key", "مفتاح QZ الخاص")}<input key={"key-" + pairVersion} type="file" accept=".pem" onChange={event => setKey(event.currentTarget.files?.[0])}/></label>
+      <div class="settings-printer-row">
+        <button type="button" class="button secondary" disabled={!certificate || !key} onClick={() => void run(async () => {
+          await window.rmsLocalPrint.importPair(certificate!, key!);
+          setCertificate(undefined); setKey(undefined); setPairVersion(value => value + 1);
+          setMessage(t("Matching pair saved. Verify the QZ connection.", "تم حفظ الزوج المطابق. تحقق من اتصال QZ."));
+        })}>{t("Save signing pair", "حفظ زوج التوقيع")}</button>
+        <button type="button" class="button secondary" disabled={!config?.paired} onClick={() => void run(async () => {
+          const printers = await window.rmsLocalPrint.printers();
+          setNames(printers);
+          if (!printers.length) throw new Error(t("No local printers found.", "لم يتم العثور على طابعات محلية."));
+          setMessage(t("Signed QZ connection verified.", "تم التحقق من اتصال QZ الموقّع."));
+        })}>{t("Verify connection", "تحقق من الاتصال")}</button>
+      </div>
+      <label>{t("USB printer on this computer", "طابعة USB على هذا الجهاز")}
+        <select class="input" value={config?.queue || ""} disabled={!config?.paired} onChange={event => {
+          const queue = event.currentTarget.value;
+          void run(() => window.rmsLocalPrint.binding(queue, config?.width || 512));
+        }}>
+          <option value="">{t("Select a local printer", "اختر طابعة محلية")}</option>
+          {Array.from(new Set([config?.queue, ...names])).filter(Boolean).map(name => <option key={name} value={name}>{name}</option>)}
+        </select>
+      </label>
+      <label>{t("Printable width", "عرض الطباعة")}
+        <select class="input" value={config?.width || 512} disabled={!config?.queue} onChange={event => {
+          const width = Number(event.currentTarget.value);
+          void run(() => window.rmsLocalPrint.binding(config!.queue!, width));
+        }}><option value="512">512 dots</option><option value="576">576 dots</option></select>
+      </label>
+      <button type="button" class="button secondary" disabled={!config?.queue} onClick={() => void run(async () => showResult(await window.rmsLocalPrint.test(scope)))}>
+        <Icon name="printer" size={16}/>{t("Test print", "طباعة اختبار")}
+      </button>
+    </fieldset>
+    {message && <p role="status">{message}</p>}
+    {error && <p role="alert">{error}</p>}
+    <details>
+      <summary>{t("Print history on this device", "سجل الطباعة على هذا الجهاز")}</summary>
+      {!history.length && <p>{t("No local print jobs for this store.", "لا توجد مهام طباعة محلية لهذا المتجر.")}</p>}
+      {history.slice(0, 50).map(job => <div key={job.name} class="order-fields">
+        <strong>{job.reference} · {statusLabel(job.status)}{job.copyOf ? " · COPY" : ""}</strong>
+        <small>{new Date(job.created).toLocaleString()} · {job.printer} · {t("Attempts", "المحاولات")} {job.attempts}</small>
+        {job.error && <span>{job.error}</span>}
+        <div class="settings-printer-row">
+          <button type="button" class="button secondary" onClick={() => setPreview(preview?.name === job.name ? undefined : job)}>{t("View slip", "عرض الإيصال")}</button>
+          {["Failed", "Check printer", "Sent to printer"].includes(job.status) &&
+            <button type="button" class="button secondary" disabled={busy} onClick={() => void run(async () => showResult(
+              await window.rmsLocalPrint.print(scope, undefined, job.status === "Failed" ? "retry" : "copy", job.name)
+            ))}>{job.status === "Failed" ? t("Retry", "إعادة المحاولة") : t("Print copy", "طباعة نسخة")}</button>}
+        </div>
+        {preview?.name === job.name && <>
+          <img src={preview.preview} alt={job.reference} style={{maxWidth:"100%", alignSelf:"start"}}/>
+          <ol>{job.history.map((attempt, index) => <li key={index}>
+            {new Date(attempt.at).toLocaleString()} · {statusLabel(attempt.status)}{attempt.error && " · " + attempt.error}
+          </li>)}</ol>
+        </>}
+      </div>)}
+    </details>
+  </div>;
 }
 
 type Balance = { method: string; opening?: number; expected: number; actual?: number };

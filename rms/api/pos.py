@@ -8,6 +8,7 @@ import secrets
 from decimal import Decimal, InvalidOperation
 
 import frappe
+from rms.local_print import kitchen as queue_kitchen_print
 from rms.print_queue import key as print_key
 from frappe import _
 from frappe.utils import cint, flt, now_datetime, nowdate
@@ -471,6 +472,8 @@ def set_default_printer(store, printer=None):
 
 @frappe.whitelist()
 def get_pos_context(store):
+	from rms import local_print
+
 	require_pos_role()
 	store_doc = assert_store_access(store)
 	profile_name = get_pos_profile_for_store(store_doc.name)
@@ -482,9 +485,14 @@ def get_pos_context(store):
 	return {
 		"pos_profile": profile.name,
 		"allow_partial_payment": bool(profile.allow_partial_payment),
-		"auto_receipt": bool(profile.get("rms_auto_receipt") and (cashier.default_printer or profile_printer)),
+		"auto_receipt": bool(profile.get("rms_auto_receipt") and (
+			cashier.default_printer or profile_printer or local_print.selected()
+		)),
 		"default_printer": cashier.default_printer,
 		"profile_printer": profile_printer,
+		"workstation_usb": bool((cashier.default_printer or profile_printer) and frappe.db.get_value(
+			"Network Printer Settings", cashier.default_printer or profile_printer, "rms_delivery_channel"
+		) == "Workstation USB"),
 		"printer_choices": frappe.get_all("Network Printer Settings", fields=["name", "name as title"], order_by="name asc") if cashier.can_change_printer else None,
 		"can_create_item": bool(get_pos_capabilities()["can_create_retail_items"] and frappe.has_permission("Item","create") and frappe.has_permission("Selling Product","create")),
 		"customer": profile.customer,
@@ -580,6 +588,8 @@ def serialize_session(session):
 	"""Include a staff display name in the POS bootstrap payload."""
 	data = session.as_dict()
 	data["receipt_printer"] = cashier_printer_settings().default_printer or frappe.db.get_value("POS Profile", session.pos_profile, "rms_receipt_printer")
+	from rms.local_print import selected
+	data["local_usb"] = selected(data["receipt_printer"])
 	data["user_full_name"] = frappe.db.get_value("User", session.user, "full_name") or session.user
 	return data
 
@@ -1563,6 +1573,8 @@ def get_open_order_overview(order_name):
 			"sent_to_kitchen": bool(getattr(row, "sent_to_kitchen", 0)),
 		})
 	result["pending_item_count"] = sum(1 for row in result["items"] if row["qty"] > 0 and not row["sent_to_kitchen"])
+	from rms.local_print import order_checks
+	result["local_checks"] = order_checks(doc, include_guests=False)
 	return result
 
 
@@ -1571,12 +1583,12 @@ def get_open_order_check_print_html(order_name, guest_check_name=None):
 	return _open_check(order_name, guest_check_name)
 
 
-def _open_check(order_name, guest_check_name=None, thermal_rows=False):
+def _open_check(order_name, guest_check_name=None, thermal_rows=False, checks=None, order=None):
 	from rms.thermal import line
 
 	slip = []
 	require_pos_action("can_reprint_receipts")
-	order = frappe.get_doc("POS Order", order_name, for_update=True)
+	order = order or frappe.get_doc("POS Order", order_name, for_update=True)
 	assert_store_access(order.store)
 	require_order_scope(order)
 	assert_items_confirmed(order)
@@ -1625,7 +1637,7 @@ def _open_check(order_name, guest_check_name=None, thermal_rows=False):
 	printed_total = flt(round_pos_payable(printed_total, rounding_method), 2)
 	paid_total = 0
 	if not guest_check and order.guest_checks:
-		checks = get_guest_checks(order.name)["guest_checks"]
+		checks = checks if checks is not None else get_guest_checks(order.name, include_local=False)["guest_checks"]
 		printed_total = sum(flt(row["payable_total"]) for row in checks)
 		paid_total = sum(flt(row["payable_total"]) for row in checks if row["status"] == "Paid")
 	if guest_check and guest_check.status == "Paid" and guest_check.pos_invoice:
@@ -1700,6 +1712,17 @@ def get_pos_sales_history(store, limit=50):
 			order["cashier"] = cashier
 			order["invoice_status"] = frappe.db.get_value("POS Invoice", order.pos_invoice, "status")
 			result.append(order)
+	from rms.api.thermal_print import settings
+	from rms.local_print import invoice_slip
+	if get_pos_capabilities().get("can_reprint_receipts"):
+		for row in result[:min(max(int(limit or 50), 1), 100)]:
+			session = frappe.get_doc("Cashier Session", row["cashier_session"])
+			config = settings(session.pos_profile)
+			if config and config.local_usb:
+				row["local_receipt"] = invoice_slip(
+					frappe.get_doc("POS Invoice", row["pos_invoice"]), session,
+					frappe._dict(dining_table=row.get("dining_table")), row.get("guest_name"),
+				)
 	return result[:min(max(int(limit or 50), 1), 100)]
 
 
@@ -1850,12 +1873,12 @@ def transfer_order(order_name, dining_table):
 		if not area.has_printer or not area.print_device:
 			continue
 		key = print_key(f"TABLE-MOVE|{doc.name}|{old_table}|{dining_table}|{now_datetime()}")
-		frappe.get_doc({
+		queue_kitchen_print({
 			"doctype": "Print Dispatch Job", "store": doc.store, "preparation_area": area.name,
 			"print_device": area.print_device, "document_type": "POS Order", "document_name": doc.name,
 			"idempotency_key": key, "status": "Queued",
 			"payload": _("TABLE TRANSFERRED\nOrder: {0}\nFrom: {1}\nTo: {2}").format(doc.name, old_table or _("None"), dining_table),
-		}).insert(ignore_permissions=True)
+		})
 	return {"name": doc.name, "dining_table": dining_table, "dining_area": table.dining_area}
 
 
@@ -1983,12 +2006,12 @@ def cancel_order(order_name):
 			if area.has_printer:
 				key = print_key(f"{ticket.name}|CANCELLED")
 				if not frappe.db.exists("Print Dispatch Job", {"idempotency_key": key}):
-					frappe.get_doc({
+					queue_kitchen_print({
 						"doctype": "Print Dispatch Job", "store": doc.store,
 						"preparation_area": area.name, "print_device": area.print_device,
 						"document_type": "Kitchen Ticket", "document_name": ticket.name,
 						"idempotency_key": key, "status": "Queued", "payload": "CANCELLED",
-					}).insert(ignore_permissions=True)
+					})
 	doc.reload()
 	if doc.status not in ("Open", "Pending Confirmation", "Confirmed", "In Preparation", "Ready"):
 		frappe.throw(_("Only unpaid active orders can be cancelled."))
@@ -2177,11 +2200,11 @@ def _cancel_confirmed_order_item(order_name, item_name, qty, action_reason, is_w
 			area = frappe.get_doc("Preparation Area", ticket.preparation_area)
 			if area.has_printer:
 				key = print_key(f"{notice.name}|ITEM-CANCEL-NOTICE")
-				frappe.get_doc({"doctype": "Print Dispatch Job", "store": doc.store,
+				queue_kitchen_print({"doctype": "Print Dispatch Job", "store": doc.store,
 					"preparation_area": area.name, "print_device": area.print_device,
 					"document_type": "Kitchen Ticket", "document_name": notice.name,
 					"idempotency_key": key, "status": "Queued",
-					"payload": f"CANCEL {cancel_qty:g} × {row.selling_product}: {(reason or '').strip()}"}).insert(ignore_permissions=True)
+					"payload": f"CANCEL {cancel_qty:g} × {row.selling_product}: {(reason or '').strip()}"})
 			continue
 		ticket_row.cancelled_qty = flt(ticket_row.cancelled_qty) + cancel_qty
 		ticket.save(ignore_permissions=True)
@@ -2192,11 +2215,11 @@ def _cancel_confirmed_order_item(order_name, item_name, qty, action_reason, is_w
 		if area.has_printer:
 			key = print_key(f"{ticket.name}|ITEM-CANCEL|{row.name}|{row.cancelled_qty}")
 			if not frappe.db.exists("Print Dispatch Job", {"idempotency_key": key}):
-				frappe.get_doc({"doctype": "Print Dispatch Job", "store": doc.store,
+				queue_kitchen_print({"doctype": "Print Dispatch Job", "store": doc.store,
 					"preparation_area": area.name, "print_device": area.print_device,
 					"document_type": "Kitchen Ticket", "document_name": ticket.name,
 					"idempotency_key": key, "status": "Queued",
-					"payload": f"CANCEL {cancel_qty:g} × {row.selling_product}: {(reason or '').strip()}"}).insert(ignore_permissions=True)
+					"payload": f"CANCEL {cancel_qty:g} × {row.selling_product}: {(reason or '').strip()}"})
 	doc.flags.allow_item_cancellation = True
 	doc.flags.pos_operation_authorized = True
 	doc.flags.ignore_permissions = True
@@ -2406,7 +2429,11 @@ def confirm_order(order_name):
 		frappe.throw(_("This order is not assigned to a Cashier Session."), frappe.PermissionError)
 	doc.flags.ignore_permissions = True
 	doc.confirm()
-	return {"name": doc.name, "status": doc.status, "tickets": frappe.get_all("Kitchen Ticket", filters={"pos_order": doc.name}, pluck="name")}
+	from rms.local_print import order_checks
+	result = {"name": doc.name, "status": doc.status, "tickets": frappe.get_all("Kitchen Ticket", filters={"pos_order": doc.name}, pluck="name")}
+	if checks := order_checks(doc):
+		result["local_checks"] = checks
+	return result
 
 
 def pos_discount_approval_context_hash(order_name, requester, store, discount_type, discount_value, discount_reason, discount_scope, guest_check_name=None):
@@ -3231,7 +3258,7 @@ def resplit_open_guest_check(order_name, guest_check_name, guest_checks):
 
 
 @frappe.whitelist()
-def get_guest_checks(order_name):
+def get_guest_checks(order_name, *, include_local=True):
 	order = frappe.get_doc("POS Order", order_name)
 	assert_store_access(order.store)
 	require_order_scope(order)
@@ -3259,7 +3286,9 @@ def get_guest_checks(order_name):
 				"qty": item_allocations[item.name] if item_allocations[item.name] is not None else get_active_order_item_qty(item.qty, item.cancelled_qty),
 				"amount": flt(item.amount) * (item_allocations[item.name] if item_allocations[item.name] is not None else get_active_order_item_qty(item.qty, item.cancelled_qty)) / max(get_active_order_item_qty(item.qty, item.cancelled_qty), 0.000001)}
 				for item in order.items if item.name in item_allocations and (item_allocations[item.name] is None or item_allocations[item.name] > 0)], "pos_invoice": row.pos_invoice})
-	return {"guest_checks": checks, "can_split_by_items": len(active_items) > 1 and any(
+	from rms.local_print import order_checks
+	local_checks = order_checks(order, checks) if include_local else None
+	return {"guest_checks": checks, "local_checks": local_checks, "can_split_by_items": len(active_items) > 1 and any(
 		row.status == "Open" and len(get_guest_check_item_allocations(row)) > 1 for row in order.guest_checks
 	) if order.guest_checks else len(active_items) > 1}
 
@@ -3644,7 +3673,12 @@ def pay_order(order_name, payments, guest_breakdown=None, discount_type=None, di
 	doc.save(ignore_permissions=True)
 	from rms.api.thermal_print import after_payment
 	print_job = after_payment(invoice, session, doc, guest_check.guest_name if guest_check else None, requested=cint(print_requested))
-	return {"print_job": print_job, "pos_invoice": invoice.name, "status": doc.status, "guest_check_status": guest_check.status if guest_check else None,
+	from rms.api.thermal_print import settings
+	from rms.local_print import invoice_slip
+	config = settings(invoice.pos_profile)
+	local_receipt = invoice_slip(invoice, session, doc, guest_check.guest_name if guest_check else None) if config and config.local_usb else None
+	return {"print_job": print_job, "local_receipt": local_receipt,
+		"auto_local_receipt": bool(config and config.local_usb and config.rms_auto_receipt), "pos_invoice": invoice.name, "status": doc.status, "guest_check_status": guest_check.status if guest_check else None,
 		"grand_total": invoice.grand_total,
 		"order_grand_total": doc.grand_total, "order_discount_amount": doc.discount_amount,
 		"guest_checks": get_guest_checks(order_name).get("guest_checks", []) if getattr(doc, "guest_checks", None) else [],
@@ -4034,7 +4068,12 @@ def _approve_pos_return_document(ret, manager):
 			frappe.set_user(actor)
 	from rms.api.thermal_print import after_payment
 	print_job = after_payment(invoice, session)
-	return {"print_job": print_job, "name": ret.name, "status": ret.status, "return_pos_invoice": invoice.name,
+	from rms.api.thermal_print import settings
+	from rms.local_print import invoice_slip
+	config = settings(invoice.pos_profile)
+	local_receipt = invoice_slip(invoice, session) if config and config.local_usb else None
+	return {"print_job": print_job, "local_receipt": local_receipt,
+		"auto_local_receipt": bool(config and config.local_usb and config.rms_auto_receipt), "name": ret.name, "status": ret.status, "return_pos_invoice": invoice.name,
 		"stock_entry": stock_entry, "waste_stock_entry": waste_stock_entry, "refund_total": ret.refund_total}
 
 
