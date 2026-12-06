@@ -60,7 +60,7 @@ Open Retail POS over HTTPS on the computer with the USB cable. In **Settings →
 
 On each workstation, create its own pair in QZ Tray **Advanced → Site Manager**. Import that workstation's certificate and matching PKCS#8 private key in POS Settings, then select **Save signing pair**. Select **Verify connection**, approve and remember the verified identity in QZ Tray, and choose the local printer. The browser profile stores the certificate and a non-exportable signing key. [QZ signing documentation](https://qz.io/docs/signing)
 
-Use **Test print** twice and inspect both slips and cuts. Once the POS has loaded a receipt, the same browser can print it with Frappe temporarily unreachable. USB uses a built-in bilingual thermal layout. The HTML/Jinja format, letterhead, and CSS in the POS Profile apply to server-queued and browser-dialog printing.
+Use **Test print** twice and inspect both slips and cuts. Once the POS has loaded a receipt, the same browser can print it with Frappe temporarily unreachable. Sales and refunds use the POS Profile’s HTML/Jinja print format. Frappe sends its prepared bitmap with the sale or invoice details. The browser freezes that bitmap in its local queue and submits it through QZ Tray.
 
 The **Print history on this device** section records the frozen slip, printer, status, and attempt history for the signed-in cashier and store. QZ acceptance appears as **Sent to printer**. Restart QZ Tray to retry a setup failure. If QZ loses contact during submission, inspect the local queue and paper before choosing **Print copy**. Legacy USB jobs remain visible in **Print Dispatch Queue** for review.
 

@@ -2,7 +2,11 @@ interface LocalSlip {
   id: string;
   reference: string;
   store: string;
-  rows: [string, string, string][];
+  rows?: [string, string, string][];
+  format?: string;
+  bitmap?: string;
+  width?: number;
+  error?: string;
 }
 interface LocalPrintScope { user: string; store: string }
 interface LocalPrintJob extends LocalPrintScope {
@@ -22,12 +26,14 @@ interface Window {
   rmsUSB: {wake(active?: boolean): void};
   rmsLocalPrint: {
     enabled(): boolean;
+    width(): number;
     setEnabled(value: boolean): void;
     settings(): Promise<{paired: boolean; queue?: string; width?: number}>;
     importPair(cert: File, key: File): Promise<void>;
     printers(): Promise<string[]>;
     binding(queue: string, width: number): Promise<void>;
     print(scope: LocalPrintScope, slip?: LocalSlip, action?: "original" | "retry" | "copy", job?: number): Promise<LocalPrintJob>;
+    warm(): Promise<void>;
     resume(scope: LocalPrintScope): Promise<void>;
     history(scope: LocalPrintScope): Promise<LocalPrintJob[]>;
     test(scope: LocalPrintScope): Promise<LocalPrintJob>;

@@ -67,6 +67,24 @@ class TestRetailPricing(TestCase):
 		with self.assertRaisesRegex(frappe.ValidationError, "Select an available"):
 			retail_invoice.quote(cart)
 
+	def test_fast_local_checkout_reuses_submitted_invoice_without_server_print_job(self):
+		from rms.api import thermal_print
+
+		with (
+			patch.object(thermal_print, "settings", return_value=frappe._dict(local_usb=True)),
+			patch.object(thermal_print, "after_payment") as server_print,
+		):
+			result = retail_invoice.save(self.cart, fast_payment_method=self.cash, print_receipt=True)
+			repeat = retail_invoice.save(self.cart, fast_payment_method=self.cash, print_receipt=True)
+		self.assertEqual(result["pos_invoice"], repeat["pos_invoice"])
+		invoice = frappe.get_doc("POS Invoice", result["pos_invoice"])
+		self.assertEqual(invoice.docstatus, 1)
+		self.assertEqual(invoice.payments[0].mode_of_payment, self.cash)
+		self.assertEqual(invoice.payments[0].amount, invoice.rounded_total)
+		self.assertTrue(result["local_receipt"]["bitmap"])
+		self.assertIsNone(result["print_job"])
+		server_print.assert_not_called()
+
 	def test_print_first_receipt_exists_before_invoice_and_retries_reuse_it(self):
 		from rms.api import thermal_print
 		device = frappe.db.get_value("Network Printer Settings", {}, "name")

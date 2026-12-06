@@ -10,6 +10,7 @@
 		for (let i = 0; i < data.length; i += 8192) text += String.fromCharCode(...data.subarray(i, i + 8192));
 		return btoa(text);
 	};
+	const width = () => localStorage.getItem("rms:local-print-width") === "576" ? 576 : 512;
 	const enabled = () => localStorage.getItem("rms:local-print") === "1";
 	let database;
 	function store(name, mode, operation) {
@@ -147,11 +148,13 @@
 	async function binding(queue, width) {
 		const config = await read();
 		valid(config);
-		await save({...config, queue, width: Number(width) === 576 ? 576 : 512});
+		const dots = Number(width) === 576 ? 576 : 512;
+		await save({...config, queue, width: dots});
+		localStorage.setItem("rms:local-print-width", String(dots));
 		changed();
 	}
 
-	function raster(rows, width) {
+	function raster(rows, width, tail = 64) {
 		const canvas = document.createElement("canvas");
 		canvas.width = width;
 		const ctx = canvas.getContext("2d", {willReadFrequently: true});
@@ -166,7 +169,7 @@
 				laid.push([style, part, !index && !separate ? value : ""]);
 			if (value && separate) for (const part of wrap(ctx, value, width - 20)) laid.push(["right", part, ""]);
 		}
-		canvas.height = laid.reduce((height, [style]) => height + size(style) + 10, 64);
+		canvas.height = laid.reduce((height, [style]) => height + size(style) + 10, tail);
 		ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, width, canvas.height);
 		ctx.fillStyle = "#000"; ctx.textBaseline = "top";
 		let y = 5;
@@ -216,6 +219,32 @@
 		return encode(out);
 	}
 
+	let preparedConnection;
+	async function prepareConnection(config) {
+		const socket = await connect(config);
+		const printers = await deadline(socket.printers.find(), "QZ did not return the local printer list.");
+		if (![].concat(printers).includes(config.queue)) throw new Error("The selected USB printer is missing from QZ Tray.");
+		return socket;
+	}
+	async function warm() {
+		try {
+			const config = await read();
+			if (!config?.queue || !config.key) return;
+			const preparation = {queue: config.queue, certificate: config.certificate, at: Date.now()};
+			preparation.socket = prepareConnection(config).catch(() => null);
+			preparedConnection = preparation;
+			await preparation.socket;
+		} catch { /* Dispatch reports setup errors after the invoice is saved. */ }
+	}
+	async function printConnection(config) {
+		const ready = preparedConnection;
+		preparedConnection = undefined;
+		if (ready?.queue === config.queue && ready.certificate === config.certificate && Date.now() - ready.at < 10000) {
+			const socket = await ready.socket;
+			if (socket?.websocket.isActive() && connectedCertificate === config.certificate) return socket;
+		}
+		return prepareConnection(config);
+	}
 	async function dispatch(job, config) {
 		let sending = false;
 		job.attempts++;
@@ -226,9 +255,7 @@
 		changed();
 		try {
 			if (job.printer !== config.queue) throw new Error("Reselect the printer saved on this print job.");
-			const socket = await connect(config);
-			const installed = [].concat(await deadline(socket.printers.find(), "QZ did not return the local printer list."));
-			if (!installed.includes(job.printer)) throw new Error("The selected USB printer is missing from QZ Tray.");
+			const socket = await printConnection(config);
 			job.phase = "Sending";
 			await write(job);
 			sending = true;
@@ -264,6 +291,30 @@
 		pending.sort((a, b) => a.queuedAt.localeCompare(b.queuedAt) || a.name - b.name);
 		for (const waiting of pending) await dispatch(waiting, config);
 	}
+	async function receiptImage(slip, width, copy) {
+		if (slip.error) throw new Error(slip.error);
+		const marker = [["heading", "نسخة / COPY", ""]];
+		if (!slip.bitmap) {
+			if (!slip.rows?.length) throw new Error("Open the receipt to load it before printing.");
+			return raster(copy ? [...marker, ...slip.rows] : slip.rows, width);
+		}
+		const body = new Image();
+		body.src = "data:image/png;base64," + slip.bitmap;
+		await body.decode();
+		// Pad narrower receipts and scale down wider receipts to fit the selected print head.
+		const bodyWidth = Math.min(width, body.naturalWidth);
+		const bodyHeight = Math.round(body.naturalHeight * bodyWidth / body.naturalWidth);
+		const header = copy && raster(marker, width, 8);
+		const canvas = document.createElement("canvas");
+		canvas.width = width;
+		canvas.height = bodyHeight + (header ? header.height : 0);
+		const ctx = canvas.getContext("2d", {willReadFrequently: true});
+		ctx.fillStyle = "#fff";
+		ctx.fillRect(0, 0, width, canvas.height);
+		if (header) ctx.drawImage(header, 0, 0);
+		ctx.drawImage(body, (width - bodyWidth) / 2, header ? header.height : 0, bodyWidth, bodyHeight);
+		return canvas;
+	}
 	async function print(scope, slip, action = "original", jobName) {
 		if (!scopeValid(scope)) throw new Error("Choose your POS store before printing.");
 		if (!navigator.locks) throw new Error("Use a current browser that supports the local print queue.");
@@ -285,9 +336,8 @@
 			if (action === "copy" && source && !active(source)) slip = source.slip;
 			else if (action === "original" && original) return original;
 			else if (action !== "original") throw new Error("This print action is no longer available.");
-			if (!slip?.rows?.length) throw new Error("Open the receipt to load it before printing.");
-			const rows = action === "copy" ? [["heading", "نسخة / COPY", ""], ...slip.rows] : slip.rows;
-			const image = raster(rows, config.width || 512);
+			if (!slip) throw new Error("Open the receipt to load it before printing.");
+			const image = await receiptImage(slip, config.width || width(), action === "copy");
 			const job = {...scope, slip, reference: slip.reference, printer: config.queue, created: now, queuedAt: now,
 				status: "Queued", attempts: 0, history: [], original: action === "original" ? slip.id : "",
 				copyOf: action === "copy" ? source.name : null, data: commands(image), preview: image.toDataURL("image/png")};
@@ -320,9 +370,9 @@
 		});
 	}
 	window.rmsLocalPrint = {
-		enabled, setEnabled(value) { localStorage.setItem("rms:local-print", value ? "1" : "0"); changed(); },
+		enabled, width, setEnabled(value) { localStorage.setItem("rms:local-print", value ? "1" : "0"); changed(); },
 		async settings() { const config = await read(); return {paired: !!config?.key, queue: config?.queue, width: config?.width}; },
-		importPair, printers, binding, print, history, resume,
+		importPair, printers, binding, print, history, resume, warm,
 		test(scope) { return print(scope, {id: crypto.randomUUID(), reference: "Printer test", rows: [
 			["heading", "اختبار الطابعة / Printer test", ""], ["center", scope.store, ""],
 			["small", new Date().toLocaleString(), ""],

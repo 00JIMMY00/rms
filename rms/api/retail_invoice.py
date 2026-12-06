@@ -409,11 +409,19 @@ def save(
 	expected_quote=None,
 	on_account=False,
 	print_receipt=None,
+	fast_payment_method: str | None = None,
 ):
 	if cart.get("receiptlessReturn"):
 		frappe.throw(_("Use return checkout for this cart."))
-	checkout = payments is not None
+	fast_checkout = fast_payment_method is not None
+	if fast_checkout and (payments is not None or cint(on_account) or credit_due_date):
+		frappe.throw(_("Fast checkout uses a single session tender."))
+	checkout = payments is not None or fast_checkout
 	session = current_session(cart["store"])
+	if fast_checkout and fast_payment_method not in {
+		row.mode_of_payment for row in session.payments if row.mode_of_payment != DEPOSIT_METHOD
+	}:
+		frappe.throw(_("Choose a valid session tender."))
 	print_requested = checkout and bool(cint(print_receipt))
 	if print_requested:
 		pos.require_pos_action("can_reprint_receipts")
@@ -447,7 +455,7 @@ def save(
 					"lines",
 				)
 			},
-			rows if checkout else None,
+			{"fast_payment_method": fast_payment_method} if fast_checkout else rows if checkout else None,
 			credit_due_date or ("automatic" if cint(on_account) else None),
 			flt(expected_total) if checkout else None,
 			*(
@@ -474,7 +482,7 @@ def save(
 		if same_request and prior.docstatus == 1 and checkout:
 			invoice = frappe.get_doc("POS Invoice", prior.name)
 			scope(invoice)
-			return _checkout_result(invoice, session, print_requested=print_requested, auto_print=False)
+			return _checkout_result(invoice, session, print_requested=print_requested, auto_print=False, local_receipt=not fast_checkout or print_requested)
 		if prior.docstatus or cart.get("name") != prior.name or str(prior.modified) != cart.get("modified"):
 			frappe.throw(_("This cart changed. Resume it from the cart list."))
 	elif cart.get("name"):
@@ -490,7 +498,8 @@ def save(
 
 	total = flt(round_pos_payable(invoice.grand_total, rule), 2)
 	if checkout and (
-		expected_total is None or retail_credit.money(expected_total) != retail_credit.money(total)
+		(expected_total is None and not fast_checkout)
+		or (expected_total is not None and retail_credit.money(expected_total) != retail_credit.money(total))
 	):
 		frappe.throw(_("The price changed. Reopen checkout."))
 	snapshot["_pricing"] = price_details(cart, model)
@@ -498,6 +507,8 @@ def save(
 		frappe.throw(_("The cart pricing changed. Review checkout again."))
 	if checkout:
 		retail_pricing.validate_reviewed_currency(model.pricing_context, expected_currency, expected_rate)
+	if fast_checkout and total > 0:
+		rows = [dict(mode_of_payment=fast_payment_method, amount=total)]
 	credit, credit_due_date, _change = _checkout_tender(model, invoice, profile, session, snapshot, rows, total,
 		checkout, on_account, credit_due_date)
 	mapping, components = configure_invoice_items(model, invoice, profile)
@@ -596,7 +607,7 @@ def save(
 	finally:
 		frappe.set_user(actor)
 	if checkout:
-		return _checkout_result(invoice, session, print_requested, auto_print=print_receipt is None)
+		return _checkout_result(invoice, session, print_requested, auto_print=print_receipt is None, local_receipt=not fast_checkout or print_requested)
 	return dict(
 		cart,
 		name=invoice.name,
@@ -608,15 +619,16 @@ def save(
 	)
 
 
-def _checkout_result(invoice, session, print_requested, auto_print):
+def _checkout_result(invoice, session, print_requested, auto_print, *, local_receipt=True):
 	from rms.api.thermal_print import settings
 	from rms.local_print import invoice_slip
 
 	result = dict(status="Paid", pos_invoice=invoice.name, order_name=invoice.name, print_job=None)
 	config = settings(invoice.pos_profile)
 	if config and config.local_usb:
-		result["local_receipt"] = invoice_slip(invoice, session)
-	if print_requested or auto_print:
+		if local_receipt:
+			result["local_receipt"] = invoice_slip(invoice, session)
+	elif print_requested or auto_print:
 		from rms.api.thermal_print import after_payment
 
 		result["print_job"] = after_payment(invoice, session, requested=print_requested)

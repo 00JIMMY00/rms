@@ -22,6 +22,7 @@ export async function rpc<T>(method: string, args: Record<string, unknown> = {})
     headers: {
       "Content-Type": "application/json",
       Accept: "application/json",
+      "X-RMS-Thermal-Width": String(window.rmsLocalPrint?.width() || 512),
       "X-RMS-Workstation-Print": window.rmsLocalPrint?.enabled() ? "1" : "0",
       "X-RMS-Operator": encodeURIComponent(document.getElementById("app")?.dataset.user || ""),
       "X-Frappe-CSRF-Token":
@@ -37,7 +38,7 @@ export async function rpc<T>(method: string, args: Record<string, unknown> = {})
   if (!response.ok || body.exc_type || body.exc) {
     throw new Error(errorText(body, response.statusText || "Request failed"));
   }
-  if (body.message?.workstation_usb || body.message?.job?.workstation_usb ||
+  if ((body.message?.workstation_usb && body.message?.name && body.message?.status) || body.message?.job?.workstation_usb ||
       body.message?.checkout?.job?.workstation_usb || body.message?.print_job?.workstation_usb) {
     window.rmsUSB?.wake(true);
   }

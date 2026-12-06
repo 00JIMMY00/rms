@@ -147,6 +147,7 @@ function App() {
   const [parallelCheckout, setParallelCheckout] = useState(false);
   const [scanReset, resetScanner] = useState(0);
   const [fastCheckoutPending, setFastCheckoutPending] = useState(false);
+  const checkoutNoticeId = useRef(0);
   const [quote, setQuote] = useState<PriceQuote & {draft:OrderDraft}>();
   const pendingQuote = useRef<{ draft: OrderDraft; request: Promise<PriceQuote> }>();
   function quoteCurrentCart(cart: OrderDraft) {
@@ -675,18 +676,21 @@ function App() {
     writeJSON("sessionStorage", userKey + ":checkout-slip", prepared.token);
   }
   const localUSB = !!ws?.profile?.workstation_usb || window.rmsLocalPrint?.enabled();
-  async function printSavedReceipt(result: CheckoutResult) {
+  async function printSavedReceipt(result: CheckoutResult, noticeId = ++checkoutNoticeId.current) {
+    const report = (text: string) => {
+      if (checkoutNoticeId.current === noticeId) inform(text);
+    };
     const slip = result.local_receipt;
     if (!slip) {
-      inform(t("Invoice saved. Open its receipt to print.", "تم حفظ الفاتورة. افتح الإيصال للطباعة."));
+      report(t("Invoice saved. Open its receipt to print.", "تم حفظ الفاتورة. افتح الإيصال للطباعة."));
       return;
     }
     try {
       const job = await window.rmsLocalPrint.print(printScope(slip.store), slip);
-      inform(checkoutNotice({...result, print_job: {name: String(job.name), status: job.status}}) +
+      report(checkoutNotice({...result, print_job: {name: String(job.name), status: job.status}}) +
         (job.error ? " · " + job.error : ""));
     } catch (error) {
-      inform(t("Invoice saved. Receipt printing failed.", "تم حفظ الفاتورة. تعذّرت الطباعة.") + " " + errorMessage(error));
+      report(t("Invoice saved. Receipt printing failed.", "تم حفظ الفاتورة. تعذّرت الطباعة.") + " " + errorMessage(error));
     }
   }
   function fastCheckout(shortcut: CheckoutAction) {
@@ -708,15 +712,24 @@ function App() {
       showError(t("You don’t have permission to print receipts.", "ليس لديك صلاحية طباعة الإيصالات."));
       return;
     }
+    const noticeId = ++checkoutNoticeId.current;
     inform("");
     setFastCheckoutPending(true);
+    if (print && localUSB) void window.rmsLocalPrint?.warm();
     void run(async () => {
       const prepared = print && !localUSB ? await rpc<PreparedReceipt>(invoiceApi + "prepare_checkout_receipt", {
         cart: draft, payment_method: fastTender, expected_quote: prices?.quote_hash,
         expected_total: prices ? roundPayable(prices.total, rounding) : undefined, parallel: true,
       }) : undefined;
       let result: CheckoutResult;
-      if (prepared && "checkout" in prepared) {
+      if (print && localUSB) {
+        result = await rpc<CheckoutResult>(invoiceApi + "save", {
+          cart: draft, fast_payment_method: fastTender, print_receipt: print,
+          expected_total: prices ? roundPayable(prices.total, rounding) : undefined,
+          expected_currency: prices?.currency, expected_rate: prices?.conversion_rate,
+          expected_quote: prices?.quote_hash,
+        }).catch(error => { setQuote(undefined); throw error; });
+      } else if (prepared && "checkout" in prepared) {
         result = await waitForInvoice(prepared.checkout);
       } else {
         if (prepared) await printBrowserReceipt(prepared);
@@ -734,10 +747,9 @@ function App() {
       station(previous => previous && { ...previous, held: previous.held.filter(row => row.name !== result.pos_invoice) });
       refresh(value => value + 1);
       resetScanner(value => value + 1);
-      if (print && localUSB) {
-        setReceipt({invoice: result.pos_invoice, order: result.pos_invoice, slip: result.local_receipt});
-        show("receipt");
-        await printSavedReceipt(result);
+      if (print && localUSB && result.local_receipt) {
+        inform(checkoutNotice({...result, print_job: {name: "", status: "Queued"}}));
+        void printSavedReceipt(result, noticeId);
       } else inform(checkoutNotice(result));
     }).finally(() => setFastCheckoutPending(false));
   }

@@ -181,7 +181,7 @@ class RMSPointOfSale {
 
 	call(method, args = {}, options = {}) {
 		return new Promise((resolve, reject) => frappe.call({ method: method.includes(".") ? method : `rms.api.pos.${method}`, args, silent: Boolean(options.silent),
-			headers: {"X-RMS-Workstation-Print": window.rmsLocalPrint?.enabled() ? "1" : "0"},
+			headers: {"X-RMS-Thermal-Width": String(window.rmsLocalPrint?.width() || 512), "X-RMS-Workstation-Print": window.rmsLocalPrint?.enabled() ? "1" : "0"},
 			callback: (r) => {
 				const result = r.message;
 				if (result?.local_checks && args.order_name) {
@@ -189,7 +189,7 @@ class RMSPointOfSale {
 					this.localChecks.set(args.order_name, result.local_checks);
 				} else if (result && Object.hasOwn(result, "local_checks")) this.localChecks?.delete(args.order_name);
 				for (const slip of r.rms_local_slips || []) void this.printLocalSlip(slip);
-				if (result?.workstation_usb || result?.print_job?.workstation_usb) window.rmsUSB?.wake(true);
+				if ((result?.workstation_usb && result?.name && result?.status) || result?.print_job?.workstation_usb) window.rmsUSB?.wake(true);
 				resolve(result);
 			}, error: (e) => { if (options.silent) e.rmsSilent = true; reject(e); } }));
 	}
