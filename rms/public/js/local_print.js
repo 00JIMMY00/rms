@@ -12,31 +12,83 @@
 	};
 	const width = () => localStorage.getItem("rms:local-print-width") === "576" ? 576 : 512;
 	const enabled = () => localStorage.getItem("rms:local-print") === "1";
+	const dbName = "rms-local-print";
 	let database;
-	function store(name, mode, operation) {
-		database ||= new Promise((resolve, reject) => {
-			const request = indexedDB.open("rms-local-print", 1);
-			request.onupgradeneeded = () => {
-				request.result.createObjectStore("settings");
-				request.result.createObjectStore("jobs", {keyPath: "name", autoIncrement: true})
-					.createIndex("scope", ["user", "store"]);
+	function openDatabase(upgrade) {
+		return new Promise((resolve, reject) => {
+			const request = upgrade ? indexedDB.open(dbName, 2) : indexedDB.open(dbName);
+			let expired = false;
+			let missing = false;
+			const blocked = () => {
+				expired = true;
+				clearTimeout(timer);
+				reject(new Error("Close other POS tabs and reload to update the local print queue."));
 			};
-			request.onsuccess = () => resolve(request.result);
-			request.onerror = () => { database = undefined; reject(request.error); };
+			// An opener queued behind another tab's blocked upgrade gets no blocked event.
+			const timer = setTimeout(blocked, 5000);
+			request.onblocked = blocked;
+			request.onupgradeneeded = event => {
+				if (!upgrade) {
+					missing = true;
+					request.transaction.abort();
+					return;
+				}
+				if (!event.oldVersion) {
+					request.result.createObjectStore("settings");
+					request.result.createObjectStore("jobs", {keyPath: "name", autoIncrement: true})
+						.createIndex("scope", ["user", "store"]);
+				} else {
+					// Early v1 bindings predate the local width hint.
+					const printer = request.transaction.objectStore("settings").get("printer");
+					printer.onsuccess = () => {
+						if (printer.result?.queue) localStorage.setItem("rms:local-print-width", String(printer.result.width || 512));
+					};
+				}
+				const jobs = request.transaction.objectStore("jobs");
+				jobs.createIndex("slip", ["user", "store", "slip.id"]);
+				jobs.createIndex("reference", ["user", "store", "reference"]);
+				jobs.createIndex("status", ["user", "store", "printer", "status"]);
+			};
+			request.onsuccess = () => {
+				clearTimeout(timer);
+				if (expired) request.result.close();
+				else resolve(request.result);
+			};
+			request.onerror = () => {
+				clearTimeout(timer);
+				if (missing) resolve();
+				else reject(request.error);
+			};
 		});
-		return database.then(db => new Promise((resolve, reject) => {
-			const tx = db.transaction(name, mode);
+	}
+	function transaction(db, name, mode, operation) {
+		return new Promise((resolve, reject) => {
+			const tx = db.transaction(name, mode, mode === "readwrite" ? {durability: "strict"} : undefined);
 			const request = operation(tx.objectStore(name));
 			tx.oncomplete = () => resolve(request.result);
 			tx.onabort = () => reject(tx.error || new Error("Local print storage could not be updated."));
-		}));
+		});
+	}
+	function store(name, mode, operation) {
+		database ||= openDatabase(true).then(db => {
+			db.onversionchange = () => { db.close(); database = undefined; };
+			return db;
+		}).catch(error => { database = undefined; throw error; });
+		return database.then(db => transaction(db, name, mode, operation));
 	}
 	const read = () => store("settings", "readonly", table => table.get("printer"));
 	const save = config => store("settings", "readwrite", table => table.put(config, "printer"));
-	const all = scope => store("jobs", "readonly", table => table.index("scope").getAll([scope.user, scope.store]));
+	const jobsBy = (index, scope, ...values) => store("jobs", "readonly", table =>
+		table.index(index).getAll([scope.user, scope.store, ...values]));
+	const jobByName = name => store("jobs", "readonly", table => table.get(name));
+	const slipJob = (scope, id, direction) => store("jobs", "readonly", table =>
+		table.index("slip").openCursor([scope.user, scope.store, id], direction)).then(cursor => cursor?.value);
 	const write = job => store("jobs", "readwrite", table => table.put(job));
 	const active = job => ["Queued", "Printing"].includes(job.status);
-	const changed = () => window.dispatchEvent(new Event("rms-local-print"));
+	const notify = () => window.dispatchEvent(new Event("rms-local-print"));
+	const updates = window.BroadcastChannel && new BroadcastChannel("rms-local-print");
+	if (updates) updates.onmessage = notify;
+	const changed = () => { notify(); updates?.postMessage("changed"); };
 	const scopeValid = scope => scope?.user && scope.user !== "Guest" && scope.store;
 
 	function pem(text, label) {
@@ -95,12 +147,13 @@
 		});
 		return Promise.race([operation, expiry]).finally(() => clearTimeout(timer));
 	}
-	async function connect(config, reconnect = false) {
+	async function connect(config) {
 		valid(config);
 		if (!window.qz || !window.sha256) throw new Error("QZ browser assets are unavailable. Reload the POS while online.");
-		if (connecting) await connecting;
-		if (!reconnect && qz.websocket.isActive() && connectedCertificate === config.certificate) return qz;
+		while (connecting) await connecting;
+		if (qz.websocket.isActive() && connectedCertificate === config.certificate) return qz;
 		connecting = (async () => {
+			connectedCertificate = undefined;
 			if (qz.websocket.isActive()) await qz.websocket.disconnect();
 			qz.api.setSha256Type(window.sha256);
 			qz.security.setCertificatePromise(async () => config.certificate, {rejectOnFailure: true});
@@ -115,8 +168,8 @@
 			} catch (error) {
 				throw new Error("Could not connect to QZ Tray. Start it on this computer and allow the selected certificate. " + error.message);
 			}
-		})();
-		try { await connecting; } finally { connecting = undefined; }
+		})().finally(() => { connecting = undefined; });
+		await connecting;
 		return qz;
 	}
 	async function importPair(certificateFile, keyFile) {
@@ -140,7 +193,7 @@
 	}
 	async function printers() {
 		try {
-			const socket = await connect(await read(), true);
+			const socket = await connect(await read());
 			return [].concat(await deadline(socket.printers.find(), "QZ did not return the local printer list.")).filter(Boolean);
 		}
 		catch (error) { throw new Error("QZ printer lookup failed. Check QZ Site Manager for this certificate. " + error.message); }
@@ -222,27 +275,33 @@
 	let preparedConnection;
 	async function prepareConnection(config) {
 		const socket = await connect(config);
-		const printers = await deadline(socket.printers.find(), "QZ did not return the local printer list.");
+		const printers = await deadline(socket.printers.find(config.queue), "QZ did not confirm the selected local printer.");
 		if (![].concat(printers).includes(config.queue)) throw new Error("The selected USB printer is missing from QZ Tray.");
 		return socket;
+	}
+	function preflight(config) {
+		const ready = preparedConnection;
+		if (ready?.queue === config.queue && ready.certificate === config.certificate &&
+			(!ready.finished || Date.now() - ready.finished < 10000)) return ready;
+		const preparation = {queue: config.queue, certificate: config.certificate};
+		preparation.socket = prepareConnection(config).finally(() => { preparation.finished = Date.now(); });
+		// Warm-up can finish before dispatch has a chance to await it.
+		preparation.socket.catch(() => {});
+		preparedConnection = preparation;
+		return preparation;
 	}
 	async function warm() {
 		try {
 			const config = await read();
 			if (!config?.queue || !config.key) return;
-			const preparation = {queue: config.queue, certificate: config.certificate, at: Date.now()};
-			preparation.socket = prepareConnection(config).catch(() => null);
-			preparedConnection = preparation;
-			await preparation.socket;
-		} catch { /* Dispatch reports setup errors after the invoice is saved. */ }
+			await preflight(config).socket;
+		} catch { /* Dispatch reports setup errors on the print job. */ }
 	}
 	async function printConnection(config) {
-		const ready = preparedConnection;
+		const ready = preflight(config);
 		preparedConnection = undefined;
-		if (ready?.queue === config.queue && ready.certificate === config.certificate && Date.now() - ready.at < 10000) {
-			const socket = await ready.socket;
-			if (socket?.websocket.isActive() && connectedCertificate === config.certificate) return socket;
-		}
+		const socket = await ready.socket;
+		if (socket.websocket.isActive() && connectedCertificate === config.certificate) return socket;
 		return prepareConnection(config);
 	}
 	async function dispatch(job, config) {
@@ -256,12 +315,13 @@
 		try {
 			if (job.printer !== config.queue) throw new Error("Reselect the printer saved on this print job.");
 			const socket = await printConnection(config);
+			const destination = socket.configs.create(job.printer, {
+				jobName: "POS " + job.reference, forceRaw: navigator.userAgent.includes("Macintosh"),
+			});
 			job.phase = "Sending";
 			await write(job);
 			sending = true;
-			await deadline(socket.print(socket.configs.create(job.printer, {
-				jobName: "POS " + job.reference, forceRaw: navigator.userAgent.includes("Macintosh"),
-			}), [{type: "raw", format: "command", flavor: "base64", data: job.data}]),
+			await deadline(socket.print(destination, [{type: "raw", format: "command", flavor: "base64", data: job.data}]),
 				"QZ did not confirm submission. Check the paper and local spooler.");
 			job.status = "Sent to printer";
 		} catch (error) {
@@ -275,19 +335,19 @@
 		return job;
 	}
 	async function recover(scope, printer) {
-		const history = await all(scope);
-		for (const orphan of history.filter(job => job.printer === printer && job.status === "Printing")) {
+		const interrupted = await jobsBy("status", scope, printer, "Printing");
+		for (const orphan of interrupted) {
 			orphan.status = orphan.phase === "Sending" ? "Check printer" : "Failed";
 			orphan.error = "The browser closed during this print attempt.";
 			orphan.finished = new Date().toISOString();
 			orphan.history.push({at: orphan.finished, status: orphan.status, error: orphan.error});
 			await write(orphan);
 		}
+		if (interrupted.length) changed();
 	}
 	async function drain(scope, config) {
 		await recover(scope, config.queue);
-		const jobs = await all(scope);
-		const pending = jobs.filter(job => job.printer === config.queue && job.status === "Queued");
+		const pending = await jobsBy("status", scope, config.queue, "Queued");
 		pending.sort((a, b) => a.queuedAt.localeCompare(b.queuedAt) || a.name - b.name);
 		for (const waiting of pending) await dispatch(waiting, config);
 	}
@@ -322,25 +382,42 @@
 		const config = await read();
 		if (!config?.queue) throw new Error("Select this computer’s USB printer in Devices & printing.");
 		const current = await navigator.locks.request("rms-local-print-queue", async () => {
-			const history = await all(scope);
-			const source = history.find(job => job.name === jobName);
-			const original = slip && history.find(job => job.original === slip.id);
+			const source = jobName == null ? undefined : await jobByName(jobName);
+			if (source && (source.store !== scope.store || source.user !== scope.user)) {
+				throw new Error("This print action is no longer available.");
+			}
+			const original = slip && await slipJob(scope, slip.id, "next");
 			const now = new Date().toISOString();
-			if (action === "retry" && source?.status === "Failed") {
-				source.status = "Queued";
-				source.phase = "";
-				source.queuedAt = now;
-				await write(source);
-				return source;
+			let retry = action === "retry" && source;
+			if (action === "checkout") {
+				const related = await jobsBy("reference", scope, slip.reference);
+				if (related.some(job => job.original?.startsWith("checkout:") &&
+					job.original !== slip.id && ["Queued", "Printing", "Sent to printer", "Check printer"].includes(job.status))) {
+					throw new Error("This cart changed after a receipt was sent. Check the earlier slip before saving with F1.");
+				}
+				retry = original;
+				action = "original";
+			}
+			if (retry?.status === "Failed") {
+				if (retry.printer !== config.queue) throw new Error("Reselect the printer saved on this print job.");
+				retry.status = "Queued";
+				retry.phase = "";
+				retry.queuedAt = now;
+				await write(retry);
+				return retry;
 			}
 			if (action === "copy" && source && !active(source)) slip = source.slip;
 			else if (action === "original" && original) return original;
 			else if (action !== "original") throw new Error("This print action is no longer available.");
 			if (!slip) throw new Error("Open the receipt to load it before printing.");
+			// QZ can verify the bound queue while this tab renders and persists the slip.
+			preflight(config);
 			const image = await receiptImage(slip, config.width || width(), action === "copy");
+			const preview = action !== "copy" && slip.bitmap && slip.width === image.width
+				? "data:image/png;base64," + slip.bitmap : image.toDataURL("image/png");
 			const job = {...scope, slip, reference: slip.reference, printer: config.queue, created: now, queuedAt: now,
 				status: "Queued", attempts: 0, history: [], original: action === "original" ? slip.id : "",
-				copyOf: action === "copy" ? source.name : null, data: commands(image), preview: image.toDataURL("image/png")};
+				copyOf: action === "copy" ? source.name : null, data: commands(image), preview};
 			job.name = await write(job);
 			return job;
 		});
@@ -349,9 +426,9 @@
 			if (current.printer !== config.queue) throw new Error("Reselect the printer saved on this print job.");
 			await navigator.locks.request("rms-local-print:" + config.queue, () => drain(scope, config));
 		}
-		return (await all(scope)).find(job => job.name === current.name);
+		return jobByName(current.name);
 	}
-	async function history(scope) {
+	async function history(scope, limit = Infinity) {
 		if (!scopeValid(scope)) return [];
 		const config = await read();
 		if (config?.queue && navigator.locks) {
@@ -359,20 +436,74 @@
 				if (lock) await recover(scope, config.queue);
 			});
 		}
-		return (await all(scope)).reverse();
+		return store("jobs", "readonly", table => {
+			const rows = [];
+			const request = table.index("scope").openCursor([scope.user, scope.store], "prev");
+			request.onsuccess = () => {
+				const cursor = request.result;
+				if (!cursor || rows.length >= limit) return;
+				rows.push(cursor.value);
+				if (rows.length < limit) cursor.continue();
+			};
+			return {result: rows};
+		});
+	}
+	async function latest(scope, id) {
+		if (scopeValid(scope) && id) return slipJob(scope, id, "prev");
+	}
+	async function checkoutAttempt(scope, cartId) {
+		if (!scopeValid(scope) || !cartId) return;
+		let knownQueue = Boolean(localStorage.getItem("rms:local-print-width"));
+		if (!knownQueue) {
+			// Only legacy v1 bindings can have printed a checkout without the width hint.
+			try {
+				if (!window.indexedDB) return;
+				if (indexedDB.databases) {
+					const existing = await indexedDB.databases();
+					knownQueue = existing.some(db => db.name === dbName && db.version === 1);
+					if (!knownQueue) return;
+				}
+			} catch { return; }
+		}
+		const reference = "F4-" + cartId.replaceAll("-", "").toUpperCase();
+		const cached = database;
+		// Checking a changed route must also work while another register tab is using v1.
+		const db = await (cached || openDatabase(false)).catch(error => {
+			if (knownQueue || !["SecurityError", "InvalidStateError", "UnknownError"].includes(error.name)) throw error;
+		});
+		if (!db) return;
+		try {
+			return await transaction(db, "jobs", "readonly", table => {
+				const indexed = table.indexNames.contains("reference");
+				const key = [scope.user, scope.store];
+				if (indexed) key.push(reference);
+				const request = table.index(indexed ? "reference" : "scope").openCursor(key, "prev");
+				const found = {};
+				request.onsuccess = () => {
+					const cursor = request.result;
+					if (!cursor) return;
+					const job = cursor.value;
+					if (job.reference === reference && job.original?.startsWith("checkout:") &&
+						(active(job) || job.status === "Sent to printer" || job.status === "Check printer")) {
+						found.result = {name: job.name, original: job.original, status: job.status, error: job.error};
+					} else cursor.continue();
+				};
+				return found;
+			});
+		} finally {
+			if (!cached) db.close();
+		}
 	}
 	async function resume(scope) {
 		if (!scopeValid(scope) || !navigator.locks) return;
 		const config = await read();
-		if (!config?.queue || !(await all(scope)).some(job => job.printer === config.queue && active(job))) return;
-		await navigator.locks.request("rms-local-print:" + config.queue, {ifAvailable: true}, async lock => {
-			if (lock) await drain(scope, config);
-		});
+		if (!config?.queue) return;
+		await navigator.locks.request("rms-local-print:" + config.queue, () => drain(scope, config));
 	}
 	window.rmsLocalPrint = {
 		enabled, width, setEnabled(value) { localStorage.setItem("rms:local-print", value ? "1" : "0"); changed(); },
 		async settings() { const config = await read(); return {paired: !!config?.key, queue: config?.queue, width: config?.width}; },
-		importPair, printers, binding, print, history, resume, warm,
+		importPair, printers, binding, print, history, latest, checkoutAttempt, resume, warm,
 		test(scope) { return print(scope, {id: crypto.randomUUID(), reference: "Printer test", rows: [
 			["heading", "اختبار الطابعة / Printer test", ""], ["center", scope.store, ""],
 			["small", new Date().toLocaleString(), ""],

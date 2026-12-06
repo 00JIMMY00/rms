@@ -18,3 +18,5 @@ execute:frappe.get_attr("rms.patches.migrate_print_dispatch_job_sources")()
 rms.migrations.cups_printers
 
 rms.migrations.retire_server_usb_jobs
+
+execute:frappe.get_attr("rms.rms.doctype.print_dispatch_job.print_dispatch_job.on_doctype_update")() # index active printer jobs

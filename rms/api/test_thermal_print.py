@@ -1,7 +1,7 @@
 import json
 import sys
 import unittest
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -52,8 +52,7 @@ class TestThermalDelivery(unittest.TestCase):
 			("rms.print_queue.record", dict(side_effect=record)),
 			("rms.print_queue.now_datetime", dict(return_value=datetime(2026, 12, 5, 12, 0))),
 			("frappe.db.rollback", {}),
-			("frappe.db.get_value", dict(side_effect=lambda dt, name, field: field == "enabled")),
-			("rms.print_queue.time.sleep", {}),
+			("rms.api.printing.time.sleep", {}),
 		]:
 			p = patch(name, **kw)
 			p.start()
@@ -65,6 +64,25 @@ class TestThermalDelivery(unittest.TestCase):
 			print_queue.deliver(self.job)
 			submit.assert_not_called()
 		self.assertEqual(self.job.status, "Check printer")
+
+	def test_invalid_saved_destination_does_not_block_the_next_receipt(self):
+		self.job.destination = "{"
+		with patch("rms.api.printing.print_cups") as submit:
+			print_queue.deliver(self.job)
+		submit.assert_not_called()
+		self.assertEqual(self.job.status, "Failed")
+
+	def test_fresh_bitmap_supplies_the_same_bytes_as_the_saved_preview(self):
+		image = thermal.decode_bitmap(self.job.bitmap)
+		self.job.bitmap = None
+		with patch("rms.thermal.job_bitmap", return_value=image), \
+				patch("frappe.db.set_value") as persist, \
+				patch("rms.thermal.decode_bitmap") as decode, \
+				patch("rms.api.printing.print_cups", return_value=42) as submit:
+			print_queue.deliver(self.job)
+		decode.assert_not_called()
+		persist.assert_called_once_with(print_queue.JOB, self.job.name, "bitmap", self.job.bitmap)
+		self.assertEqual(submit.call_args.args[1], thermal.commands(thermal.decode_bitmap(self.job.bitmap)))
 
 	def test_system_queue_submits_unchanged_escpos_through_pycups(self):
 		self.job.destination = json.dumps(dict(print_method="System Queue", queue_name="Counter"))
@@ -87,17 +105,33 @@ class TestThermalDelivery(unittest.TestCase):
 		print_file.assert_called_once()
 		self.assertFalse(spool_files[0].exists())
 		self.assertEqual(self.job.status, "Sent to printer")
+		self.assertEqual(self.job.delivery_phase, "Accepted by CUPS (job 42)")
 
-	def test_cups_connection_failure_is_retryable(self):
-		self.job.destination = json.dumps(dict(print_method="System Queue", queue_name="Counter"))
+	def test_transient_connection_failure_reconnects_before_a_single_submission(self):
+		connection = MagicMock()
+		connection.printFile.return_value = 42
+		cups = MagicMock()
+		cups.Connection.side_effect = [RuntimeError("spooler restarting"), connection]
+		with patch.dict(sys.modules, cups=cups):
+			print_queue.deliver(self.job)
+		self.assertEqual(cups.Connection.call_count, 2)
+		connection.printFile.assert_called_once()
+		self.assertEqual(self.job.status, "Sent to printer")
+
+	def test_cups_outage_retries_are_bounded_before_submission(self):
 		cups = MagicMock()
 		cups.Connection.side_effect = RuntimeError("failed to connect to server")
 		with patch.dict(sys.modules, cups=cups):
-			print_queue.deliver(self.job)
+			for attempt in (1, 2):
+				print_queue.deliver(self.job)
+				self.assertEqual(self.job.status, "Queued")
+				self.assertEqual(self.job.next_attempt_at, self.job.started_at + timedelta(minutes=attempt))
+			print_queue.deliver(self.job)  # Last recovery attempt.
 
 		self.assertEqual(self.job.status, "Failed")
 		self.assertIn("Cannot connect to CUPS for queue Counter", self.job.last_error)
 		self.assertNotIn(("Printing", "Sending"), self.history)
+		cups.Connection.return_value.printFile.assert_not_called()
 
 	def test_lost_cups_submission_reply_is_ambiguous(self):
 		self.job.destination = json.dumps(dict(print_method="System Queue", queue_name="Counter"))
@@ -109,3 +143,38 @@ class TestThermalDelivery(unittest.TestCase):
 
 		print_file.assert_called_once()
 		self.assertEqual(self.job.status, "Check printer")
+
+
+class TestPrintDrain(unittest.TestCase):
+	def test_new_job_committed_while_releasing_idle_lock_is_woken(self):
+		events = []
+
+		def sql(statement, args):
+			events.append("unlock" if "release_lock" in statement else "lock")
+			return [(1,)]
+
+		def head(endpoint):
+			events.append("read")
+			return "NEW" if "unlock" in events else None
+
+		with patch("frappe.db.sql", side_effect=sql), \
+				patch("frappe.db.commit", side_effect=lambda: events.append("commit")), \
+				patch("rms.print_queue._first_pending", side_effect=head), \
+				patch("rms.print_queue.wake") as wake:
+			print_queue.drain("register")
+		self.assertEqual(events, ["lock", "commit", "read", "unlock", "commit", "read"])
+		wake.assert_called_once_with("register")
+
+	def test_wakes_are_coalesced_per_transaction_and_reset_on_rollback(self):
+		from frappe.utils import CallbackManager
+
+		db = frappe._dict(after_commit=CallbackManager(), after_rollback=CallbackManager())
+		with patch("frappe.db", db), patch("frappe.flags", frappe._dict()), patch("rms.print_queue.wake") as wake:
+			print_queue.wake_after_commit("a")
+			db.after_commit.reset()
+			db.after_rollback.run()
+			for endpoint in ("a", "b", "a", "usb:register"):
+				print_queue.wake_after_commit(endpoint)
+			wake.assert_not_called()
+			db.after_commit.run()
+			self.assertEqual([c.args[0] for c in wake.call_args_list], ["a", "b"])

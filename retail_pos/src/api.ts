@@ -14,7 +14,7 @@ function errorText(
   return typeof body.message === "string" ? body.message : body.exc_type || fallback;
 }
 
-export async function rpc<T>(method: string, args: Record<string, unknown> = {}): Promise<T> {
+export async function rpc<T>(method: string, args: Record<string, unknown> = {}, workstationUSB = window.rmsLocalPrint?.enabled()): Promise<T> {
   const path = method.includes(".") ? method : "rms.api.pos." + method;
   const response = await fetch("/api/method/" + path, {
     method: "POST",
@@ -23,7 +23,7 @@ export async function rpc<T>(method: string, args: Record<string, unknown> = {})
       "Content-Type": "application/json",
       Accept: "application/json",
       "X-RMS-Thermal-Width": String(window.rmsLocalPrint?.width() || 512),
-      "X-RMS-Workstation-Print": window.rmsLocalPrint?.enabled() ? "1" : "0",
+      "X-RMS-Workstation-Print": workstationUSB ? "1" : "0",
       "X-RMS-Operator": encodeURIComponent(document.getElementById("app")?.dataset.user || ""),
       "X-Frappe-CSRF-Token":
         document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content || "",

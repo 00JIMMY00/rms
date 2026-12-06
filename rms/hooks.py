@@ -32,7 +32,7 @@ add_to_apps_screen = [
 app_include_js = [
 	"/assets/frappe/node_modules/js-sha256/build/sha256.min.js",
 	"/assets/frappe/node_modules/qz-tray/qz-tray.js",
-	"/assets/rms/js/local_print.js?v=4",
+	"/assets/rms/js/local_print.js?v=7",
 	"/assets/rms/js/usb_print.js?v=7",
 	"/assets/rms/js/rms_reporting.js?v=analytics-5",
 	"/assets/rms/js/rms_management_workspace.js?v=studio-10",

@@ -2,13 +2,13 @@
 
 import frappe
 from frappe import _
-from frappe.utils import flt
+from frappe.utils import cint, flt
 
 from rms.api import pos
 
 
 @frappe.whitelist()
-def get_receipt(order_name, invoice_name, return_name=None):
+def get_receipt(order_name, invoice_name, return_name=None, include_local_slip=1):
 	pos.require_pos_role()
 	direct_notes = {}
 	order = None
@@ -86,10 +86,12 @@ def get_receipt(order_name, invoice_name, return_name=None):
 	from rms.local_print import invoice_slip
 
 	config = settings(invoice.pos_profile)
-	receipt_session = frappe.get_doc("Cashier Session", order.cashier_session) if order and config and config.local_usb else session
+	local_slip = None
+	if config and config.local_usb and cint(include_local_slip) and pos.get_pos_capabilities().get("can_reprint_receipts"):
+		receipt_session = frappe.get_doc("Cashier Session", order.cashier_session) if order else session
+		local_slip = invoice_slip(invoice, receipt_session, order, check.guest_name if check else None)
 	return {
-		"local_receipt": invoice_slip(invoice, receipt_session, order, check.guest_name if check else None)
-			if config and config.local_usb and pos.get_pos_capabilities().get("can_reprint_receipts") else None,
+		"local_receipt": local_slip,
 		"local_usb": bool(config and config.local_usb),
 		"due_date": invoice.due_date,
 		"at_sale": invoice.outstanding_amount,

@@ -77,7 +77,9 @@ export function ReceiptDialog({
     let active = true;
     setError("");
     setDetails(undefined);
-    rpc<Receipt>("rms.api.retail_receipt.get_receipt", { order_name: order, invoice_name: invoice })
+    rpc<Receipt>("rms.api.retail_receipt.get_receipt", {
+      order_name: order, invoice_name: invoice, include_local_slip: printable && !initialSlip ? 1 : 0,
+    })
       .then((data) => {
         if (active) setDetails(data);
       })
@@ -87,7 +89,7 @@ export function ReceiptDialog({
     return () => {
       active = false;
     };
-  }, [order, invoice, version]);
+  }, [order, invoice, version, printable, initialSlip]);
   return (
     <OrderModal
       title={success ? t("Sale recorded", "تم تسجيل البيع") : t("Invoice details", "تفاصيل الفاتورة")}
@@ -294,9 +296,13 @@ export function ReceiptPrintControls({order, invoice, returnName, printable, t, 
   useEffect(() => {
     if (!slip) return;
     let active = true;
-    const refresh = () => void window.rmsLocalPrint.history(printScope(slip.store)).then(history => {
-      if (active) setLocalJob(history.find(row => row.original === slip.id));
-    }).catch(err => { if (active) setPrintError(String(err.message || err)); });
+    let revision = 0;
+    const refresh = () => {
+      const request = ++revision;
+      void window.rmsLocalPrint.latest(printScope(slip.store), slip.id).then(latest => {
+        if (active && request === revision) setLocalJob(latest);
+      }).catch(err => { if (active && request === revision) setPrintError(String(err.message || err)); });
+    };
     refresh();
     void window.rmsLocalPrint.resume(printScope(slip.store)).catch(err => { if (active) setPrintError(String(err)); });
     window.addEventListener("rms-local-print", refresh);
@@ -356,6 +362,7 @@ export function ReceiptPrintControls({order, invoice, returnName, printable, t, 
       try {
         const action = localJob?.status === "Failed" ? "retry" : localJob ? "copy" : "original";
         const result = await window.rmsLocalPrint.print(printScope(slip.store), slip, action, localJob?.name);
+        setLocalJob(result);
         if (result.error) setPrintError(result.error);
       } catch (err) { setPrintError(String(err instanceof Error ? err.message : err)); }
       finally { setPreparing(false); printLock.current = false; }

@@ -69,7 +69,7 @@ type CheckoutPayment = { mode_of_payment: string; amount: number };
 type ReceiptJob = { name: string; status: string; error?: string };
 type CheckoutResult = { pos_invoice: string; print_job?: ReceiptJob; local_receipt?: LocalSlip; auto_local_receipt?: boolean };
 type QueuedCheckout = { name: string; status: string; pos_invoice: string | null; error?: string; job: ReceiptJob };
-type BrowserReceipt = { quote: PriceQuote; due: number; token: string; already_saved?: boolean; html?: string };
+type BrowserReceipt = { quote: PriceQuote; due: number; token: string; already_saved?: boolean; fast_payment?: boolean; unquoted?: boolean; html?: string; local_receipt?: LocalSlip };
 type PreparedReceipt = BrowserReceipt | { checkout: QueuedCheckout };
 const quoteOrder = (draft: OrderDraft, customer=draft.customer) =>
   rpc<PriceQuote>(invoiceApi+"quote",{cart:{...draft,customer}});
@@ -167,6 +167,15 @@ function App() {
   const catalogKey = JSON.stringify([draft?.store, draft?.brand, draft?.order_type, revision]);
   const store = ws?.boot.store?.name || "";
   const currency = ws?.profile?.currency || ws?.boot.currency || "";
+  const localUSB = !!ws?.profile?.workstation_usb || window.rmsLocalPrint?.enabled();
+  useEffect(() => {
+    if (!store || !open || !localUSB) return;
+    let active = true;
+    void window.rmsLocalPrint.resume(printScope(store)).catch(error => {
+      if (active) showError(errorMessage(error));
+    });
+    return () => { active = false; };
+  }, [store, open, localUSB]);
 
   useEffect(() => {
     if (!store || dialog !== "context" || !open || !permitted.can_checkout) return;
@@ -648,9 +657,16 @@ function App() {
     setParallelCheckout(true);
     try {
       const deadline = Date.now() + 45_000;
+      let interval = 200;
       while (checkout.status === "Queued" && Date.now() < deadline) {
-        await new Promise(resolve => setTimeout(resolve, 500));
-        checkout = await rpc<QueuedCheckout>("rms.checkout_queue.status", {name: checkout.name});
+        await new Promise(resolve => setTimeout(resolve, interval));
+        try {
+          checkout = await rpc<QueuedCheckout>("rms.checkout_queue.status", {name: checkout.name});
+        } catch (error) {
+          // Fetch rejects with TypeError when the connection drops. The staged checkout remains durable.
+          if (!(error instanceof TypeError)) throw error;
+        }
+        interval = Math.min(interval * 2, 1000);
       }
       if (checkout.pos_invoice) return {pos_invoice: checkout.pos_invoice, print_job: checkout.job};
       const status = checkout.status === "Queued"
@@ -675,7 +691,6 @@ function App() {
     printedToken.current = prepared.token;
     writeJSON("sessionStorage", userKey + ":checkout-slip", prepared.token);
   }
-  const localUSB = !!ws?.profile?.workstation_usb || window.rmsLocalPrint?.enabled();
   async function printSavedReceipt(result: CheckoutResult, noticeId = ++checkoutNoticeId.current) {
     const report = (text: string) => {
       if (checkoutNoticeId.current === noticeId) inform(text);
@@ -712,25 +727,56 @@ function App() {
       showError(t("You don’t have permission to print receipts.", "ليس لديك صلاحية طباعة الإيصالات."));
       return;
     }
-    const noticeId = ++checkoutNoticeId.current;
+    ++checkoutNoticeId.current;
     inform("");
     setFastCheckoutPending(true);
-    if (print && localUSB) void window.rmsLocalPrint?.warm();
+    if (print && localUSB) {
+      setPrintingCheckout(true);
+      void window.rmsLocalPrint?.warm();
+    }
     void run(async () => {
-      const prepared = print && !localUSB ? await rpc<PreparedReceipt>(invoiceApi + "prepare_checkout_receipt", {
+      // A USB submission on this cart must be reconciled on its original transport.
+      const priorUSB = print && draft.client_id
+        ? await window.rmsLocalPrint?.checkoutAttempt(printScope(draft.store), draft.client_id)
+        : undefined;
+      const prepared = print ? await rpc<PreparedReceipt>(invoiceApi + "prepare_checkout_receipt", {
         cart: draft, payment_method: fastTender, expected_quote: prices?.quote_hash,
         expected_total: prices ? roundPayable(prices.total, rounding) : undefined, parallel: true,
-      }) : undefined;
+      }, priorUSB ? true : undefined) : undefined;
       let result: CheckoutResult;
-      if (print && localUSB) {
-        result = await rpc<CheckoutResult>(invoiceApi + "save", {
-          cart: draft, fast_payment_method: fastTender, print_receipt: print,
-          expected_total: prices ? roundPayable(prices.total, rounding) : undefined,
-          expected_currency: prices?.currency, expected_rate: prices?.conversion_rate,
-          expected_quote: prices?.quote_hash,
-        }).catch(error => { setQuote(undefined); throw error; });
-      } else if (prepared && "checkout" in prepared) {
+      if (prepared && "checkout" in prepared) {
+        setPrintingCheckout(false);
         result = await waitForInvoice(prepared.checkout);
+      } else if (prepared && (prepared.local_receipt || (prepared.already_saved && (prepared.fast_payment ?? localUSB)))) {
+        let sentJob: ReceiptJob | undefined;
+        if (!prepared.already_saved) {
+          const slip = prepared.local_receipt;
+          if (!slip) throw new Error(t("Could not prepare the USB receipt.", "تعذّر تجهيز إيصال USB."));
+          setPrintingCheckout(true);
+          const job = priorUSB?.original === slip.id && (priorUSB.status === "Sent to printer" || priorUSB.status === "Check printer")
+            ? priorUSB : await window.rmsLocalPrint.print(printScope(slip.store), slip, "checkout");
+          if (job.status !== "Sent to printer") {
+            throw new Error(job.status === "Check printer"
+              ? t("Check the printer before proceeding. If the slip came out, save without printing using ",
+                  "تحقق من الطابعة أولًا. إذا خرج الإيصال، احفظ دون طباعة باستخدام ") + shortcuts.save
+              : job.error || t("The USB receipt could not be sent.", "تعذّر إرسال إيصال USB."));
+          }
+          sentJob = { name: String(job.name), status: job.status };
+        }
+        setPrintingCheckout(false);
+        result = await rpc<CheckoutResult>(invoiceApi + "save", {
+          cart: draft, fast_payment_method: fastTender, print_receipt: false,
+          ...(!prepared.unquoted && {
+            expected_total: prepared.due, expected_currency: prepared.quote.currency,
+            expected_rate: prepared.quote.conversion_rate, expected_quote: prepared.quote.quote_hash,
+          }),
+        }).catch(error => {
+          setQuote(undefined);
+          if (sentJob) throw new Error(t("Receipt sent. To retry saving the invoice, press ",
+            "أُرسل الإيصال. لإعادة محاولة حفظ الفاتورة اضغط ") + shortcuts.saveAndPrint + ". " + errorMessage(error));
+          throw error;
+        });
+        if (sentJob) result.print_job = sentJob;
       } else {
         if (prepared) await printBrowserReceipt(prepared);
         const totals = prepared?.quote || prices || await quoteCurrentCart(draft);
@@ -747,11 +793,11 @@ function App() {
       station(previous => previous && { ...previous, held: previous.held.filter(row => row.name !== result.pos_invoice) });
       refresh(value => value + 1);
       resetScanner(value => value + 1);
-      if (print && localUSB && result.local_receipt) {
-        inform(checkoutNotice({...result, print_job: {name: "", status: "Queued"}}));
-        void printSavedReceipt(result, noticeId);
-      } else inform(checkoutNotice(result));
-    }).finally(() => setFastCheckoutPending(false));
+      inform(checkoutNotice(result));
+    }).finally(() => {
+      setPrintingCheckout(false);
+      setFastCheckoutPending(false);
+    });
   }
   return (
     <ShortcutContext.Provider value={shortcuts}>
@@ -1025,6 +1071,7 @@ function App() {
             onPay={(payments,on_account,redemption)=>void run(async()=>{
               const cart = { ...draft, ...redemption };
               const due = roundPayable(draft.grand_total || 0, rounding);
+              if (localUSB && ws.profile?.auto_receipt) void window.rmsLocalPrint?.warm();
               let result: CheckoutResult;
               if (ws.profile?.auto_receipt && !localUSB) {
                 const prepared = await rpc<PreparedReceipt>(invoiceApi + "prepare_checkout_receipt", {
@@ -1036,12 +1083,15 @@ function App() {
                   : await submitCheckout(cart, prepared.quote, prepared.due, payments, on_account, false);
                 inform(checkoutNotice(result));
               } else {
-                result = await submitCheckout(cart, prices, due, payments, on_account, false);
+                result = await submitCheckout(cart, prices, due, payments, on_account, ws.profile?.auto_receipt ? undefined : false);
+                if (result.print_job) inform(checkoutNotice(result));
               }
               setReceipt({invoice:result.pos_invoice, order:result.pos_invoice, slip:result.local_receipt});
               reset();show("receipt");refresh(n=>n+1);
-              if (localUSB && ws.profile?.auto_receipt) await printSavedReceipt(result);
-              await held();
+              await Promise.all([
+                result.local_receipt && ws.profile?.auto_receipt ? printSavedReceipt(result) : undefined,
+                held(),
+              ]);
             })}>
             {ws.profile?.allow_partial_payment && draft.customer===ws.profile.customer && <button type="button" onClick={()=>show("customer")}>{t("Choose customer for partial payment","اختيار عميل للدفع الجزئي")}</button>}
           </LoyaltyCheckout>

@@ -52,6 +52,8 @@ Select an enabled POS Invoice HTML/Jinja format in **POS Profile → Print Forma
 
 **Print Dispatch Queue** shows the latest 100 matching jobs. Open a job for its timestamps and attempt history, or use **View slip** for its frozen thermal image. Use **Retry** for a definite failure. **Check printer** means output may already exist. Inspect the paper before choosing **Print copy**. For PyCUPS, **Sent to printer** means CUPS accepted the job.
 
+If CUPS is unreachable before submission, RMS reconnects once and schedules up to two further attempts. The oldest job keeps its place until it succeeds or exhausts those attempts. Once CUPS accepts a job, its job number appears in the dispatch history.
+
 To commission a register, send a marked bilingual sample and inspect the last line and cut on paper. Submit two slips together, then open their job records to verify FIFO sequence and separate receipts.
 
 ## USB receipt printer on the cashier computer
@@ -61,6 +63,12 @@ Open Retail POS over HTTPS on the computer with the USB cable. In **Settings →
 On each workstation, create its own pair in QZ Tray **Advanced → Site Manager**. Import that workstation's certificate and matching PKCS#8 private key in POS Settings, then select **Save signing pair**. Select **Verify connection**, approve and remember the verified identity in QZ Tray, and choose the local printer. The browser profile stores the certificate and a non-exportable signing key. [QZ signing documentation](https://qz.io/docs/signing)
 
 Use **Test print** twice and inspect both slips and cuts. Once the POS has loaded a receipt, the same browser can print it with Frappe temporarily unreachable. Sales and refunds use the POS Profile’s HTML/Jinja print format. Frappe sends its prepared bitmap with the sale or invoice details. The browser freezes that bitmap in its local queue and submits it through QZ Tray.
+
+On `personal2`, the `POS-80-3` USB queue uses `usb-unidir-default=true`. Its CUPS backend previously waited eight seconds for a status reply after each raw receipt. This queue setting disables the USB status backchannel for every application using that queue. USB writes still report transfer errors. To restore bidirectional operation, run `lpadmin -p POS-80-3 -R usb-unidir-default` on the workstation. [CUPS USB backend](https://github.com/OpenPrinting/cups/blob/v2.4.1/backend/usb-libusb.c) · [CUPS queue defaults](https://openprinting.github.io/cups/doc/man-lpadmin.html)
+
+The first launch after the local queue upgrade indexes existing history. If the register asks to update the local print queue, finish any open sales, close older POS tabs, then reopen the register.
+
+The USB **Save and print** shortcut sends the slip to QZ Tray before saving the sale. The slip uses the selected format and includes a **Pending save** label and a checkout reference. If saving later fails, the same shortcut retries saving without resending the slip for the same cart and pricing.
 
 The **Print history on this device** section records the frozen slip, printer, status, and attempt history for the signed-in cashier and store. QZ acceptance appears as **Sent to printer**. Restart QZ Tray to retry a setup failure. If QZ loses contact during submission, inspect the local queue and paper before choosing **Print copy**. Legacy USB jobs remain visible in **Print Dispatch Queue** for review.
 

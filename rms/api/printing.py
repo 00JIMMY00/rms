@@ -1,4 +1,5 @@
 import json
+import time
 from tempfile import NamedTemporaryFile
 
 import frappe
@@ -134,16 +135,25 @@ def render_ticket(job):
 	return "\n".join(lines).encode("utf-8")
 
 
+class CupsConnectionError(ConnectionError):
+	"""The spooler connection failed before a job was submitted."""
+
+
 def print_cups(queue_name, payload, title="RMS print job", before_send=None, server=None, port=None):
 	try:
 		import cups
 	except ImportError as exc:
 		raise RuntimeError("System Queue printing requires pycups in the bench Python environment.") from exc
 
-	try:
-		connection = cups.Connection(host=server, port=int(port or 631)) if server else cups.Connection()
-	except RuntimeError as exc:
-		raise RuntimeError(f"Cannot connect to CUPS for queue {queue_name}: {exc}") from exc
+	address = {"host": server, "port": int(port or 631)} if server else {}
+	for attempt in range(2):
+		try:
+			connection = cups.Connection(**address)
+			break
+		except (OSError, RuntimeError) as exc:
+			if attempt:
+				raise CupsConnectionError(f"Cannot connect to CUPS for queue {queue_name}: {exc}") from exc
+			time.sleep(0.25)
 
 	# ESC/POS includes the rendered image and cut command. CUPS must pass those bytes through.
 	options = {"raw": ""} if payload.startswith(b"\x1b@") else {}
@@ -152,4 +162,4 @@ def print_cups(queue_name, payload, title="RMS print job", before_send=None, ser
 		spool.flush()
 		if before_send is not None:
 			before_send()
-		connection.printFile(queue_name, spool.name, title, options)
+		return connection.printFile(queue_name, spool.name, title, options)

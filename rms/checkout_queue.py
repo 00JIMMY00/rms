@@ -57,7 +57,7 @@ def result(request):
 		status=request.status,
 		pos_invoice=json.loads(request.output)["pos_invoice"] if request.output else None,
 		error=request.error,
-		job=thermal_print.job_status(frappe.get_doc(thermal_print.JOB, request.reference_docname)),
+		job=thermal_print.job_status(thermal_print.status_row(request.reference_docname)),
 	)
 
 

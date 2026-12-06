@@ -12,6 +12,18 @@ from rms.api import pos
 from rms.print_queue import ACTIVE, JOB, key, next_sequence
 
 
+def status_row(name):
+	# Polling cashiers only need queue metadata. Frozen HTML and bitmaps can be large.
+	row = frappe.db.get_value(JOB, name, [
+		"name", "print_device", "usb_terminal", "destination", "status", "endpoint_key",
+		"queue_sequence", "last_error", "next_attempt_at", "copy_of", "store", "requested_by",
+		"cashier_session",
+	], as_dict=True)
+	if not row:
+		frappe.throw(_("Print job does not exist."), frappe.DoesNotExistError)
+	return row
+
+
 def job_status(job):
 	ahead = 0
 	if job.status == "Queued":
@@ -50,7 +62,7 @@ def _can_view(job):
 
 @frappe.whitelist()
 def status(name):
-	job = frappe.get_doc(JOB, name)
+	job = status_row(name)
 	_can_view(job)
 	return job_status(job)
 
@@ -199,7 +211,7 @@ def receipt(order_name, invoice_name=None, lookup=0, return_name=None):
 			limit=1,
 		)
 		return dict(
-			printer=config.rms_receipt_printer, job=job_status(frappe.get_doc(JOB, last[0])) if last else None
+			printer=config.rms_receipt_printer, job=job_status(status_row(last[0])) if last else None
 		)
 	if not config.rms_receipt_printer:
 		return None

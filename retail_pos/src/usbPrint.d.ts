@@ -32,10 +32,12 @@ interface Window {
     importPair(cert: File, key: File): Promise<void>;
     printers(): Promise<string[]>;
     binding(queue: string, width: number): Promise<void>;
-    print(scope: LocalPrintScope, slip?: LocalSlip, action?: "original" | "retry" | "copy", job?: number): Promise<LocalPrintJob>;
+    print(scope: LocalPrintScope, slip?: LocalSlip, action?: "original" | "retry" | "copy" | "checkout", job?: number): Promise<LocalPrintJob>;
     warm(): Promise<void>;
     resume(scope: LocalPrintScope): Promise<void>;
-    history(scope: LocalPrintScope): Promise<LocalPrintJob[]>;
+    history(scope: LocalPrintScope, limit?: number): Promise<LocalPrintJob[]>;
+    latest(scope: LocalPrintScope, slipId: string): Promise<LocalPrintJob | undefined>;
+    checkoutAttempt(scope: LocalPrintScope, cartId: string): Promise<Pick<LocalPrintJob, "name" | "original" | "status" | "error"> | undefined>;
     test(scope: LocalPrintScope): Promise<LocalPrintJob>;
   };
 }

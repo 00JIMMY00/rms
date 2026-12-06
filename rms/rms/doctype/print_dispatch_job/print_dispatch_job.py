@@ -62,8 +62,7 @@ class PrintDispatchJob(Document):
 				frappe.throw(_("Print Job needs a source document or checkout cart ID."))
 
 	def after_insert(self):
-		if not self.endpoint_key.startswith("usb:"):
-			frappe.db.after_commit.add(lambda: print_queue.wake(self.endpoint_key))
+		print_queue.wake_after_commit(self.endpoint_key)
 
 	def retry(self):
 		current = frappe.get_doc(self.doctype, self.name, for_update=True)
@@ -109,4 +108,5 @@ class PrintDispatchJob(Document):
 
 def on_doctype_update():
 	frappe.db.add_index("Print Dispatch Job", ["endpoint_key", "queue_sequence"], "rms_printer_fifo")
+	frappe.db.add_index("Print Dispatch Job", ["status", "endpoint_key", "queue_sequence"], "rms_active_fifo")
 	frappe.db.add_index("Print Dispatch Job", ["document_type", "document_name"], "rms_print_source")

@@ -1,6 +1,6 @@
 import type { ComponentChildren } from "preact";
 import { registerPath, type RegisterRoute } from "./routes";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { OrderModal } from "./OrderDialogs";
 import { Icon } from "./Icon";
 import { printScope, rpc } from "./api";
@@ -301,16 +301,19 @@ function LocalPrinterSettings({store, t}: {store: string; t: (en: string, ar: st
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const running = useRef(false);
   async function run(action: () => Promise<void>) {
+    if (running.current) return;
+    running.current = true;
     setBusy(true); setMessage(""); setError("");
     try { await action(); }
     catch (err) { setError(err instanceof Error ? err.message : String(err)); }
-    finally { setBusy(false); }
+    finally { running.current = false; setBusy(false); }
   }
   useEffect(() => {
     let active = true;
     const refresh = () => {
-      void Promise.all([window.rmsLocalPrint.settings(), window.rmsLocalPrint.history(scope)])
+      void Promise.all([window.rmsLocalPrint.settings(), window.rmsLocalPrint.history(scope, 50)])
         .then(([next, jobs]) => { if (active) {setConfig(next); setHistory(jobs);} })
         .catch(err => { if (active) setError(String(err)); });
     };
@@ -328,7 +331,7 @@ function LocalPrinterSettings({store, t}: {store: string; t: (en: string, ar: st
   })[status];
   function showResult(job: LocalPrintJob) {
     if (job.error) setError(job.error);
-    else setMessage(t("Sent to printer", "أُرسل إلى الطابعة") + " · " + job.printer);
+    else setMessage(statusLabel(job.status) + " · " + job.printer);
   }
   return <div class="order-fields">
     <fieldset disabled={busy} class="order-fields">
@@ -375,7 +378,7 @@ function LocalPrinterSettings({store, t}: {store: string; t: (en: string, ar: st
     <details>
       <summary>{t("Print history on this device", "سجل الطباعة على هذا الجهاز")}</summary>
       {!history.length && <p>{t("No local print jobs for this store.", "لا توجد مهام طباعة محلية لهذا المتجر.")}</p>}
-      {history.slice(0, 50).map(job => <div key={job.name} class="order-fields">
+      {history.map(job => <div key={job.name} class="order-fields">
         <strong>{job.reference} · {statusLabel(job.status)}{job.copyOf ? " · COPY" : ""}</strong>
         <small>{new Date(job.created).toLocaleString()} · {job.printer} · {t("Attempts", "المحاولات")} {job.attempts}</small>
         {job.error && <span>{job.error}</span>}

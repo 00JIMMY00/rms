@@ -241,12 +241,15 @@ def prepare_checkout_receipt(cart: dict, payment_method=None, expected_quote=Non
 	if frappe.db.get_value("Cashier Session", session.name, "status", for_update=True) != "Open":
 		frappe.throw(_("Open the cashier session."))
 	parallel = bool(cint(parallel))
-	request = checkout_queue.get_request(cart_key, for_update=True) if parallel else None
+	request = checkout_queue.get_request(cart_key, for_update=True) if parallel or config.local_usb else None
 	if request:
 		if request.request_id != session.name or request.owner != frappe.session.user:
 			frappe.throw(_("This cart is unavailable."), frappe.PermissionError)
-		if request.status in ("Queued", "Completed"):
+		if parallel and request.status in ("Queued", "Completed"):
 			return dict(checkout=checkout_queue.result(request))
+		if config.local_usb and request.status == "Queued":
+			frappe.throw(_("This invoice is already queued for saving. Resume checkout to check its status."))
+	parallel = parallel and not config.local_usb
 	if cint(automatic) and (not config.rms_auto_receipt or not config.rms_receipt_printer):
 		frappe.throw(_("Receipt settings changed. Reload the register."))
 	prior = frappe.db.get_value("POS Invoice", {"rms_retail_key": cart_key},
@@ -258,11 +261,16 @@ def prepare_checkout_receipt(cart: dict, payment_method=None, expected_quote=Non
 		scope(frappe.get_doc("POS Invoice", prior.name))
 		if prior.docstatus == 1:
 			# A retry after a lost save response still passes save's request-hash check.
-			return dict(already_saved=True, quote=json.loads(prior.rms_retail_cart)["_pricing"], due=prior.rounded_total)
+			return _saved_receipt_result(json.loads(prior.rms_retail_cart), prior.rounded_total, payment_method)
 		if cart.get("name") != prior.name or cart.get("modified") != str(prior.modified):
 			frappe.throw(_("This cart changed. Resume it from the cart list."))
 	elif cart.get("name"):
 		frappe.throw(_("The saved invoice could not be found."))
+
+	if config.local_usb and request and request.status == "Failed":
+		previous_status = frappe.db.get_value(thermal_print.JOB, request.reference_docname, "status")
+		if previous_status not in ("Failed", "Cancelled"):
+			frappe.throw(_("Check the earlier network receipt in Print Dispatch Queue, then save without printing."))
 
 	model = price(cart, session)
 	invoice = model.priced_invoice
@@ -274,7 +282,11 @@ def prepare_checkout_receipt(cart: dict, payment_method=None, expected_quote=Non
 		expected_total is not None and retail_credit.money(expected_total) != retail_credit.money(due)
 	):
 		frappe.throw(_("The cart pricing changed. Review checkout again."))
-	invoice.name = cart.get("name") or cart_key
+	if config.local_usb:
+		invoice.name = fast_checkout_reference(cart_key)
+		invoice.pos_profile = session.pos_profile
+	else:
+		invoice.name = cart.get("name") or cart_key
 	profile = frappe.get_cached_doc("POS Profile", session.pos_profile)
 	configure_invoice_items(model, invoice, profile)
 	rows = frappe.parse_json(payments) if payments is not None else (
@@ -302,9 +314,11 @@ def prepare_checkout_receipt(cart: dict, payment_method=None, expected_quote=Non
 	identifier = thermal_print.key("checkout-slip", session.name, cart_key, quote["quote_hash"],
 		retail_credit.fingerprint({key: cart.get(key) for key in receipt_fields}), rows, due)
 	device = config.rms_receipt_printer
-	if config.local_usb:
-		frappe.throw(_("Save the sale before printing its receipt on this register."))
 	result = dict(quote=quote, due=due, token=identifier)
+	if config.local_usb:
+		from rms.local_print import invoice_slip
+
+		return dict(result, local_receipt=invoice_slip(invoice, session, checkout_token=identifier))
 	if device:
 		if parallel and checkout_queue.QUEUE not in frappe.conf.get("workers", {}):
 			frappe.throw(_("The checkout worker queue is unavailable. Contact your POS administrator."))
@@ -326,6 +340,33 @@ def prepare_checkout_receipt(cart: dict, payment_method=None, expected_quote=Non
 		return dict(result, job=thermal_print.job_status(job))
 	slip = receipt_format.snapshot(invoice, session.store, session.user, checkout_preview=True)
 	return dict(result, html=f'<meta charset="utf-8"><style>{slip["css"]}</style><div class="print-format">{slip["html"]}</div>')
+
+
+def fast_checkout_reference(cart_key):
+	return "F4-" + cart_key.replace("-", "").upper()
+
+
+def _cart_hash_fields(snapshot, loyalty):
+	fields = (
+		"store", "customer", *(("price_list",) if snapshot.get("price_list") else ()),
+		"brand", "order_type", "order_notes", *(("invoice_details",) if snapshot.get("invoice_details") else ()),
+		"pendingDiscount", *(("loyalty_points", "loyalty_value", "loyalty_program") if loyalty else ()), "lines",
+	)
+	return {field: snapshot.get(field) for field in fields}
+
+
+def _saved_receipt_result(snapshot, due, payment_method):
+	quote = snapshot["_pricing"]
+	result = dict(already_saved=True, quote=quote, due=due, fast_payment=bool(snapshot.get("_checkout_reference")))
+	if "_checkout_reference" not in snapshot and payment_method:
+		# Older USB registers could save before the asynchronous price quote arrived.
+		base = [_cart_hash_fields(snapshot, snapshot.get("loyalty_points")), {"fast_payment_method": payment_method}, None]
+		if retail_credit.fingerprint([*base, flt(None)]) == snapshot.get("_request_hash"):
+			result.update(fast_payment=True, unquoted=True)
+		elif retail_credit.fingerprint([*base, flt(due), quote["currency"], flt(quote["conversion_rate"]),
+			quote["quote_hash"]]) == snapshot.get("_request_hash"):
+			result["fast_payment"] = True
+	return result
 
 
 def scope(invoice):
@@ -440,21 +481,7 @@ def save(
 			snapshot.pop(field, None)
 	request_hash = retail_credit.fingerprint(
 		[
-			{
-				field: snapshot.get(field)
-				for field in (
-					"store",
-					"customer",
-					*(("price_list",) if snapshot.get("price_list") else ()),
-					"brand",
-					"order_type",
-					"order_notes",
-					*(("invoice_details",) if snapshot.get("invoice_details") else ()),
-					"pendingDiscount",
-					*(("loyalty_points", "loyalty_value", "loyalty_program") if cart.get("loyalty_points") else ()),
-					"lines",
-				)
-			},
+			_cart_hash_fields(snapshot, cart.get("loyalty_points")),
 			{"fast_payment_method": fast_payment_method} if fast_checkout else rows if checkout else None,
 			credit_due_date or ("automatic" if cint(on_account) else None),
 			flt(expected_total) if checkout else None,
@@ -465,6 +492,8 @@ def save(
 			),
 		]
 	)
+	if checkout:
+		snapshot["_checkout_reference"] = fast_checkout_reference(key) if fast_checkout else None
 	snapshot["_request_hash"] = request_hash
 	prior = frappe.db.get_value(
 		"POS Invoice",

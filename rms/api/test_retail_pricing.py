@@ -19,6 +19,22 @@ from rms.api import (
 from rms.pos_rounding import round_pos_payable
 
 
+class TestSavedCheckoutReceipt(TestCase):
+	def test_legacy_usb_retry_preserves_the_original_price_arguments(self):
+		snapshot = dict(store="Shop", customer="Walk-in", brand="A", order_type="Sale", lines=[dict(key="tea", qty=1)],
+			_pricing=dict(currency="EGP", conversion_rate=1, quote_hash="quoted"))
+		# Hashes from the register before checkout references were stored on the invoice.
+		for digest, unquoted in (
+			("72cd8e400db821863004d2c0f5b8911c37c761b7639ac6daf502c4e8f9499ec1", True),
+			("921da0035cb1560d8770ba521348ccff3333b6d191e2c5388aa9b3aa4c780e0e", False),
+		):
+			snapshot["_request_hash"] = digest
+			retry = retail_invoice._saved_receipt_result(snapshot, 15, "Cash")
+			self.assertTrue(retry["fast_payment"])
+			self.assertEqual(bool(retry.get("unquoted")), unquoted)
+			self.assertFalse(retail_invoice._saved_receipt_result(snapshot, 15, "Card")["fast_payment"])
+
+
 class TestRetailPricing(TestCase):
 	def setUp(self):
 		if not frappe.conf.allow_tests or not frappe.db.exists("Selling Product", "Demo Bottled Water"):
@@ -67,30 +83,48 @@ class TestRetailPricing(TestCase):
 		with self.assertRaisesRegex(frappe.ValidationError, "Select an available"):
 			retail_invoice.quote(cart)
 
-	def test_fast_local_checkout_reuses_submitted_invoice_without_server_print_job(self):
+	def test_fast_local_checkout_prepares_receipt_before_saving_and_reuses_invoice(self):
 		from rms.api import thermal_print
 
 		with (
 			patch.object(thermal_print, "settings", return_value=frappe._dict(local_usb=True)),
 			patch.object(thermal_print, "after_payment") as server_print,
 		):
-			result = retail_invoice.save(self.cart, fast_payment_method=self.cash, print_receipt=True)
-			repeat = retail_invoice.save(self.cart, fast_payment_method=self.cash, print_receipt=True)
+			first = retail_invoice.prepare_checkout_receipt(self.cart, self.cash)
+			retry = retail_invoice.prepare_checkout_receipt(self.cart, self.cash)
+			self.assertEqual(first["token"], retry["token"])
+			self.assertEqual(first["local_receipt"]["format"], self.profile.print_format)
+			self.assertTrue(first["local_receipt"]["bitmap"])
+			self.assertFalse(frappe.db.exists("POS Invoice", {"rms_retail_key": self.cart["client_id"]}))
+			self.assertFalse(frappe.db.exists("Print Dispatch Job", {"checkout_cart_key": self.cart["client_id"]}))
+			arguments = dict(fast_payment_method=self.cash, print_receipt=False,
+				expected_total=first["due"], expected_quote=first["quote"]["quote_hash"])
+			result = retail_invoice.save(self.cart, **arguments)
+			repeat = retail_invoice.save(self.cart, **arguments)
+			recovered = retail_invoice.prepare_checkout_receipt(self.cart, self.cash)
+			self.assertTrue(recovered["already_saved"])
+			self.assertIs(recovered["fast_payment"], True)
 		self.assertEqual(result["pos_invoice"], repeat["pos_invoice"])
 		invoice = frappe.get_doc("POS Invoice", result["pos_invoice"])
 		self.assertEqual(invoice.docstatus, 1)
 		self.assertEqual(invoice.payments[0].mode_of_payment, self.cash)
 		self.assertEqual(invoice.payments[0].amount, invoice.rounded_total)
-		self.assertTrue(result["local_receipt"]["bitmap"])
+		self.assertEqual(frappe.parse_json(invoice.rms_retail_cart)["_checkout_reference"], first["local_receipt"]["reference"])
 		self.assertIsNone(result["print_job"])
+		self.assertNotIn("local_receipt", result)
 		server_print.assert_not_called()
+
+	def _server_printer_settings(self):
+		device = frappe.get_doc(dict(
+			doctype="Network Printer Settings", rms_delivery_channel="Server CUPS",
+			server_ip="127.0.0.1", port=631, printer_name="rms-checkout-test",
+		)).insert(set_name=f"RMS Checkout Test {self.cart['client_id']}")
+		return frappe._dict(rms_receipt_printer=device.name, local_usb=False)
 
 	def test_print_first_receipt_exists_before_invoice_and_retries_reuse_it(self):
 		from rms.api import thermal_print
-		device = frappe.db.get_value("Network Printer Settings", {}, "name")
-		if not device:
-			self.skipTest("Requires a network printer fixture")
-		with patch.object(thermal_print, "settings", return_value=frappe._dict(rms_receipt_printer=device)):
+
+		with patch.object(thermal_print, "settings", return_value=self._server_printer_settings()):
 			first = retail_invoice.prepare_checkout_receipt(self.cart, self.cash)
 			retry = retail_invoice.prepare_checkout_receipt(self.cart, self.cash)
 			self.assertEqual(first["job"]["name"], retry["job"]["name"])
@@ -106,19 +140,18 @@ class TestRetailPricing(TestCase):
 				result = retail_invoice.save(self.cart, [dict(mode_of_payment=self.cash, amount=first["due"])],
 					expected_total=first["due"], expected_quote=first["quote"]["quote_hash"], print_receipt=False)
 				self.assertEqual(frappe.db.get_value("POS Invoice", result["pos_invoice"], "docstatus"), 1)
-				self.assertTrue(retail_invoice.prepare_checkout_receipt(self.cart, self.cash)["already_saved"])
+				recovered = retail_invoice.prepare_checkout_receipt(self.cart, self.cash)
+				self.assertTrue(recovered["already_saved"])
+				self.assertIs(recovered["fast_payment"], False)
 				print_again.assert_not_called()
 
 	def test_parallel_checkout_saves_while_the_receipt_is_queued(self):
 		from rms import checkout_queue
 		from rms.api import thermal_print
 
-		device = frappe.db.get_value("Network Printer Settings", {}, "name")
-		if not device:
-			self.skipTest("Requires a network printer fixture")
 		with (
 			patch.dict(frappe.conf, workers={checkout_queue.QUEUE: {}}),
-			patch.object(thermal_print, "settings", return_value=frappe._dict(rms_receipt_printer=device)),
+			patch.object(thermal_print, "settings", return_value=self._server_printer_settings()),
 			patch.object(thermal_print, "after_payment") as print_again,
 		):
 			request = retail_invoice.prepare_checkout_receipt(self.cart, self.cash, parallel=True)["checkout"]
@@ -126,6 +159,8 @@ class TestRetailPricing(TestCase):
 			self.assertEqual(retry, request)
 			self.assertEqual(request["status"], "Queued")
 			self.assertEqual(request["job"]["status"], "Queued")
+			with patch.object(thermal_print, "settings", return_value=frappe._dict(local_usb=True)):
+				self.assertEqual(retail_invoice.prepare_checkout_receipt(self.cart, self.cash, parallel=True)["checkout"], request)
 			with self.assertRaisesRegex(frappe.ValidationError, "already queued"):
 				retail_invoice.save(self.cart, payments=[])
 
@@ -140,6 +175,11 @@ class TestRetailPricing(TestCase):
 				checkout_queue.save_invoice(request["name"])
 			failed = checkout_queue.status(request["name"])
 			self.assertEqual((failed["status"], failed["error"]), ("Failed", "Save failed"))
+			with (
+				patch.object(thermal_print, "settings", return_value=frappe._dict(local_usb=True)),
+				self.assertRaisesRegex(frappe.ValidationError, "Check the earlier network receipt"),
+			):
+				retail_invoice.prepare_checkout_receipt(self.cart, self.cash, parallel=True)
 			self.assertEqual(retail_invoice.prepare_checkout_receipt(self.cart, self.cash, parallel=True)["checkout"], request)
 
 			checkout_queue.save_invoice(request["name"])
@@ -153,7 +193,10 @@ class TestRetailPricing(TestCase):
 
 	def test_checkout_receipt_choices_and_retry(self):
 		round_rule = frappe.db.get_value("Restaurant Brand", self.cart["brand"], "pos_rounding_method")
-		with patch("rms.api.thermal_print.after_payment", return_value={"status": "Queued"}) as receipt:
+		with (
+			patch("rms.api.thermal_print.settings", return_value=frappe._dict(local_usb=False)),
+			patch("rms.api.thermal_print.after_payment", return_value={"status": "Queued"}) as receipt,
+		):
 			for options, requested in (({"print_receipt": False}, None), ({"print_receipt": True}, True), ({}, False)):
 				with self.subTest(options=options):
 					cart = dict(self.cart, client_id=str(uuid4()))

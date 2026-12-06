@@ -3,6 +3,7 @@
 import hashlib
 import json
 import time
+from datetime import timedelta
 
 import frappe
 from frappe.utils import get_datetime, now_datetime
@@ -79,6 +80,24 @@ def wake(endpoint):
 		frappe.logger("rms_print").exception("Print wake-up failed; recovery will resume %s", endpoint)
 
 
+def wake_after_commit(endpoint):
+	if endpoint.startswith("usb:"):
+		return
+	# A kitchen order can enqueue several tickets for the same endpoint in
+	# one transaction. A single drain picks all of them up in sequence.
+	pending = frappe.flags.setdefault("rms_print_wake_endpoints", set())
+	if endpoint in pending:
+		return
+	pending.add(endpoint)
+
+	def dispatch():
+		pending.discard(endpoint)
+		wake(endpoint)
+
+	frappe.db.after_commit.add(dispatch)
+	frappe.db.after_rollback.add(lambda: pending.discard(endpoint))
+
+
 def recover():
 	from rms.api.usb_print import expire_jobs
 
@@ -112,7 +131,7 @@ def adopt_legacy(name):
 		freeze(job)
 		job.flags.queue_transition = True
 		job.save(ignore_permissions=True)
-		frappe.db.after_commit.add(lambda: wake(job.endpoint_key))
+		wake_after_commit(job.endpoint_key)
 	frappe.db.commit()
 
 
@@ -136,9 +155,8 @@ def record(job, status, phase, error=None, next_attempt=None):
 
 
 def deliver(job):
-	from rms.api.printing import print_cups, render_ticket
+	from rms.api.printing import CupsConnectionError, print_cups, render_ticket
 
-	device = frappe._dict(json.loads(job.destination))
 	if job.status == "Printing" and job.delivery_phase == "Sending":
 		record(
 			job,
@@ -151,19 +169,34 @@ def deliver(job):
 	job.started_at = now_datetime()
 	record(job, "Printing", "Preparing")
 	try:
+		device = frappe._dict(json.loads(job.destination))
 		if device.print_method != "System Queue" or not device.queue_name:
 			raise ValueError("Select a CUPS queue in Network Printer Settings.")
 		if job.format_version:
-			if not job.bitmap:
-				job.bitmap = thermal.encode_bitmap(thermal.job_bitmap(job))
+			if job.bitmap:
+				image = thermal.decode_bitmap(job.bitmap)
+			else:
+				image = thermal.job_bitmap(job)
+				job.bitmap = thermal.encode_bitmap(image)
 				frappe.db.set_value(JOB, job.name, "bitmap", job.bitmap)
-			data = thermal.commands(thermal.decode_bitmap(job.bitmap))
+			data = thermal.commands(image)
 		else:
 			data = render_ticket(job)
-		print_cups(
+		spool_id = print_cups(
 			device.queue_name, data, title=job.name, server=device.server, port=device.port,
 			before_send=lambda: record(job, "Printing", "Sending"),
 		)
+	except CupsConnectionError as exc:
+		# No submission has started. Keep the frozen bitmap and let recovery
+		# retry the FIFO head without holding a worker during a spooler outage.
+		if job.attempt_count < 3:
+			record(
+				job, "Queued", "Waiting for CUPS", str(exc),
+				next_attempt=now_datetime() + timedelta(minutes=job.attempt_count),
+			)
+		else:
+			record(job, "Failed", "CUPS unavailable", str(exc))
+		return
 	except Exception as exc:
 		frappe.db.rollback()
 		uncertain = job.delivery_phase == "Sending"
@@ -179,7 +212,23 @@ def deliver(job):
 			reason,
 		)
 		return
-	record(job, "Sent to printer", "Sent")
+	record(job, "Sent to printer", f"Accepted by CUPS (job {spool_id})")
+
+
+def _first_pending(endpoint):
+	# Each inner query reads the first entry in one active status range.
+	# The final sort compares at most two rows, regardless of print history.
+	rows = frappe.db.sql(
+		"""select name from (
+			(select name, queue_sequence from `tabPrint Dispatch Job`
+			 where endpoint_key=%s and status='Queued' order by queue_sequence limit 1)
+			union all
+			(select name, queue_sequence from `tabPrint Dispatch Job`
+			 where endpoint_key=%s and status='Printing' order by queue_sequence limit 1)
+		) pending order by queue_sequence limit 1""",
+		(endpoint, endpoint),
+	)
+	return rows[0][0] if rows else None
 
 
 def drain(endpoint):
@@ -192,18 +241,17 @@ def drain(endpoint):
 		frappe.db.commit()  # Read a fresh snapshot after taking the endpoint lock.
 		deadline = time.monotonic() + 90
 		while time.monotonic() < deadline:
-			rows = frappe.db.sql(
-				"""select name from `tabPrint Dispatch Job`
-				where endpoint_key=%s and status in ('Queued','Printing')
-				order by queue_sequence limit 1""",
-				(endpoint,),
-			)
-			if not rows:
-				return
-			job = frappe.get_doc(JOB, rows[0][0])
+			name = _first_pending(endpoint)
+			if not name:
+				break
+			job = frappe.get_doc(JOB, name)
 			if job.next_attempt_at and get_datetime(job.next_attempt_at) > now_datetime():
 				return
 			deliver(job)
-		frappe.db.after_commit.add(lambda: wake(endpoint))
 	finally:
 		frappe.db.sql("select release_lock(%s)", (endpoint,))
+	# A concurrent wake can see our lock and exit just after our last empty
+	# read. Check a fresh snapshot after unlocking to hand off any such job.
+	frappe.db.commit()
+	if _first_pending(endpoint):
+		wake(endpoint)

@@ -205,8 +205,9 @@ class RMSPointOfSale {
 		}
 		const scope = {user: frappe.session.user, store: slip.store};
 		try {
-			const previous = (await window.rmsLocalPrint.history(scope)).find(job => job.original === slip.id);
-			const action = previous?.status === "Failed" ? "retry" : copy && previous ? "copy" : "original";
+			const previous = await window.rmsLocalPrint.latest(scope, slip.id);
+			const retry = previous?.status === "Failed" && (copy || previous.original === slip.id);
+			const action = retry ? "retry" : copy && previous ? "copy" : "original";
 			const job = await window.rmsLocalPrint.print(scope, slip, action, previous?.name);
 			frappe.show_alert({message: __(job.status), indicator: job.error ? "orange" : "green"});
 			if (job.error) frappe.msgprint({
@@ -681,6 +682,10 @@ class RMSPointOfSale {
 			if (store) {
 				Object.assign(this.state, { store: data.store?.name, brands: data.brands || [], order_types: data.order_types || [],
 					session: data.session, currency: data.currency });
+				if (data.session?.store && window.rmsLocalPrint) {
+					void window.rmsLocalPrint.resume({user: frappe.session.user, store: data.session.store})
+						.catch(error => frappe.show_alert({message: this.escape(error.message), indicator: "orange"}));
+				}
 				if (!this.state.brand || !this.state.brands.some((row) => row.name === this.state.brand)) this.state.brand = this.state.brands.find((row) => row.is_default)?.name || this.state.brands[0]?.name || null;
 				if (!this.state.order_type || !this.state.order_types.some((row) => row.name === this.state.order_type)) this.state.order_type = this.defaultOrderType();
 				if (this.state.session?.payments) this.state.payment_methods = this.state.session.payments.map((row) => row.mode_of_payment);

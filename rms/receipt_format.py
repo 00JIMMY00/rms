@@ -2,6 +2,7 @@
 
 import base64
 import io
+from functools import lru_cache
 from pathlib import Path
 from threading import Lock
 
@@ -44,6 +45,16 @@ def install():
 	).insert(ignore_permissions=True)
 
 
+@lru_cache(maxsize=16)
+def _image_data_uri(path, revision):
+	# The file identity in the cache key changes on replacement or in-place edits.
+	with Image.open(path) as logo:
+		logo.thumbnail((576, 576))
+		buf = io.BytesIO()
+		logo.convert("RGBA").save(buf, format="PNG")
+	return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+
+
 def snapshot(invoice, store, cashier, table=None, guest=None, *, checkout_preview=False):
 	selected = (
 		frappe.db.get_value("POS Profile", invoice.pos_profile, "print_format")
@@ -79,11 +90,9 @@ def snapshot(invoice, store, cashier, table=None, guest=None, *, checkout_previe
 		if not src.startswith(("/files/", "/private/files/")):
 			frappe.throw("Use a site File for thermal receipt images.")
 		file = frappe.get_doc("File", {"file_url": src})
-		with Image.open(file.get_full_path()) as logo:
-			logo.thumbnail((576, 576))
-			buf = io.BytesIO()
-			logo.convert("RGBA").save(buf, format="PNG")
-		img["src"] = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
+		path = Path(file.get_full_path()).resolve()
+		stat = path.stat()
+		img["src"] = _image_data_uri(path, (stat.st_dev, stat.st_ino, stat.st_ctime_ns, stat.st_size))
 	return dict(format=fmt.name, revision=str(fmt.modified), html=str(html), css=fmt.css or "",
 		bottom_margin_mm=frappe.utils.flt(fmt.rms_thermal_bottom_margin_mm))
 
