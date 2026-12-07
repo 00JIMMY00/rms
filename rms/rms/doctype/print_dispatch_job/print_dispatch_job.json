@@ -51,7 +51,9 @@
     "usb_terminal",
     "snapshot",
     "bitmap",
-    "attempt_history"
+    "attempt_history",
+    "printed_slip_section",
+    "printed_slip_preview"
   ],
   "fields": [
     {
@@ -328,6 +330,16 @@
       "fieldtype": "Long Text",
       "label": "Attempt history",
       "read_only": 1
+    },
+    {
+      "fieldname": "printed_slip_section",
+      "fieldtype": "Section Break",
+      "label": "Printed slip"
+    },
+    {
+      "fieldname": "printed_slip_preview",
+      "fieldtype": "HTML",
+      "label": "Saved slip preview"
     }
   ],
   "permissions": [

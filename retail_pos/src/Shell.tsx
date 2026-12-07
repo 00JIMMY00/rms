@@ -917,7 +917,7 @@ function Register({
     document.addEventListener("keydown", handle);
     return () => document.removeEventListener("keydown", handle);
   }, [mobileOpen, p.dialogOpen, columnsOpen, commandsOpen]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     setQuery("");
     setSearchOpen(false);
     setMobileOpen(false);
@@ -1248,7 +1248,7 @@ export default function Shell(p: ShellProps) {
         if (editing instanceof HTMLInputElement && editing.closest(".sale-panel, .item-inspector")) {
           // Finish the cell edit before reading the checkout cart.
           editing.blur();
-          requestAnimationFrame(() => latest.current.onFastCheckout(direct));
+          queueMicrotask(() => latest.current.onFastCheckout(direct));
         } else p.onFastCheckout(direct);
         return;
       }

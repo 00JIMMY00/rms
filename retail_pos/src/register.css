@@ -12,15 +12,19 @@
 .retail-loading h1 {
   margin: 8px;
 }
-.retail-alert {
+.retail-alerts {
   position: fixed;
   bottom: 8px;
   inset-inline-start: 56px;
   z-index: 1100;
+  display: grid;
+  gap: 6px;
+  max-width: calc(100vw - 70px);
+}
+.retail-alert {
   display: flex;
   align-items: center;
   gap: 10px;
-  max-width: calc(100vw - 70px);
   background: #fff6e8;
   border: 1px solid #e5ba78;
   border-radius: 7px;
@@ -36,6 +40,10 @@
   color: inherit;
   cursor: pointer;
   padding: 2px 7px;
+}
+.retail-alert button:disabled {
+  cursor: default;
+  opacity: .55;
 }
 .retail-choices {
   max-height: 44dvh;

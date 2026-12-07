@@ -56,6 +56,7 @@ const root = document.getElementById("app")!;
 const userKey = "rms-retail:" + root.dataset.user;
 const shortcutsKey = userKey + ":checkout-shortcuts";
 const cacheKey = (ws: Workstation) => userKey + ":invoice-draft:" + ws.boot.session?.name;
+const printedSlipKey = (cart: OrderDraft) => `${userKey}:checkout-slip:${cart.client_id}`;
 const errorMessage = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const invoiceApi = "rms.api.retail_invoice.";
 async function loadInvoice(name: string) {
@@ -71,6 +72,14 @@ type CheckoutResult = { pos_invoice: string; print_job?: ReceiptJob; local_recei
 type QueuedCheckout = { name: string; status: string; pos_invoice: string | null; error?: string; job: ReceiptJob };
 type BrowserReceipt = { quote: PriceQuote; due: number; token: string; already_saved?: boolean; fast_payment?: boolean; unquoted?: boolean; html?: string; local_receipt?: LocalSlip };
 type PreparedReceipt = BrowserReceipt | { checkout: QueuedCheckout };
+type PendingSale = {
+  cart: OrderDraft;
+  tender: string;
+  expectedQuote?: string;
+  expectedTotal?: number;
+  error?: string;
+};
+type RegisterCache = { draft: OrderDraft; pendingSales: PendingSale[] };
 const quoteOrder = (draft: OrderDraft, customer=draft.customer) =>
   rpc<PriceQuote>(invoiceApi+"quote",{cart:{...draft,customer}});
 function submitCheckout(cart: OrderDraft, prices: PriceQuote | undefined, total: number,
@@ -142,11 +151,19 @@ function App() {
     token: string; html: string; done: () => void; fail: (error: Error) => void;
   }>();
   const [browserPrintOpened, setBrowserPrintOpened] = useState(false);
-  const printedToken = useRef(readJSON<string>("sessionStorage", userKey + ":checkout-slip"));
-  const [printingCheckout, setPrintingCheckout] = useState(false);
+  const [browserPrintRequest, setBrowserPrintRequest] = useState<{proceed: () => void}>();
   const [parallelCheckout, setParallelCheckout] = useState(false);
   const [scanReset, resetScanner] = useState(0);
-  const [fastCheckoutPending, setFastCheckoutPending] = useState(false);
+  const [savingWithoutPrint, setSavingWithoutPrint] = useState(false);
+  const [pendingSales, setPendingSales] = useState<PendingSale[]>([]);
+  const saleQueue = useRef(pendingSales);
+  const savingSale = useRef(false);
+  const nextSale = pendingSales.find(sale => !sale.error);
+  const failedSale = pendingSales.find(sale => sale.error);
+  function updateSaleQueue(sales: PendingSale[]) {
+    saleQueue.current = sales;
+    setPendingSales(sales);
+  }
   const checkoutNoticeId = useRef(0);
   const [quote, setQuote] = useState<PriceQuote & {draft:OrderDraft}>();
   const pendingQuote = useRef<{ draft: OrderDraft; request: Promise<PriceQuote> }>();
@@ -229,13 +246,22 @@ function App() {
     return () => clearTimeout(id);
   }, [notice]);
   useLayoutEffect(() => {
-    markDraftSaved(!ws?.boot.session || !draft || writeJSON("sessionStorage", cacheKey(ws), draft));
-  }, [ws?.boot.session?.name, draft]);
+    markDraftSaved(!ws?.boot.session || !draft || writeJSON("sessionStorage", cacheKey(ws), {draft, pendingSales}));
+  }, [ws?.boot.session?.name, draft, pendingSales]);
   const start = async (selectedStore?: string, restore = true) => {
     const data = await bootstrap(selectedStore);
+    if (saleQueue.current.length && restore && data.boot.session?.name === session?.name) {
+      station(data);
+      showError("");
+      return;
+    }
     let cart = newDraft(data);
+    let sales: PendingSale[] = [];
     if (restore && data.boot.session) {
-      const cached = readJSON<OrderDraft>("sessionStorage", cacheKey(data));
+      const stored = readJSON<OrderDraft | RegisterCache>("sessionStorage", cacheKey(data));
+      const cache = stored && "pendingSales" in stored ? stored : {draft: stored, pendingSales: []};
+      const cached = cache.draft;
+      sales = cache.pendingSales;
       if (
         cached?.store === cart.store &&
         Array.isArray(cached.lines) &&
@@ -250,6 +276,7 @@ function App() {
     }
     station(data);
     setDraft(cart);
+    updateSaleQueue(sales);
     fail("");
     showError("");
     show(data.boot.store && !data.boot.session ? "session" : null);
@@ -263,8 +290,10 @@ function App() {
   useEffect(() => {
     let active = true;
     catalogFail("");
-    setProducts([]);
-    catalogLoaded("");
+    if (catalogReady !== catalogKey) {
+      setProducts([]);
+      catalogLoaded("");
+    }
     if (draft?.store && draft.brand && draft.order_type) {
       rpc<Product[]>("rms.api.retail_register.catalog", {
         store: draft.store,
@@ -292,7 +321,7 @@ function App() {
     if (
       !draft?.lines.length ||
       !open ||
-      fastCheckoutPending ||
+      savingWithoutPrint ||
       dialog === "pay"
     )
       return;
@@ -309,7 +338,13 @@ function App() {
       active = false;
       clearTimeout(timer);
     };
-  }, [draft, open, dialog === "pay", fastCheckoutPending]);
+  }, [draft, open, dialog === "pay", savingWithoutPrint]);
+
+  useEffect(() => {
+    if (!open || !ws?.profile || !nextSale || savingSale.current) return;
+    savingSale.current = true;
+    void processSale(nextSale);
+  }, [open, session?.name, ws?.profile, pendingSales]);
 
   async function run(fn: () => Promise<void>) {
     if (guard.current) return;
@@ -544,6 +579,10 @@ function App() {
   function action(id: ShellAction) {
     if (guard.current || !ws || !draft) return;
     showError("");
+    if (id === "session" && saleQueue.current.length) {
+      showError(t("Finish the pending sales before closing the shift.", "أكمل عمليات البيع المعلّقة قبل إغلاق الوردية."));
+      return;
+    }
     if (
       ["hold", "new", "pay", "clear", "customer", "discount", "note"].includes(id) &&
       !open
@@ -655,8 +694,8 @@ function App() {
     const saved = `${t("Invoice saved", "تم حفظ الفاتورة")} · ${result.pos_invoice}`;
     return result.print_job ? `${saved} · ${receiptOutcome(result.print_job)}` : saved;
   }
-  async function waitForInvoice(checkout: QueuedCheckout): Promise<CheckoutResult> {
-    setParallelCheckout(true);
+  async function waitForInvoice(checkout: QueuedCheckout, showProgress = false): Promise<CheckoutResult> {
+    if (showProgress) setParallelCheckout(true);
     try {
       const deadline = Date.now() + 45_000;
       let interval = 200;
@@ -676,22 +715,22 @@ function App() {
         : checkout.error || t("The invoice could not be saved. Retry checkout.", "تعذّر حفظ الفاتورة. أعد محاولة الدفع.");
       throw new Error(`${status} · ${receiptOutcome(checkout.job)}`);
     } finally {
-      setParallelCheckout(false);
+      if (showProgress) setParallelCheckout(false);
     }
   }
-  async function printBrowserReceipt(prepared: BrowserReceipt) {
-    if (prepared.already_saved || printedToken.current === prepared.token) return;
+  function confirmBrowserPrint() {
+    return new Promise<void>(proceed => setBrowserPrintRequest({proceed}));
+  }
+  async function printBrowserReceipt(cart: OrderDraft, prepared: BrowserReceipt, confirmed: boolean) {
+    const key = printedSlipKey(cart);
+    if (prepared.already_saved || readJSON<string>("sessionStorage", key) === prepared.token ||
+        readJSON<string>("sessionStorage", userKey + ":checkout-slip") === prepared.token) return;
     const html = prepared.html;
     if (!html) throw new Error(t("Receipt unavailable.", "الإيصال غير متاح."));
+    if (!confirmed) await confirmBrowserPrint();
     setBrowserPrintOpened(false);
-    setPrintingCheckout(true);
-    try {
-      await new Promise<void>((done, fail) => setBrowserReceipt({ token: prepared.token, html, done, fail }));
-    } finally {
-      setPrintingCheckout(false);
-    }
-    printedToken.current = prepared.token;
-    writeJSON("sessionStorage", userKey + ":checkout-slip", prepared.token);
+    await new Promise<void>((done, fail) => setBrowserReceipt({ token: prepared.token, html, done, fail }));
+    writeJSON("sessionStorage", key, prepared.token);
   }
   async function printSavedReceipt(result: CheckoutResult, noticeId = ++checkoutNoticeId.current) {
     const report = (text: string) => {
@@ -710,8 +749,100 @@ function App() {
       report(t("Invoice saved. Receipt printing failed.", "تم حفظ الفاتورة. تعذّرت الطباعة.") + " " + errorMessage(error));
     }
   }
+  async function saveAndPrint(sale: PendingSale): Promise<CheckoutResult> {
+    const {cart, tender, expectedQuote, expectedTotal} = sale;
+    if (localUSB) void window.rmsLocalPrint?.warm();
+    // An earlier USB submission for the same cart must stay on that transport.
+    const priorUSB = cart.client_id
+      ? await window.rmsLocalPrint?.checkoutAttempt(printScope(cart.store), cart.client_id)
+      : undefined;
+    // A configured browser queue opens the system dialog as soon as its job is staged.
+    const browserDialog = !priorUSB && !localUSB && ws?.profile?.receipt_printer?.channel === "Browser print dialog";
+    if (browserDialog) await confirmBrowserPrint();
+    const prepared = await rpc<PreparedReceipt>(invoiceApi + "prepare_checkout_receipt", {
+      cart, payment_method: tender, expected_quote: expectedQuote, expected_total: expectedTotal, parallel: true,
+    }, priorUSB ? true : undefined);
+    if ("checkout" in prepared) return waitForInvoice(prepared.checkout);
+
+    if (prepared.local_receipt || (prepared.already_saved && (prepared.fast_payment ?? localUSB))) {
+      let sentJob: ReceiptJob | undefined;
+      if (!prepared.already_saved) {
+        const slip = prepared.local_receipt;
+        if (!slip) throw new Error(t("Could not prepare the USB receipt.", "تعذّر تجهيز إيصال USB."));
+        const job = priorUSB?.original === slip.id && (priorUSB.status === "Sent to printer" || priorUSB.status === "Check printer")
+          ? priorUSB : await window.rmsLocalPrint.print(printScope(slip.store), slip, "checkout");
+        if (job.status !== "Sent to printer") {
+          throw new Error(job.status === "Check printer"
+            ? t("Check the printer. If the receipt came out, review this cart and save it without printing using ",
+                "تحقق من الطابعة. إذا خرج الإيصال، راجع السلة واحفظها دون طباعة باستخدام ") + shortcuts.save
+            : job.error || t("The USB receipt could not be sent.", "تعذّر إرسال إيصال USB."));
+        }
+        sentJob = {name: String(job.name), status: job.status};
+      }
+      const result = await rpc<CheckoutResult>(invoiceApi + "save", {
+        cart, fast_payment_method: tender, print_receipt: false,
+        ...(!prepared.unquoted && {
+          expected_total: prepared.due, expected_currency: prepared.quote.currency,
+          expected_rate: prepared.quote.conversion_rate, expected_quote: prepared.quote.quote_hash,
+        }),
+      }).catch(error => {
+        if (sentJob) throw new Error(t("Receipt sent. Retry saving this invoice.",
+          "أُرسل الإيصال. أعد محاولة حفظ هذه الفاتورة.") + " " + errorMessage(error));
+        throw error;
+      });
+      return sentJob ? {...result, print_job: sentJob} : result;
+    }
+
+    await printBrowserReceipt(cart, prepared, browserDialog);
+    const payments = prepared.due > 0 ? [{mode_of_payment: tender, amount: prepared.due}] : [];
+    return submitCheckout(cart, prepared.quote, prepared.due, payments, undefined, false).catch(error => {
+      if (!prepared.already_saved)
+        throw new Error(t("Receipt issued. Invoice save was not confirmed.", "صدر الإيصال ولم يتأكد حفظ الفاتورة.") + " " + errorMessage(error));
+      throw error;
+    });
+  }
+
+  async function processSale(sale: PendingSale) {
+    const noticeId = ++checkoutNoticeId.current;
+    let failure: string | undefined;
+    try {
+      const result = await saveAndPrint(sale);
+      try { sessionStorage.removeItem(printedSlipKey(sale.cart)); } catch { /* Invoice is already saved. */ }
+      station(previous => previous && previous.boot.session?.name === session?.name
+        ? {...previous, held: previous.held.filter(row => row.name !== result.pos_invoice)} : previous);
+      refreshCatalog(value => value + 1);
+      if (checkoutNoticeId.current === noticeId) inform(checkoutNotice(result));
+    } catch (error) {
+      failure = errorMessage(error) || t("The invoice could not be saved.", "تعذّر حفظ الفاتورة.");
+    } finally {
+      savingSale.current = false;
+      updateSaleQueue(failure
+        ? saleQueue.current.map(row => row === sale ? {...row, error: failure} : row)
+        : saleQueue.current.filter(row => row !== sale));
+    }
+  }
+
+  function changeSaleQueue(cart: OrderDraft, sales: PendingSale[]) {
+    if (!ws || !writeJSON("sessionStorage", cacheKey(ws), {draft: cart, pendingSales: sales})) {
+      showError(t("The browser could not keep this sale in the checkout queue.", "تعذّر على المتصفح الاحتفاظ بهذه العملية في قائمة انتظار الدفع."));
+      return false;
+    }
+    updateSaleQueue(sales);
+    setDraft(cart);
+    return true;
+  }
+
+  function reviewSale(sale: PendingSale) {
+    if (guard.current || dialog || page !== "pos" || !open || !draft || draft.name || draft.lines.length) return;
+    if (changeSaleQueue(sale.cart, saleQueue.current.filter(row => row !== sale))) {
+      setQuote(undefined);
+      showError("");
+      resetScanner(value => value + 1);
+    }
+  }
+
   function fastCheckout(shortcut: CheckoutAction) {
-    if (!draft || guard.current || page !== "pos" || dialog || !open || !permitted.can_checkout) return;
+    if (!draft || !ws || guard.current || page !== "pos" || dialog || !open || !permitted.can_checkout) return;
     if (draft.receiptlessReturn) {
       inform(t("Review the return in checkout.", "راجع المرتجع من شاشة الدفع."));
       return;
@@ -724,82 +855,38 @@ function App() {
       showError(t("No payment method is available for fast checkout.", "لا توجد طريقة دفع متاحة للبيع السريع."));
       return;
     }
-    const print = shortcut === "saveAndPrint";
-    if (print && !permitted.can_reprint_receipts) {
-      showError(t("You don’t have permission to print receipts.", "ليس لديك صلاحية طباعة الإيصالات."));
+    if (shortcut === "saveAndPrint") {
+      if (!permitted.can_reprint_receipts) {
+        showError(t("You don’t have permission to print receipts.", "ليس لديك صلاحية طباعة الإيصالات."));
+        return;
+      }
+      if (saleQueue.current.some(sale => sale.cart.client_id === draft.client_id)) return;
+      const sale = {cart: draft, tender: fastTender, expectedQuote: prices?.quote_hash,
+        expectedTotal: prices ? roundPayable(prices.total, rounding) : undefined};
+      if (!changeSaleQueue(newDraft(ws, draft), [...saleQueue.current, sale])) return;
+      showError("");
+      inform("");
+      resetScanner(value => value + 1);
       return;
     }
+
     ++checkoutNoticeId.current;
     inform("");
-    setFastCheckoutPending(true);
-    if (print && localUSB) {
-      setPrintingCheckout(true);
-      void window.rmsLocalPrint?.warm();
-    }
+    setSavingWithoutPrint(true);
     void run(async () => {
-      // A USB submission on this cart must be reconciled on its original transport.
-      const priorUSB = print && draft.client_id
-        ? await window.rmsLocalPrint?.checkoutAttempt(printScope(draft.store), draft.client_id)
-        : undefined;
-      const prepared = print ? await rpc<PreparedReceipt>(invoiceApi + "prepare_checkout_receipt", {
-        cart: draft, payment_method: fastTender, expected_quote: prices?.quote_hash,
-        expected_total: prices ? roundPayable(prices.total, rounding) : undefined, parallel: true,
-      }, priorUSB ? true : undefined) : undefined;
-      let result: CheckoutResult;
-      if (prepared && "checkout" in prepared) {
-        setPrintingCheckout(false);
-        result = await waitForInvoice(prepared.checkout);
-      } else if (prepared && (prepared.local_receipt || (prepared.already_saved && (prepared.fast_payment ?? localUSB)))) {
-        let sentJob: ReceiptJob | undefined;
-        if (!prepared.already_saved) {
-          const slip = prepared.local_receipt;
-          if (!slip) throw new Error(t("Could not prepare the USB receipt.", "تعذّر تجهيز إيصال USB."));
-          setPrintingCheckout(true);
-          const job = priorUSB?.original === slip.id && (priorUSB.status === "Sent to printer" || priorUSB.status === "Check printer")
-            ? priorUSB : await window.rmsLocalPrint.print(printScope(slip.store), slip, "checkout");
-          if (job.status !== "Sent to printer") {
-            throw new Error(job.status === "Check printer"
-              ? t("Check the printer before proceeding. If the slip came out, save without printing using ",
-                  "تحقق من الطابعة أولًا. إذا خرج الإيصال، احفظ دون طباعة باستخدام ") + shortcuts.save
-              : job.error || t("The USB receipt could not be sent.", "تعذّر إرسال إيصال USB."));
-          }
-          sentJob = { name: String(job.name), status: job.status };
-        }
-        setPrintingCheckout(false);
-        result = await rpc<CheckoutResult>(invoiceApi + "save", {
-          cart: draft, fast_payment_method: fastTender, print_receipt: false,
-          ...(!prepared.unquoted && {
-            expected_total: prepared.due, expected_currency: prepared.quote.currency,
-            expected_rate: prepared.quote.conversion_rate, expected_quote: prepared.quote.quote_hash,
-          }),
-        }).catch(error => {
-          setQuote(undefined);
-          if (sentJob) throw new Error(t("Receipt sent. To retry saving the invoice, press ",
-            "أُرسل الإيصال. لإعادة محاولة حفظ الفاتورة اضغط ") + shortcuts.saveAndPrint + ". " + errorMessage(error));
-          throw error;
-        });
-        if (sentJob) result.print_job = sentJob;
-      } else {
-        if (prepared) await printBrowserReceipt(prepared);
-        const totals = prepared?.quote || prices || await quoteCurrentCart(draft);
-        const due = prepared?.due ?? roundPayable(totals.total, rounding);
-        const payments = due > 0 ? [{ mode_of_payment: fastTender, amount: due }] : [];
-        result = await submitCheckout(draft, totals, due, payments, undefined, false).catch(error => {
-          setQuote(undefined);
-          if (prepared && !prepared.already_saved)
-            throw new Error(t("Receipt issued. Invoice save was not confirmed. ", "صدر الإيصال ولم يتأكد حفظ الفاتورة. ") + errorMessage(error));
-          throw error;
-        });
-      }
+      const totals = prices || await quoteCurrentCart(draft);
+      const due = roundPayable(totals.total, rounding);
+      const payments = due > 0 ? [{mode_of_payment: fastTender, amount: due}] : [];
+      const result = await submitCheckout(draft, totals, due, payments, undefined, false).catch(error => {
+        setQuote(undefined);
+        throw error;
+      });
       reset();
       station(previous => previous && { ...previous, held: previous.held.filter(row => row.name !== result.pos_invoice) });
       refresh(value => value + 1);
       resetScanner(value => value + 1);
       inform(checkoutNotice(result));
-    }).finally(() => {
-      setPrintingCheckout(false);
-      setFastCheckoutPending(false);
-    });
+    }).finally(() => setSavingWithoutPrint(false));
   }
   return (
     <ShortcutContext.Provider value={shortcuts}>
@@ -832,10 +919,11 @@ function App() {
         store={ws.boot.store?.title || ""}
         currency={saleCurrency}
         catalogCurrency={currency}
-        orders={ws.held.map((r) => ({ name: r.name, title: r.name + " · " + r.status }))}
+        orders={ws.held.filter(row => !pendingSales.some(sale => sale.cart.name === row.name))
+          .map(row => ({name: row.name, title: row.name + " · " + row.status}))}
         order={code}
         onOrder={(name) => {
-          if (name === code || !name) return;
+          if (name === code || !name || saleQueue.current.some(sale => sale.cart.name === name)) return;
           target.current = name;
           void run(() => (draft.lines.length ? perform("switch", draft) : resume(name)));
         }}
@@ -985,42 +1073,63 @@ function App() {
         ) : null}
       </Shell>
       <div class="app-shell dense-register future-register retail-overlays" data-theme={prefs.theme || "night"}>
-      {(error || (missing && page === "pos")) && (
-        <div class="retail-alert" role="alert">
-          <span>{error || missing}</span>
-          {quoteError && draft.price_list && !dialog && (
-            <button onClick={() => action("context")}>{t("Change price list", "تغيير قائمة الأسعار")}</button>
-          )}
-          {error && (draft.name) && (
-            <button onClick={() => show("reload")}>{t("Reload order", "إعادة تحميل الطلب")}</button>
-          )}
-          {error ? (
-            <button onClick={() => showError("")} aria-label={t("Dismiss", "إغلاق")}>
-              ×
-            </button>
-          ) : (
-            <button
-              onClick={() => {
-                if (storeProblem || ws.profileError || ws.ordersError) void run(() => start(store));
-                else if (quoteError) setDraft({ ...draft });
-                else refresh((x) => x + 1);
-              }}
-            >
-              {t("Refresh", "تحديث")}
-            </button>
-          )}
-        </div>
-      )}
+      <div class="retail-alerts">
+        {failedSale && (
+          <div class="retail-alert">
+            <span role="alert"><strong>{failedSale.cart.name || failedSale.cart.lines[0]?.title}</strong> · {failedSale.error}</span>
+            <button disabled={!open || busy || !!dialog} onClick={() => updateSaleQueue(saleQueue.current.map(sale =>
+              sale === failedSale ? {...sale, error: undefined} : sale))}>{t("Retry sale", "إعادة محاولة البيع")}</button>
+            <button disabled={!open || busy || !!dialog || page !== "pos" || !!draft.name || !!draft.lines.length}
+              onClick={() => reviewSale(failedSale)}>{t("Review cart", "مراجعة السلة")}</button>
+          </div>
+        )}
+        {browserPrintRequest && (
+          <div class="retail-alert">
+            <span role="status">{t("Confirm browser printing for this sale.", "أكد طباعة إيصال هذا البيع من المتصفح.")}</span>
+            <button disabled={busy || !!dialog} onClick={() => {
+              document.querySelector<HTMLInputElement>(".register-search input")?.focus();
+              setBrowserPrintRequest(undefined);
+              browserPrintRequest.proceed();
+            }}>{t("Print receipt", "طباعة الإيصال")}</button>
+          </div>
+        )}
+        {(error || (missing && page === "pos")) && (
+          <div class="retail-alert" role="alert">
+            <span>{error || missing}</span>
+            {quoteError && draft.price_list && !dialog && (
+              <button onClick={() => action("context")}>{t("Change price list", "تغيير قائمة الأسعار")}</button>
+            )}
+            {error && (draft.name) && (
+              <button onClick={() => show("reload")}>{t("Reload order", "إعادة تحميل الطلب")}</button>
+            )}
+            {error ? (
+              <button onClick={() => showError("")} aria-label={t("Dismiss", "إغلاق")}>
+                ×
+              </button>
+            ) : (
+              <button
+                onClick={() => {
+                  if (storeProblem || ws.profileError || ws.ordersError) void run(() => start(store));
+                  else if (quoteError) setDraft({ ...draft });
+                  else refresh((x) => x + 1);
+                }}
+              >
+                {t("Refresh", "تحديث")}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
       {removed && removed.scope === scope && page === "pos" && !dialog && !busy && open &&
         <RemovalToast lang={lang} removed={removed} undo={undoRemoval} dismiss={() => setRemoved(undefined)}/>}
-      {(parallelCheckout || printingCheckout || fastCheckoutPending || notice) && (
+      {(parallelCheckout || savingWithoutPrint || (nextSale && !browserPrintRequest) || notice) && (
         <div class="toast" role="status">
           <span>
-            <Icon name={fastCheckoutPending ? "receipt" : "check"} size={15} />
+            <Icon name={parallelCheckout || nextSale || savingWithoutPrint ? "receipt" : "check"} size={15} />
           </span>
-          {parallelCheckout ? t("Printing receipt and saving invoice…", "جارٍ طباعة الإيصال وحفظ الفاتورة…")
-            : printingCheckout ? t("Printing receipt…", "جارٍ طباعة الإيصال…")
-            : fastCheckoutPending ? t("Saving invoice…", "جارٍ حفظ الفاتورة…") : notice}
+          {savingWithoutPrint ? t("Saving invoice…", "جارٍ حفظ الفاتورة…")
+            : parallelCheckout || (nextSale && !browserPrintRequest)
+              ? t("Printing receipt and saving invoice…", "جارٍ طباعة الإيصال وحفظ الفاتورة…") : notice}
         </div>
       )}
       {dialog === "createItem" && <CreateRetailItem context={draft} lang={lang} onClose={close} onCreated={name=>{refreshCatalog(n=>n+1);close();inform(name);}}/>}
@@ -1081,7 +1190,7 @@ function App() {
                   parallel: true,
                 });
                 result = "checkout" in prepared
-                  ? await waitForInvoice(prepared.checkout)
+                  ? await waitForInvoice(prepared.checkout, true)
                   : await submitCheckout(cart, prepared.quote, prepared.due, payments, on_account, false);
                 inform(checkoutNotice(result));
               } else {
@@ -1342,7 +1451,7 @@ function App() {
       {browserReceipt && browserPrintOpened && (
         <OrderModal title={t("Browser printing", "طباعة المتصفح")} onClose={() => {
           setBrowserReceipt(undefined);
-          browserReceipt.fail(new Error(t("Checkout cancelled. The cart is open.", "تم إلغاء الدفع. السلة مفتوحة.")));
+          browserReceipt.fail(new Error(t("Browser printing was cancelled.", "أُلغيت الطباعة من المتصفح.")));
         }}>
           <div class="modal-body order-fields">
             <p>{t("If the print dialog has closed and the receipt printed, continue to save the invoice.",
@@ -1370,7 +1479,7 @@ function App() {
             <p>
               {ws.boot.store?.title} · {ws.profile?.pos_profile}
             </p>
-            <button class="button primary" onClick={() => show("session")}>
+            <button class="button primary" onClick={() => action("session")}>
               {t("Cashier session", "وردية الكاشير")}
             </button>
             <button class="button secondary" disabled={busy} onClick={()=>void run(async()=>{
@@ -1378,7 +1487,7 @@ function App() {
               localStorage.setItem("rms:terminal-change",String(Date.now()));
               location.reload();
             })}>{t("Lock register","قفل نقطة البيع")}</button>
-            <button class="button secondary" disabled={busy} onClick={()=>void run(switchCashier)}>
+            <button class="button secondary" disabled={busy || !!pendingSales.length} onClick={()=>void run(switchCashier)}>
               {t("Switch cashier","تبديل الكاشير")}
             </button>
             <a href="/app" class="button secondary">

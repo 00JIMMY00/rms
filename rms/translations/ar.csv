@@ -1603,3 +1603,9 @@ Ignore,تجاهل
 Reprint,إعادة الطباعة
 Print job queued,أضيفت المهمة إلى قائمة الطباعة
 Print job ignored,تم تجاهل مهمة الطباعة
+Printed slip,قسيمة الطباعة
+Saved slip preview,معاينة القسيمة المحفوظة
+Saved print image for {0},صورة الطباعة المحفوظة لـ {0}
+No saved print image is available for this job.,لا تتوفر صورة طباعة محفوظة لهذه المهمة.
+Reload this job after it has been prepared.,أعد تحميل هذه المهمة بعد تجهيزها.
+Saved print image. Paper output is unverified.,صورة الطباعة المحفوظة. لم يُتحقق من خروج الورق.

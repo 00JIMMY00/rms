@@ -1,5 +1,6 @@
 frappe.ui.form.on("Print Dispatch Job", {
 	refresh(frm) {
+		render_printed_slip(frm);
 		if (frm.is_new()) return;
 		const doc = frm.doc;
 		add_dispatch_actions(frm);
@@ -67,6 +68,30 @@ frappe.ui.form.on("Print Dispatch Job", {
 		timeline.append($("<h5>").text(__("Attempt timeline")), $('<div class="table-responsive">').append(table));
 	},
 });
+
+function render_printed_slip(frm) {
+	const preview = frm.fields_dict.printed_slip_preview.$wrapper.empty();
+	const unavailable = __("No saved print image is available for this job.");
+	const show_unavailable = () => preview.empty().append($("<p class='text-muted'>").text(unavailable));
+	if (!frm.doc.bitmap) {
+		show_unavailable();
+		if (["Queued", "Printing"].includes(frm.doc.status)) {
+			preview.append($("<p>").text(__("Reload this job after it has been prepared.")));
+		}
+		return;
+	}
+
+	const image = $("<img>").attr({
+		alt: __("Saved print image for {0}", [frm.doc.name]),
+		loading: "lazy",
+		decoding: "async",
+	}).one("error", () => {
+		if (preview[0].contains(image[0])) show_unavailable();
+	});
+	const caption = $("<figcaption>").text(__("Saved print image. Paper output is unverified."));
+	preview.append($("<figure class='rms-printed-slip'>").append(image, caption));
+	image.attr("src", "data:image/png;base64," + frm.doc.bitmap);
+}
 
 function add_dispatch_actions(frm) {
 	for (const item of frm.rms_dispatch_actions || []) item.closest("li").remove();
