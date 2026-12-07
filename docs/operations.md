@@ -68,9 +68,9 @@ To commission a register, send a marked bilingual sample and inspect the last li
 
 ## USB receipt printer on the cashier computer
 
-Open Retail POS over HTTPS on the computer with the USB cable. In **Settings → Devices & printing**, select a saved **Workstation USB** printer from **Receipt printer**, or select **Local USB override** to change the route on this browser only. The local printer field shows the queue on the workstation. Selecting a saved network printer ends the local override. Install QZ Tray and an OS printer queue that supports raw ESC/POS on the cashier computer. [QZ Tray downloads](https://qz.io/download/) · [QZ raw printing setup](https://qz.io/docs/raw)
+Open Retail POS over HTTPS on the computer with the USB cable. In **Settings → Devices & printing**, choose **USB printer (QZ Tray)** and select **Save printer**. A saved Workstation USB assignment already appears as that choice. Switching to USB in this picker applies to the current browser, and saving a network printer ends the browser override. Install QZ Tray and an OS printer queue that supports raw ESC/POS on the cashier computer. [QZ Tray downloads](https://qz.io/download/) · [QZ raw printing setup](https://qz.io/docs/raw)
 
-On each workstation, create its own pair in QZ Tray **Advanced → Site Manager**. Import that workstation's certificate and matching PKCS#8 private key in POS Settings, then select **Save signing pair**. Select **Verify connection**, approve and remember the verified identity in QZ Tray, and choose the local printer. The browser profile stores the certificate and a non-exportable signing key. [QZ signing documentation](https://qz.io/docs/signing)
+On each workstation, create its own pair in QZ Tray **Advanced → Site Manager**. Import that workstation's certificate and matching PKCS#8 private key in POS Settings, then select **Save signing pair**. Select **Find printers**, approve and remember the verified identity in QZ Tray, and choose the local printer. The browser profile stores the certificate and a non-exportable signing key. [QZ signing documentation](https://qz.io/docs/signing)
 
 Use **Test print** twice and inspect both slips and cuts. Once the POS has loaded a receipt, the same browser can print it with Frappe temporarily unreachable. Sales and refunds use the POS Profile’s HTML/Jinja print format. Frappe sends its prepared bitmap with the sale or invoice details. The browser freezes that bitmap in its local queue and submits it through QZ Tray.
 
@@ -80,7 +80,7 @@ The first launch after the local queue upgrade indexes existing history. If the 
 
 The USB **Save and print** shortcut sends the slip to QZ Tray before saving the sale. The slip uses the selected format and includes a **Pending save** label and a checkout reference. If saving later fails, **Retry sale** retries saving without resending a slip that QZ accepted for that cart and pricing.
 
-The **USB print history on this device** section records the frozen slip, printer, status, and attempt history for the signed-in cashier and store. The Desk list links to this history. QZ acceptance appears as **Submitted · output unverified**. Restart QZ Tray to retry a setup failure. If QZ loses contact during submission, inspect the local queue and paper before choosing **Print copy**. Legacy server-managed USB jobs remain visible in **Print Dispatch Queue**.
+The receipt dialog shows the print status for that receipt. QZ acceptance appears as **Submitted · output unverified**. Restart QZ Tray to retry a setup failure. If QZ loses contact during submission, inspect the local queue and paper before printing another copy. Legacy server-managed USB jobs remain visible in **Print Dispatch Queue**.
 
 ## Browser receipt printing
 

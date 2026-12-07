@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { OrderModal } from "./OrderDialogs";
 import { Icon } from "./Icon";
 import { printScope, rpc } from "./api";
-import { defaults, translate, type Lang, type Profile, type ReceiptPrinter, type Workstation } from "./register";
+import { defaults, translate, type Lang, type Profile, type Workstation } from "./register";
 import { RowHeight } from "./LayoutStudio";
 import { heightFor, layoutFor, withLayout, patchColumn } from "./cartLayout";
 import type { Preferences } from "./Shell";
@@ -66,7 +66,6 @@ export function Shortcuts({ lang, shortcuts, setShortcuts, saved, tender }: {
 
 export function Settings({
   lang,
-  labels,display,
   prefs,
   setPrefs,
   ws,
@@ -75,8 +74,6 @@ export function Settings({
   route, children, onProfile,
 }: {
   lang: Lang;
-  labels:()=>void;
-  display:()=>void;
   prefs: Preferences;
   setPrefs: (p: Preferences) => void;
   ws: Workstation;
@@ -87,79 +84,6 @@ export function Settings({
   children: ComponentChildren;
 }) {
   const t = translate(lang);
-  const [savingPrinter, setSavingPrinter] = useState(false);
-  const [printerError, setPrinterError] = useState("");
-  const [testingPrinter, setTestingPrinter] = useState(false);
-  const [testStatus, setTestStatus] = useState("");
-  const profile = ws.profile;
-  const device = profile?.default_printer || profile?.profile_printer;
-  const [localEnabled, setLocalEnabled] = useState(() => !!window.rmsLocalPrint?.enabled());
-  const localMode = !!profile?.workstation_usb || localEnabled;
-  const storeName = ws.boot.store?.name;
-  const localChoice = "workstation";
-  const assignedChoice = profile?.default_printer ? "printer:" + profile.default_printer : "";
-  const activeChoice = localEnabled ? localChoice : assignedChoice;
-  const channelLabel = (channel?: string) => {
-    if (channel === "Workstation USB") return t("Workstation USB", "USB على هذا الجهاز");
-    if (channel === "Browser print dialog") return t("Browser print dialog", "نافذة طباعة المتصفح");
-    return t("Network · CUPS", "الشبكة · CUPS");
-  };
-  const printerLabel = (printer: ReceiptPrinter) => printer.name + " · " + channelLabel(printer.channel);
-  async function testPrinter() {
-    if (!device || testingPrinter) return;
-    type Job = {name: string; status: string; error?: string};
-    setTestingPrinter(true);
-    setPrinterError("");
-    setTestStatus(t("Sending test slip…", "جارٍ إرسال ورقة الاختبار…"));
-    try {
-      let job = await rpc<Job>("rms.api.thermal_print.test_printer", {
-        store: ws.boot.store?.name, expected_printer: device,
-      });
-      const deadline = Date.now() + 15000;
-      while (["Queued", "Printing"].includes(job.status) && Date.now() < deadline) {
-        await new Promise(resolve => setTimeout(resolve, 750));
-        job = await rpc<Job>("rms.api.thermal_print.status", {name: job.name});
-      }
-      if (job.status === "Print dialog requested")
-        setTestStatus(t("Test slip opened for printing", "تم فتح ورقة الاختبار للطباعة"))
-      else if (job.status === "Printed")
-        setTestStatus(t("Test slip printed", "تمت طباعة ورقة الاختبار"));
-      else if (["Submitted", "Sent to printer"].includes(job.status))
-        setTestStatus(t("Test slip submitted. Check the printer for paper output.", "أُرسلت ورقة الاختبار للطباعة. تحقق من خروجها من الطابعة."));
-      else if (["Queued", "Printing"].includes(job.status))
-        setTestStatus(t("Test slip is still in the print queue", "ورقة الاختبار ما زالت في قائمة الطباعة") + " · " + job.name);
-      else throw new Error(job.error || job.status);
-    } catch (error) {
-      setTestStatus("");
-      setPrinterError(error instanceof Error ? error.message : String(error));
-    } finally {
-      setTestingPrinter(false);
-    }
-  }
-  const inherited = profile?.printer_choices?.find(printer => printer.name === profile.profile_printer);
-  const inheritedLabel = inherited ? printerLabel(inherited)
-    : profile?.profile_printer || channelLabel("Browser print dialog");
-  async function changePrinter(choice: string) {
-    setSavingPrinter(true);
-    setTestStatus("");
-    setPrinterError("");
-    try {
-      const useLocalQueue = choice === localChoice;
-      const updateAssignment = !useLocalQueue && !!profile?.printer_choices && choice !== assignedChoice;
-      const args = {store: storeName};
-      const updated = updateAssignment
-        ? await rpc<Profile>("set_default_printer", {...args, printer: choice.slice("printer:".length)}, false)
-        : await rpc<Profile>("get_pos_context", args, useLocalQueue);
-      if (useLocalQueue !== localEnabled) window.rmsLocalPrint.setEnabled(useLocalQueue);
-      setLocalEnabled(useLocalQueue);
-      onProfile(updated);
-      setTestStatus(t("Printer selection saved.", "تم حفظ اختيار الطابعة."));
-    } catch (error) {
-      setPrinterError(error instanceof Error ? error.message : String(error));
-    } finally {
-      setSavingPrinter(false);
-    }
-  }
   const layout = layoutFor(prefs);
   const toggles = [
     {
@@ -205,21 +129,14 @@ export function Settings({
                 if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
                 event.preventDefault();
                 route.go(sectionUrl(page.id));
-              }}><Icon name={page.icon} size={17} />{page.title}</a>)}
+              }}><Icon name={page.icon} size={18} /><span>{page.title}</span></a>)}
           </div>)}
-          <select class="settings-section-select" value={current.id} aria-label={t("Settings section", "قسم الإعدادات")}
-            onChange={event => route.go(sectionUrl(event.currentTarget.value))}>
-            {groups.map(group => <optgroup key={group.title} label={group.title}>
-              {group.pages.map(page => <option key={page.id} value={page.id}>{page.title}</option>)}
-            </optgroup>)}
-          </select>
         </nav>
-        <section class="secondary-panel settings-panel" aria-labelledby="settings-section-title">
-          <header class="secondary-panel-heading"><div class="settings-section-title">
-            <span class="settings-section-icon"><Icon name={current.icon} /></span>
+        <section class="settings-content" aria-labelledby="settings-section-title">
+          <header class="settings-page-heading">
             <h2 id="settings-section-title">{current.title}</h2>
-          </div></header>
-          {current.id === "display" && <>
+          </header>
+          {current.id === "display" && <div class="secondary-panel">
             <div class="settings-group">
               <RowHeight
                 lang={lang}
@@ -245,10 +162,10 @@ export function Settings({
             <div class="settings-restore"><button class="button secondary" onClick={() => setPrefs(defaults)}>
               <Icon name="refresh" size={15} />{t("Restore display defaults", "استعادة إعدادات العرض الافتراضية")}
             </button></div>
-          </>}
-          {current.id === "shortcuts" && children}
+          </div>}
+          {current.id === "shortcuts" && <div class="secondary-panel">{children}</div>}
           {current.id === "register" &&
-            <div class="settings-group">
+            <div class="secondary-panel settings-group">
               {[
                 [t("Store", "الفرع"), ws.boot.store?.title],
                 [t("POS profile", "ملف نقطة البيع"), ws.profile?.pos_profile],
@@ -271,63 +188,226 @@ export function Settings({
             </div>
           }
           {current.id === "devices" &&
-            <div class="modal-body order-fields">
-              <div class="settings-print-card">
-                <div class="settings-printer-row">
-                  <label>{t("Receipt printer", "طابعة الإيصالات")}
-                    <select class="input" value={activeChoice} disabled={!profile || savingPrinter || testingPrinter}
-                      onChange={event => {
-                        const choice = event.currentTarget.value;
-                        event.currentTarget.value = activeChoice;
-                        void changePrinter(choice);
-                      }}>
-                      {profile?.printer_choices ? <>
-                        <option value="">{t("Use POS profile default", "استخدم الطابعة الافتراضية للملف")} · {inheritedLabel}</option>
-                        {profile.default_printer && !profile.printer_choices.some(p => p.name === profile.default_printer) &&
-                          <option disabled value={assignedChoice}>{profile.default_printer}</option>}
-                        {profile.printer_choices.map(p => <option key={p.name} value={"printer:" + p.name}>{printerLabel(p)}</option>)}
-                      </> : <option value={assignedChoice}>{profile?.receipt_printer ? printerLabel(profile.receipt_printer)
-                        : device || channelLabel("Browser print dialog")}</option>}
-                      <option value={localChoice}>{t("Local USB override · this browser", "استخدام USB محليًا · هذا المتصفح")}</option>
-                    </select>
-                  </label>
-                  {!localMode && device && <button type="button" class="button secondary" disabled={savingPrinter || testingPrinter}
-                    onClick={testPrinter}><Icon name="printer" size={16} />{t("Test print", "طباعة اختبار")}</button>}
-                </div>
-                <dl class="settings-print-destination">
-                  <div><dt>{t("Connection", "طريقة الاتصال")}</dt><dd>{channelLabel(localMode ? "Workstation USB"
-                    : device ? profile?.receipt_printer?.channel : "Browser print dialog")}</dd></div>
-                  {!localMode && device && profile?.receipt_printer?.channel !== "Browser print dialog" &&
-                    <div><dt>{t("CUPS queue", "قائمة CUPS")}</dt>
-                      <dd>{profile?.receipt_printer?.queue_name || t("Queue unavailable", "قائمة الطباعة غير متاحة")}</dd></div>}
-                </dl>
-                {testStatus && <p role="status">{testStatus}</p>}
-                {printerError && <p role="alert">{printerError}</p>}
-              </div>
-              {storeName && <LocalPrinterSettings key={storeName} store={storeName} active={localMode} t={t}/>}
-              <button class="button secondary" onClick={labels}>{t("Print barcode labels","طباعة ملصقات الباركود")}</button>
-              <button class="button secondary" onClick={display}>{t("Open customer display","فتح شاشة العميل")}</button>
-              {ws.profile?.pos_profile && <a href={"/app/pos-profile/"+encodeURIComponent(ws.profile.pos_profile)} target="_blank" rel="noopener">{t("Receipt format and letterhead","تنسيق الإيصال والترويسة")}</a>}
-            </div>
-          }
+            <ReceiptPrinterSettings key={ws.boot.store?.name} ws={ws} onProfile={onProfile} t={t}/>}
         </section>
       </div>
     </section>
   );
 }
 
-function LocalPrinterSettings({store, active: useUSB, t}: {
-  store: string; active: boolean; t: (en: string, ar: string) => string;
+function ReceiptPrinterSettings({ws, onProfile, t}: {
+  ws: Workstation; onProfile: (profile: Profile) => void; t: (en: string, ar: string) => string;
+}) {
+  const [draftChoice, setDraftChoice] = useState<string>();
+  const [savingPrinter, setSavingPrinter] = useState(false);
+  const [printerError, setPrinterError] = useState("");
+  const [saveStatus, setSaveStatus] = useState("");
+  const [testingPrinter, setTestingPrinter] = useState(false);
+  const [testStatus, setTestStatus] = useState("");
+  const [testError, setTestError] = useState("");
+  const profile = ws.profile;
+  const device = profile?.default_printer || profile?.profile_printer;
+  const [localEnabled, setLocalEnabled] = useState(() => !!window.rmsLocalPrint?.enabled());
+  const usbChannel = "Workstation USB";
+  const assignedUSB = !!profile?.workstation_usb;
+  const localMode = assignedUSB || localEnabled;
+  const storeName = ws.boot.store?.name;
+  const localChoice = "workstation";
+  const assignedChoice = profile?.default_printer ? "printer:" + profile.default_printer : "";
+  const activeChoice = localMode ? localChoice : assignedChoice;
+  const choice = draftChoice ?? activeChoice;
+  const hasChange = choice !== activeChoice;
+  const busy = savingPrinter || testingPrinter;
+  const channel = profile?.receipt_printer?.channel;
+  const channelLabel = (channel?: string) => {
+    if (channel === usbChannel) return t("USB printer (QZ Tray)", "طابعة USB (QZ Tray)");
+    if (channel === "Browser print dialog") return t("Browser print dialog", "نافذة طباعة المتصفح");
+    return t("Network · CUPS", "الشبكة · CUPS");
+  };
+  async function testPrinter() {
+    if (!device || busy || hasChange) return;
+    type Job = {name: string; status: string; error?: string};
+    setTestingPrinter(true);
+    setTestError("");
+    setTestStatus(t("Sending test slip…", "جارٍ إرسال ورقة الاختبار…"));
+    try {
+      let job = await rpc<Job>("rms.api.thermal_print.test_printer", {
+        store: ws.boot.store?.name, expected_printer: device,
+      });
+      const deadline = Date.now() + 15000;
+      while (["Queued", "Printing"].includes(job.status) && Date.now() < deadline) {
+        await new Promise(resolve => setTimeout(resolve, 750));
+        job = await rpc<Job>("rms.api.thermal_print.status", {name: job.name});
+      }
+      if (job.status === "Print dialog requested")
+        setTestStatus(t("Test slip opened for printing", "تم فتح ورقة الاختبار للطباعة"))
+      else if (job.status === "Printed")
+        setTestStatus(t("Test slip printed", "تمت طباعة ورقة الاختبار"));
+      else if (["Submitted", "Sent to printer"].includes(job.status))
+        setTestStatus(t("Test slip submitted. Check the printer for paper output.", "أُرسلت ورقة الاختبار للطباعة. تحقق من خروجها من الطابعة."));
+      else if (["Queued", "Printing"].includes(job.status))
+        setTestStatus(t("Test slip is still in the print queue", "ورقة الاختبار ما زالت في قائمة الطباعة") + " · " + job.name);
+      else throw new Error(job.error || job.status);
+    } catch (error) {
+      setTestStatus("");
+      setTestError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setTestingPrinter(false);
+    }
+  }
+  const fallback = channelLabel("Browser print dialog");
+  const usbLabel = channelLabel(usbChannel);
+  const activeLabel = localMode ? usbLabel : device || fallback;
+  const activeSource = localMode
+    ? t("Prints to the local printer selected below", "تطبع على الطابعة المحلية المحددة أدناه")
+    : profile?.default_printer
+      ? t("Cashier printer", "طابعة الكاشير")
+      : t("POS profile default", "الطابعة الافتراضية لملف نقطة البيع");
+
+  async function changePrinter(destination: string) {
+    if (!profile || !storeName || busy) return;
+    setSavingPrinter(true);
+    setSaveStatus("");
+    setPrinterError("");
+    try {
+      const useLocalQueue = destination === localChoice;
+      const updateAssignment = !useLocalQueue && !!profile.printer_choices && destination !== assignedChoice;
+      const args = {store: storeName};
+      const updated = updateAssignment
+        ? await rpc<Profile>("set_default_printer", {...args, printer: destination.slice("printer:".length)}, false)
+        : await rpc<Profile>("get_pos_context", args, useLocalQueue);
+      if (useLocalQueue !== localEnabled) window.rmsLocalPrint.setEnabled(useLocalQueue);
+      setLocalEnabled(useLocalQueue);
+      onProfile(updated);
+      setDraftChoice(undefined);
+      setSaveStatus(t("Printer selection saved.", "تم حفظ اختيار الطابعة."));
+    } catch (error) {
+      setPrinterError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setSavingPrinter(false);
+    }
+  }
+
+  if (!profile || !storeName) {
+    return <p class="settings-print-loading" role={ws.profileError ? "alert" : "status"}>
+      {ws.profileError || (storeName ? t("Loading printer settings…", "جارٍ تحميل إعدادات الطابعة…")
+        : t("Choose a store to manage receipt printing.", "اختر فرعًا لإدارة طباعة الإيصالات."))}
+    </p>;
+  }
+
+  const assignedPrinterMissing = !!profile.default_printer &&
+    !profile.printer_choices?.some(printer => printer.name === profile.default_printer);
+  const profileUsesUSB = profile.printer_choices?.some(printer =>
+    printer.name === profile.profile_printer && printer.channel === usbChannel);
+  const otherPrinters = profile.printer_choices?.filter(printer => printer.channel !== usbChannel);
+  const restoreSavedUSB = localEnabled && assignedUSB;
+  const restoreUSBProfile = profileUsesUSB && !!profile.default_printer;
+  const queue = !localMode && !!device && channel !== "Browser print dialog";
+  const connection = localMode ? usbLabel : device ? channelLabel(channel) : fallback;
+  const canTest = !localMode && !!device;
+
+  return <div class="settings-print">
+    <section class="settings-print-card settings-printer-card" aria-labelledby="receipt-printer-title">
+      <header class="settings-print-current">
+        <span class="settings-print-icon"><Icon name="printer" size={22}/></span>
+        <div class="settings-print-current-copy">
+          <h3 id="receipt-printer-title">{t("Active receipt printer", "طابعة الإيصالات الحالية")}</h3>
+          <strong><bdi>{activeLabel}</bdi></strong>
+          <p>{activeSource}</p>
+        </div>
+        {canTest && <>
+          <button type="button" class="button primary" disabled={busy || hasChange} onClick={testPrinter}>
+            <Icon name="printer" size={17}/>{t("Test print", "طباعة اختبار")}
+          </button>
+          <p class="settings-print-feedback" role="status">{testStatus}</p>
+          {testError && <p class="settings-print-error" role="alert">{testError}</p>}
+        </>}
+      </header>
+      <form class="settings-print-form" onSubmit={event => {
+        event.preventDefault();
+        if (hasChange) void changePrinter(choice);
+      }}>
+        <div class="settings-printer-row">
+          <label class="settings-print-field">{t("Choose a printer", "اختر طابعة")}
+            <select class="input" value={choice} disabled={busy}
+              aria-describedby={printerError ? "settings-printer-error" : hasChange ? "settings-printer-change" : undefined}
+              onChange={event => {
+                setDraftChoice(event.currentTarget.value);
+                setPrinterError("");
+                setSaveStatus("");
+                setTestStatus("");
+                setTestError("");
+              }}>
+              {otherPrinters ? <>
+                {!profileUsesUSB &&
+                  <option value="">{t("POS profile default", "الطابعة الافتراضية لملف نقطة البيع")} · {profile.profile_printer || fallback}</option>}
+                {!assignedUSB && assignedPrinterMissing &&
+                  <option disabled value={assignedChoice}>{profile.default_printer}</option>}
+                {otherPrinters.map(printer => <option key={printer.name} value={"printer:" + printer.name}>
+                  {printer.name} · {channelLabel(printer.channel)}
+                </option>)}
+              </> : !assignedUSB && <option value={assignedChoice}>{device || fallback}</option>}
+              <option value={localChoice}>{usbLabel}</option>
+            </select>
+          </label>
+          <button type="submit" class={hasChange ? "button primary" : "button secondary"} disabled={busy || !hasChange}>
+            {savingPrinter ? t("Saving…", "جارٍ الحفظ…") : t("Save printer", "حفظ الطابعة")}
+          </button>
+        </div>
+        {(restoreSavedUSB || restoreUSBProfile) && <details class="settings-print-advanced">
+          <summary>{t("Printer defaults", "إعدادات الطابعة الافتراضية")}</summary>
+          <div class="settings-print-details">
+            {restoreSavedUSB && <button type="button" class="button secondary" disabled={busy}
+              onClick={() => void changePrinter(assignedChoice)}>
+              {t("Turn off this browser’s USB override", "أوقف تجاوز إعداد الطابعة عبر USB في هذا المتصفح")}
+            </button>}
+            {restoreUSBProfile && <button type="button" class="button secondary" disabled={busy}
+              onClick={() => void changePrinter("")}>
+              {t("Restore POS profile default", "استعد الطابعة الافتراضية لملف نقطة البيع")}
+            </button>}
+          </div>
+        </details>}
+        <p class="settings-print-feedback" role="status">{saveStatus}</p>
+        {printerError
+          ? <p id="settings-printer-error" class="settings-print-error" role="alert">{printerError}</p>
+          : hasChange && <p id="settings-printer-change" class="settings-print-hint">
+            {t("Save your selection to switch printers.", "احفظ اختيارك لتبديل الطابعة.")}
+          </p>}
+      </form>
+    </section>
+    {localMode && <LocalPrinterSettings store={storeName} t={t}/>}
+    <div class="settings-print-options">
+      {profile.pos_profile && <a class="settings-print-card settings-receipt-link"
+        href={"/app/pos-profile/" + encodeURIComponent(profile.pos_profile)} target="_blank" rel="noopener">
+        <span class="settings-print-icon"><Icon name="receipt" size={21}/></span>
+        <span class="settings-receipt-link-copy">
+          <strong>{t("Receipt format and letterhead", "تنسيق الإيصال والترويسة")}</strong>
+          <small>{t("Opens the POS profile in a new tab", "يفتح ملف نقطة البيع في علامة تبويب جديدة")}</small>
+        </span>
+        <Icon name="externalLink" size={17}/>
+      </a>}
+      <section class="settings-print-card settings-print-connection" aria-labelledby="printer-connection-title">
+        <h3 id="printer-connection-title">{t("Connection details", "تفاصيل الاتصال")}</h3>
+        <dl>
+          <div><dt>{t("Method", "طريقة الاتصال")}</dt><dd>{connection}</dd></div>
+          {queue && <div><dt>{t("CUPS queue", "قائمة CUPS")}</dt>
+            <dd><bdi>{profile.receipt_printer?.queue_name || t("Queue unavailable", "قائمة الطباعة غير متاحة")}</bdi></dd>
+          </div>}
+        </dl>
+      </section>
+    </div>
+  </div>;
+}
+
+function LocalPrinterSettings({store, t}: {
+  store: string; t: (en: string, ar: string) => string;
 }) {
   const scope = printScope(store);
   const [certificate, setCertificate] = useState<File>();
   const [key, setKey] = useState<File>();
   const [pairVersion, setPairVersion] = useState(0);
   const [config, setConfig] = useState<{paired: boolean; queue?: string; width?: number}>();
-  const [names, setNames] = useState<string[]>([]);
-  const [history, setHistory] = useState<LocalPrintJob[]>([]);
-  const [showHistory, setShowHistory] = useState(() => window.location.hash === "#usb-print-history");
-  const [preview, setPreview] = useState<LocalPrintJob>();
+  const [names, setNames] = useState<string[]>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -341,17 +421,16 @@ function LocalPrinterSettings({store, active: useUSB, t}: {
     finally { running.current = false; setBusy(false); }
   }
   useEffect(() => {
-    if (!useUSB && !showHistory) return;
     let active = true;
     const refresh = () => {
-      const fail = (err: unknown) => { if (active) setError(String(err)); };
-      if (useUSB) void window.rmsLocalPrint.settings().then(next => { if (active) setConfig(next); }).catch(fail);
-      if (showHistory) void window.rmsLocalPrint.history(scope, 50).then(jobs => { if (active) setHistory(jobs); }).catch(fail);
+      void window.rmsLocalPrint.settings()
+        .then(next => { if (active) setConfig(next); })
+        .catch(err => { if (active) setError(String(err)); });
     };
     refresh();
     window.addEventListener("rms-local-print", refresh);
     return () => { active = false; window.removeEventListener("rms-local-print", refresh); };
-  }, [store, useUSB, showHistory]);
+  }, [store]);
   const statusLabel = (status: LocalPrintJob["status"]) => ({
     Queued: t("Queued", "في الانتظار"),
     Printing: t("In progress", "قيد الطباعة"),
@@ -363,17 +442,28 @@ function LocalPrinterSettings({store, active: useUSB, t}: {
     if (job.error) setError(job.error);
     else setMessage(statusLabel(job.status) + " · " + job.printer);
   }
-  return <div class="order-fields settings-print-card">
-    {useUSB && <fieldset disabled={busy} class="order-fields settings-usb-fields">
-      <legend>{t("USB queue on this computer", "قائمة طباعة USB على هذا الجهاز")}</legend>
+  const queue = config?.queue || "";
+  const unavailable = !!(queue && names && !names.includes(queue));
+  const availablePrinters = Array.from(new Set([queue, ...names ?? []])).filter(Boolean);
+  return <section class="settings-print-card" aria-labelledby="usb-printer-title">
+    <h3 id="usb-printer-title">{t("USB printer on this computer", "طابعة USB على هذا الجهاز")}</h3>
+    <fieldset disabled={busy} class="settings-usb-fields" aria-labelledby="usb-printer-title">
+      <p class="settings-print-hint">{config?.paired
+        ? t("Find printers connected to this computer, then choose one for receipts.", "ابحث عن الطابعات المتصلة بهذا الجهاز، ثم اختر طابعة للإيصالات.")
+        : t("Set up QZ Tray signing to find your USB printer.", "أعدّ توقيع QZ Tray للعثور على طابعة USB.")}</p>
       <div class="settings-printer-row">
-        <label>{t("USB printer on this computer", "طابعة USB على هذا الجهاز")}
-          <select class="input" value={config?.queue || ""} disabled={!config?.paired} onChange={event => {
-            const queue = event.currentTarget.value;
-            void run(() => window.rmsLocalPrint.binding(queue, config?.width || 512));
+        <label class="settings-print-field">{t("Local printer", "الطابعة المحلية")}
+          <select class="input" value={queue} disabled={!config?.paired || availablePrinters.length === 0} onChange={event => {
+            const selectedQueue = event.currentTarget.value;
+            event.currentTarget.value = queue;
+            void run(async () => {
+              await window.rmsLocalPrint.binding(selectedQueue, config?.width || 512);
+              setConfig(await window.rmsLocalPrint.settings());
+              setMessage(t("USB printer saved.", "تم حفظ طابعة USB."));
+            });
           }}>
             <option value="">{t("Select a local printer", "اختر طابعة محلية")}</option>
-            {Array.from(new Set([config?.queue, ...names])).filter(Boolean).map(name => <option key={name} value={name}>{name}</option>)}
+            {availablePrinters.map(name => <option key={name} value={name} disabled={name === queue && unavailable}>{name}</option>)}
           </select>
         </label>
         <button type="button" class="button secondary" disabled={!config?.paired} onClick={() => void run(async () => {
@@ -383,62 +473,45 @@ function LocalPrinterSettings({store, active: useUSB, t}: {
           if (config?.queue && !printers.includes(config.queue)) {
             throw new Error(t("The saved USB queue is unavailable. Select a local printer.", "قائمة USB المحفوظة غير متاحة. اختر طابعة محلية."));
           }
-          setMessage(t("Signed QZ connection verified.", "تم التحقق من اتصال QZ الموقّع."));
-        })}>{t("Verify connection", "تحقق من الاتصال")}</button>
+          setMessage(t("Printers found. Choose a local printer above.", "تم العثور على طابعات. اختر طابعة محلية أعلاه."));
+        })}>{t("Find printers", "البحث عن الطابعات")}</button>
       </div>
-      <div class="settings-printer-row">
-        <label>{t("Printable width", "عرض الطباعة")}
-          <select class="input" value={config?.width || 512} disabled={!config?.queue} onChange={event => {
-            const width = Number(event.currentTarget.value);
-            void run(() => window.rmsLocalPrint.binding(config!.queue!, width));
-          }}><option value="512">512 dots</option><option value="576">576 dots</option></select>
-        </label>
-        <button type="button" class="button secondary" disabled={!config?.queue} onClick={() => void run(async () => showResult(await window.rmsLocalPrint.test(scope)))}>
+      <div class="settings-print-actions">
+        <button type="button" class="button secondary" disabled={!queue || unavailable} onClick={() => void run(async () => showResult(await window.rmsLocalPrint.test(scope)))}>
           <Icon name="printer" size={16}/>{t("Test print", "طباعة اختبار")}
         </button>
       </div>
-      <details open={!config?.paired}>
-        <summary>{config?.paired ? t("QZ signing pair saved · manage", "زوج توقيع QZ محفوظ · إدارة") : t("Set up QZ Tray signing", "إعداد توقيع QZ Tray")}</summary>
-        <div class="order-fields settings-usb-pair">
+      {config && <details class="settings-print-advanced" open={!config.paired}>
+        <summary>{config.paired ? t("USB setup and paper width", "إعداد USB وعرض الورق") : t("Set up QZ Tray signing", "إعداد توقيع QZ Tray")}</summary>
+        <div class="settings-print-details settings-usb-pair">
+          {config.paired && <label class="settings-print-field">{t("Printable width", "عرض الطباعة")}
+            <select class="input" value={config.width || 512} disabled={!queue || unavailable} onChange={event => {
+              const width = Number(event.currentTarget.value);
+              event.currentTarget.value = String(config.width || 512);
+              void run(async () => {
+                await window.rmsLocalPrint.binding(queue, width);
+                setConfig(await window.rmsLocalPrint.settings());
+                setMessage(t("Printable width saved.", "تم حفظ عرض الطباعة."));
+              });
+            }}><option value="512">{t("512 dots", "512 نقطة")}</option><option value="576">{t("576 dots", "576 نقطة")}</option></select>
+          </label>}
           {!config?.paired && <p>{t("In QZ Tray, open Advanced → Site Manager → Create New. Select both files generated on this computer.",
             "في QZ Tray افتح Advanced ثم Site Manager ثم Create New واختر الملفين الناتجين على هذا الجهاز.")}</p>}
-          <label>{t("QZ certificate", "شهادة QZ")}<input key={"certificate-" + pairVersion} type="file" accept=".txt,.crt,.pem" onChange={event => setCertificate(event.currentTarget.files?.[0])}/></label>
-          <label>{t("QZ private key", "مفتاح QZ الخاص")}<input key={"key-" + pairVersion} type="file" accept=".pem" onChange={event => setKey(event.currentTarget.files?.[0])}/></label>
+          <label class="settings-print-field">{t("QZ certificate", "شهادة QZ")}<input key={"certificate-" + pairVersion} type="file" accept=".txt,.crt,.pem" onChange={event => setCertificate(event.currentTarget.files?.[0])}/></label>
+          <label class="settings-print-field">{t("QZ private key", "مفتاح QZ الخاص")}<input key={"key-" + pairVersion} type="file" accept=".pem" onChange={event => setKey(event.currentTarget.files?.[0])}/></label>
           <div class="settings-printer-row">
             <button type="button" class="button secondary" disabled={!certificate || !key} onClick={() => void run(async () => {
               await window.rmsLocalPrint.importPair(certificate!, key!);
               setCertificate(undefined); setKey(undefined); setPairVersion(value => value + 1);
-              setMessage(t("Matching pair saved. Verify the QZ connection.", "تم حفظ الزوج المطابق. تحقق من اتصال QZ."));
+              setMessage(t("Signing pair saved. Select Find printers to continue.", "تم حفظ زوج التوقيع. اختر البحث عن الطابعات للمتابعة."));
             })}>{t("Save signing pair", "حفظ زوج التوقيع")}</button>
           </div>
         </div>
-      </details>
-    </fieldset>}
-    {message && <p role="status">{message}</p>}
-    {error && <p role="alert">{error}</p>}
-    <details id="usb-print-history" open={showHistory} onToggle={event => setShowHistory(event.currentTarget.open)}>
-      <summary>{t("USB print history on this device", "سجل طباعة USB على هذا الجهاز")}</summary>
-      {!history.length && <p>{t("No local print jobs for this store.", "لا توجد مهام طباعة محلية لهذا المتجر.")}</p>}
-      {history.map(job => <div key={job.name} class="order-fields">
-        <strong>{job.reference} · {statusLabel(job.status)}{job.copyOf ? " · COPY" : ""}</strong>
-        <small>{new Date(job.created).toLocaleString()} · {job.printer} · {t("Attempts", "المحاولات")} {job.attempts}</small>
-        {job.error && <span>{job.error}</span>}
-        <div class="settings-printer-row">
-          <button type="button" class="button secondary" onClick={() => setPreview(preview?.name === job.name ? undefined : job)}>{t("View slip", "عرض الإيصال")}</button>
-          {["Failed", "Check printer", "Sent to printer"].includes(job.status) &&
-            <button type="button" class="button secondary" disabled={busy || !useUSB} onClick={() => void run(async () => showResult(
-              await window.rmsLocalPrint.print(scope, undefined, job.status === "Failed" ? "retry" : "copy", job.name)
-            ))}>{job.status === "Failed" ? t("Retry", "إعادة المحاولة") : t("Print copy", "طباعة نسخة")}</button>}
-        </div>
-        {preview?.name === job.name && <>
-          <img src={preview.preview} alt={job.reference} style={{maxWidth:"100%", alignSelf:"start"}}/>
-          <ol>{job.history.map((attempt, index) => <li key={index}>
-            {new Date(attempt.at).toLocaleString()} · {statusLabel(attempt.status)}{attempt.error && " · " + attempt.error}
-          </li>)}</ol>
-        </>}
-      </div>)}
-    </details>
-  </div>;
+      </details>}
+    </fieldset>
+    <p class="settings-print-feedback" role="status">{busy ? t("Working…", "جارٍ التنفيذ…") : message}</p>
+    {error && <p class="settings-print-error" role="alert">{error}</p>}
+  </section>;
 }
 
 type Balance = { method: string; opening?: number; expected: number; actual?: number };

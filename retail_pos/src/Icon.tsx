@@ -240,6 +240,7 @@ const shapes = {
       <path d="M4 12h16m-6-6 6 6-6 6" />
     </>
   ),
+  externalLink: <path d="M13 4h7v7m0-7-9 9m7 0v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h5" />,
   arrowLeft: (
     <>
       {" "}

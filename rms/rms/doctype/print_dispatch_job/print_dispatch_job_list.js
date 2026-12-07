@@ -25,9 +25,4 @@ frappe.listview_settings["Print Dispatch Job"] = {
 			},
 		});
 	},
-	onload(list) {
-		list.page.add_inner_button(__("Workstation USB history"), () => {
-			window.location.assign("/retail-pos/settings/devices#usb-print-history");
-		});
-	},
 };

@@ -1240,11 +1240,6 @@
   background: var(--fx-input);
   color: var(--fx-muted);
 }
-.app-shell.dense-register.future-register .settings-section-icon {
-  background: var(--fx-accent-soft);
-  color: var(--fx-accent);
-  border-radius: 5px;
-}
 .app-shell.dense-register.future-register .settings-group + .settings-group,
 .app-shell.dense-register.future-register
   .settings-toggle-row

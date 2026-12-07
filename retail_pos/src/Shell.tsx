@@ -1315,7 +1315,7 @@ export default function Shell(p: ShellProps) {
             <Register p={p} t={t} format={format} />
           ) : (
             <>
-              <div class="secondary-toolbar">
+              <div class={p.page === "settings" ? "secondary-toolbar settings-toolbar" : "secondary-toolbar"}>
                 <h1>{heading}</h1>
                 <span>{p.store}</span>
                 <button

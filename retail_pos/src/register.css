@@ -269,80 +269,235 @@
   display: none;
 }
 
+@media (max-width: 40rem) {
+  .app-shell.dense-register .settings-toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) fit-content(60%);
+    grid-template-areas: "heading back" "store back";
+    gap: 4px 8px;
+    height: auto;
+  }
+  .settings-toolbar > h1 { grid-area: heading; }
+  .settings-toolbar > span {
+    grid-area: store;
+    color: var(--fx-muted);
+    font-size: .875rem;
+    overflow-wrap: anywhere;
+  }
+  .app-shell.dense-register .settings-toolbar > button {
+    min-height: 44px;
+    height: auto;
+    white-space: normal;
+    justify-self: end;
+  }
+  .settings-toolbar > .button { grid-area: back; }
+  .settings-toolbar > .button svg { flex: none; }
+}
+
 .settings-workspace {
   display: grid;
-  grid-template-columns: clamp(180px, 19vw, 244px) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
-  gap: clamp(12px, 2vw, 28px);
+  gap: clamp(20px, 3vw, 36px);
+  max-inline-size: 74rem;
+  margin-inline: auto;
+  padding: clamp(4px, 2vw, 24px) clamp(0px, 1.5vw, 16px) 24px;
 }
 .settings-subnav {
   display: grid;
-  gap: 20px;
-  padding: 16px 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 8px;
   background: var(--fx-panel);
   border: 1px solid var(--fx-line);
-  border-radius: 8px;
+  border-radius: 12px;
+}
+.settings-nav-group {
+  display: grid;
+  grid-template-rows: auto repeat(2, 1fr);
+  gap: 8px;
+  min-inline-size: 0;
 }
 .settings-nav-group h2 {
-  margin: 0 10px 5px;
+  margin: 4px 8px 0;
   font-size: 12px;
   color: var(--fx-muted);
 }
 .settings-nav-group a {
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 0 10px;
+  gap: 8px;
+  padding: 6px 8px;
   min-height: 44px;
-  border-inline-start: 3px solid transparent;
-  border-radius: 5px;
+  border: 1px solid transparent;
+  border-radius: 8px;
   text-decoration: none;
   color: var(--fx-text);
-  font-size: 14px;
+  font-size: .875rem;
+  line-height: 1.35;
 }
+.settings-nav-group svg { flex: none; }
+.settings-nav-group a span { overflow-wrap: anywhere; }
 .settings-nav-group a:hover { background: var(--fx-elevated); }
 .settings-nav-group a[aria-current] {
   background: var(--fx-accent-soft);
   color: var(--fx-accent);
-  border-inline-start-color: currentColor;
+  border-color: color-mix(in srgb, var(--fx-accent) 28%, var(--fx-line));
   font-weight: 700;
 }
-.settings-nav-group a:focus-visible { outline: 2px solid var(--fx-accent); }
+.settings-content {
+  display: grid;
+  gap: 16px;
+  min-inline-size: 0;
+}
+.settings-page-heading h2 {
+  font-size: clamp(1.5rem, 1.25rem + 1vw, 2rem);
+  line-height: 1.2;
+  text-wrap: balance;
+}
 .settings-restore { display: flex; justify-content: flex-end; border-top: 1px solid var(--fx-line); padding: 12px 20px; }
-.settings-workspace .settings-panel { min-width: 0; }
 .settings-workspace .shortcut-editor { padding: 16px; }
-.settings-subnav .settings-section-select { display: none; }
-@media (max-width: 760px) {
-  .settings-workspace { grid-template-columns: minmax(0, 1fr); gap: 10px; }
-  .settings-subnav { padding: 0; border: 0; }
-  .settings-nav-group { display: none; }
-  .settings-subnav .settings-section-select { display: block; width: 100%; min-height: 44px; font: inherit; }
+@media (min-width: 768px) {
+  .settings-workspace { grid-template-columns: minmax(12.5rem, 15.25rem) minmax(0, 1fr); }
+  .settings-subnav { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 12px; }
+  .settings-nav-group a { padding-inline: 10px; }
 }
 
-.settings-printer-row { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
-.settings-printer-row > label { flex: 1 1 200px; min-width: 0; }
+.settings-print {
+  display: grid;
+  gap: 16px;
+}
+.settings-print-loading { margin: 0; padding: 20px; }
 .settings-print-card {
   display: grid;
   gap: 12px;
   min-width: 0;
-  padding: 16px;
+  padding: clamp(14px, 2.25vw, 24px);
+  background: var(--fx-panel);
+  border: 1px solid var(--fx-line);
+  border-radius: 14px;
+}
+.settings-print-card h3 { margin: 0; color: var(--fx-text); font-size: 1rem; }
+.settings-printer-card {
+  gap: 0;
+  padding: 0;
+}
+.settings-print-current {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px 14px;
+  padding: clamp(14px, 2.5vw, 24px);
+  background: color-mix(in srgb, var(--fx-accent-soft) 38%, var(--fx-panel));
+  border-start-start-radius: 13px;
+  border-start-end-radius: 13px;
+}
+.settings-print-current-copy { display: grid; gap: 3px; line-height: 1.35; overflow-wrap: anywhere; }
+.settings-print-current-copy h3, .settings-print-current-copy p {
+  color: var(--fx-muted);
+  font-size: .875rem;
+}
+.settings-print-current-copy strong { color: var(--fx-text); font-size: clamp(1.125rem, 1rem + .55vw, 1.5rem); }
+.settings-print-icon {
+  display: grid;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  background: var(--fx-accent-soft);
+  color: var(--fx-accent);
+  border-radius: 10px;
+}
+.settings-print-current > .button { grid-column: 1 / -1; }
+.settings-print-current > :is(.settings-print-feedback, .settings-print-error) { grid-column: 1 / -1; }
+.settings-print-form {
+  padding: clamp(14px, 2.5vw, 24px);
+  border-block-start: 1px solid var(--fx-line);
+}
+.settings-print-form, .settings-usb-fields { display: grid; gap: 8px; }
+.settings-print-options {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.settings-print-options a.settings-receipt-link {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  color: var(--fx-text);
+  text-decoration: none;
+}
+.settings-print-options a.settings-receipt-link:hover {
+  background: var(--fx-elevated);
+  border-color: var(--fx-accent);
+}
+.settings-receipt-link-copy { display: grid; gap: 4px; line-height: 1.35; }
+.settings-receipt-link-copy strong { font-size: 1rem; }
+.settings-receipt-link-copy small { color: var(--fx-muted); font-size: .8125rem; }
+.settings-receipt-link > svg { color: var(--fx-accent); }
+.settings-print-connection dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  margin: 0;
+}
+.settings-print-connection dl > div { min-inline-size: 0; }
+.settings-print-connection dt { color: var(--fx-muted); font-size: .8125rem; }
+.settings-print-connection dd {
+  margin: 4px 0 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.settings-usb-fields { padding: 0; margin: 0; border: 0; min-width: 0; }
+.settings-printer-row { display: grid; align-items: end; gap: 8px; }
+.settings-print-field { display: grid; gap: 6px; min-width: 0; font-size: .9375rem; font-weight: 600; }
+.settings-print .settings-print-card :is(.button, select) { min-height: 44px; }
+.settings-print-field :is(select, input[type="file"]) { width: 100%; min-width: 0; font-weight: 400; }
+.settings-view .settings-print-field select {
+  appearance: auto;
+  font-size: 1rem;
+  cursor: pointer;
+}
+.settings-view .settings-print-field select:disabled { cursor: default; }
+.settings-print-hint, .settings-print-feedback, .settings-print-error { margin: 0; overflow-wrap: anywhere; }
+.settings-print-hint, .settings-print-feedback, .settings-print-error { font-size: .875rem; }
+.settings-print-hint { color: var(--fx-muted); }
+.settings-print-feedback { color: var(--fx-accent); }
+.settings-print-feedback:empty { position: absolute; }
+.settings-print-error {
+  padding: 8px 10px;
+  background: var(--fx-danger-soft);
+  color: var(--fx-text);
+  border-inline-start: 2px solid var(--fx-danger);
+  border-radius: 4px;
+}
+.settings-print-advanced {
   border: 1px solid var(--fx-line);
   border-radius: 8px;
 }
-.settings-print-card .button { min-height: 44px; }
-.settings-print-card select { min-height: 44px; }
-.settings-print-card :is(summary, legend) { font-weight: 600; }
-.settings-print-card summary { padding-block: 8px; cursor: pointer; }
-.settings-print-destination {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px 32px;
-  margin: 0;
-  padding-block-start: 12px;
-  border-top: 1px solid var(--fx-line);
+.settings-print-advanced summary {
+  min-height: 44px;
+  padding: 11px 12px;
+  color: var(--fx-text);
+  font-weight: 600;
+  cursor: pointer;
 }
-.settings-print-destination dt { color: var(--fx-muted); font-size: .875em; }
-.settings-print-destination dd { margin: 4px 0 0; overflow-wrap: anywhere; }
-.settings-usb-fields { padding: 0; margin: 0; border: 0; min-width: 0; }
-.settings-usb-fields legend { margin-block-end: 12px; padding: 0; }
-.settings-usb-pair { padding-block: 8px; }
+.settings-print-details { display: grid; justify-items: start; gap: 12px; padding: 4px 12px 12px; }
+.settings-print-details p { margin: 0; overflow-wrap: anywhere; }
+.settings-usb-pair { justify-items: stretch; min-width: 0; }
+.settings-workspace :is(button, select, summary, a, input):focus-visible {
+  outline: 2px solid var(--fx-accent);
+  outline-offset: 2px;
+}
+@media (min-width: 36rem) {
+  .settings-print-current { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .settings-print-current > .button { grid-column: auto; }
+  .settings-printer-row:has(.settings-print-field) { grid-template-columns: minmax(0, 1fr) auto; }
+}
+@media (min-width: 64rem) {
+  .settings-print-options:has(.settings-receipt-link) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 35.999rem) {
+  .settings-print-actions > .button { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .settings-view { animation: none; }
+}
