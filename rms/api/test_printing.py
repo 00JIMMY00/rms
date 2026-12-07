@@ -1,5 +1,7 @@
+import json
+import sys
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 import frappe
 
@@ -7,12 +9,58 @@ from rms.api.printing import (
 	get_print_dispatch_job_permission_query,
 	get_print_dispatch_jobs,
 	has_print_dispatch_job_permission,
+	ignore_job,
+	reprint_job,
 	render_ticket,
 	retry_print_job,
 )
 
 
 class TestPrintDispatchManagement(unittest.TestCase):
+	def test_reprint_cancels_pending_original_after_staging_the_replacement(self):
+		job = frappe._dict(name="JOB", status="Submitted")
+		replacement = {"name": "COPY", "status": "Queued"}
+		steps = Mock()
+		steps.copy.return_value = replacement
+		steps.cancel.return_value = True
+		with (
+			patch("rms.api.printing._job_for_dispatch_action", return_value=job),
+			patch("rms.api.thermal_print.queue_copy", steps.copy),
+			patch("rms.api.print_spooler.cancel_pending_job", steps.cancel),
+			patch("rms.api.printing._close_dispatch", steps.close),
+		):
+			self.assertEqual(reprint_job("JOB", "request"), replacement)
+		self.assertEqual([call[0] for call in steps.mock_calls], ["copy", "cancel", "close"])
+		steps.close.assert_called_once_with(job, "Cancelled", "Replaced by COPY")
+
+	def test_ignore_resolves_cups_before_saving_the_audit_state(self):
+		job = frappe._dict(name="JOB", status="Submitted")
+		with (
+			patch("rms.api.printing._job_for_dispatch_action", return_value=job),
+			patch("rms.api.print_spooler.cancel_pending_job", side_effect=frappe.ValidationError),
+			patch("rms.api.printing._close_dispatch") as close,
+		):
+			with self.assertRaises(frappe.ValidationError):
+				ignore_job("JOB")
+		close.assert_not_called()
+
+	def test_spooler_never_cancels_a_reused_or_processing_job(self):
+		from rms.api.print_spooler import cancel_pending_job
+
+		job = frappe._dict(name="JOB", status="Submitted", spool_job_id=42,
+			destination=json.dumps({"print_method": "System Queue", "queue_name": "Counter"}))
+		cups = MagicMock()
+		cups.IPPError = type("IPPError", (Exception,), {})
+		cups.HTTPError = type("HTTPError", (Exception,), {})
+		connection = cups.Connection.return_value
+		for name, state in (("OTHER", 3), ("JOB", 5)):
+			connection.getJobAttributes.return_value = {
+				"job-name": name, "job-state": state, "job-printer-uri": "ipp://localhost/printers/Counter",
+			}
+			with patch.dict(sys.modules, cups=cups), self.assertRaises(frappe.ValidationError):
+				cancel_pending_job(job)
+			connection.cancelJob.assert_not_called()
+
 	def test_item_cancellation_receipt_identifies_its_table_order(self):
 		job = frappe._dict(
 			document_type="Kitchen Ticket",

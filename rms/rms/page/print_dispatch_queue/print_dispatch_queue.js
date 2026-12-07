@@ -36,7 +36,7 @@ class RMSPrintDispatchQueue {
 			<section class="rms-print-queue-toolbar">
 				<label><span>${__("Store")}</span><select data-filter="store"></select></label>
 				<label><span>${__("Status")}</span><select data-filter="status">
-					<option value="">${__("All statuses")}</option><option>Queued</option><option>Printing</option><option value="Submitted">${__("Submitted")}</option><option>Print dialog requested</option><option>Check printer</option><option>Printed</option><option>Failed</option><option>Cancelled</option>
+					<option value="">${__("All statuses")}</option><option>Queued</option><option>Printing</option><option value="Submitted">${__("Submitted")}</option><option>Print dialog requested</option><option>Check printer</option><option>Printed</option><option>Failed</option><option>Cancelled</option><option value="Ignored">${__("Ignored")}</option>
 				</select></label>
 				<button class="btn btn-primary" data-action="apply">${__("Apply filters")}</button>
 			</section>

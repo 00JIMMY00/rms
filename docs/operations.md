@@ -56,9 +56,13 @@ If CUPS is unreachable before submission, RMS reconnects once and schedules up t
 
 ### Resume a stopped network queue
 
+For raw POS network queues, configure the queue on its CUPS server with `lpadmin -p QUEUE -o printer-error-policy=abort-job`. A failed transfer then ends that individual CUPS job and subsequent jobs can continue when the printer comes back. [CUPS error policies](https://openprinting.github.io/cups/doc/man-lpadmin.html)
+
 When **Print Dispatch Job** shows **CUPS stopped**, open the job to find the server queue, CUPS job ID, and spooler error. Check the queue on the CUPS server with `lpstat -p QUEUE -l` and list its waiting jobs with `lpstat -W not-completed -o QUEUE`. For a separate CUPS instance, set `CUPS_SERVER` to that instance’s host or Unix socket. A queue using `stop-printer` can keep accepting jobs after a delivery error while holding all further output.
 
 After restoring the printer connection, resume the affected queue with `cupsenable QUEUE`. Check that its existing jobs drain. If back-to-back jobs stop the queue again, hold the later jobs in CUPS and release them one at a time after each handoff. Cashiers can switch to an available workstation USB printer for new sales while the server queue is down. Check the paper and the original CUPS job before printing a copy of a receipt still in the network queue. [CUPS queue controls](https://openprinting.github.io/cups/doc/man-cupsenable.html) · [CUPS error policies](https://openprinting.github.io/cups/doc/admin.html)
+
+On a **Print Dispatch Job**, managers can use **Actions → Reprint** to submit a saved slip again. A waiting original is cancelled before the replacement is delivered. **Actions → Ignore** cancels a waiting CUPS job or drops a queued RMS job while keeping its audit record. If the spooler is actively processing a job, wait and refresh before acting.
 
 To commission a register, send a marked bilingual sample and inspect the last line and cut on paper. Submit two slips together, then open their job records to verify FIFO sequence and separate receipts.
 

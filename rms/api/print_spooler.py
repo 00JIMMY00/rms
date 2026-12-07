@@ -73,6 +73,49 @@ def status(names):
 	return results
 
 
+def cancel_pending_job(job):
+	"""Resolve a prior CUPS handoff before replacing or ignoring it."""
+	if job.status not in (SUBMITTED, "Sent to printer"):
+		return False
+	target = json.loads(job.destination or "{}")
+	if target.get("print_method") != "System Queue":
+		return False
+	if not job.spool_job_id:
+		frappe.throw(_("This job has no recorded CUPS job ID. Check the spooler before taking action."))
+
+	import cups
+
+	def live_state():
+		try:
+			attrs = connection.getJobAttributes(job.spool_job_id)
+		except cups.IPPError as error:
+			if error.args[0] in (cups.IPP_NOT_FOUND, cups.IPP_GONE):
+				return None
+			raise
+		if not matches_submission(job, target["queue_name"], attrs):
+			frappe.throw(_("CUPS no longer identifies this job on the recorded queue. Check the spooler."))
+		return attrs.get("job-state")
+
+	try:
+		server = target.get("server")
+		connection = cups.Connection(host=server, port=int(target.get("port") or 631)) if server else cups.Connection()
+		state = live_state()
+		if state == 5:
+			frappe.throw(_("CUPS is processing this job. Wait for it to finish or stop, then refresh."))
+		if state is None or state in (7, 8, 9):
+			return False
+		if state not in (3, 4, 6):
+			frappe.throw(_("CUPS could not confirm whether this job is still pending."))
+		connection.cancelJob(job.spool_job_id)
+		state = live_state()
+		if state not in (None, 7, 8, 9):
+			frappe.throw(_("CUPS is still stopping the original job. Refresh its status and try again."))
+	except (cups.IPPError, cups.HTTPError, RuntimeError, OSError):
+		frappe.throw(_("Could not resolve CUPS job {0}. Check access to the print queue and try again.").format(job.spool_job_id),
+			title=_("CUPS queue unavailable"))
+	return state in (None, 7)
+
+
 def matches_submission(job, queue, attrs):
 	uri = attrs.get("job-printer-uri") or ""
 	if unquote(urlsplit(uri).path.rsplit("/", 1)[-1]) != queue:

@@ -223,6 +223,10 @@ def print_copy(name, request_id):
 	pos.require_pos_action("can_reprint_receipts")
 	original = frappe.get_doc(JOB, name, for_update=True)
 	_can_view(original)
+	return queue_copy(original, request_id)
+
+
+def queue_copy(original, request_id):
 	if local_print.usb_device(original.print_device):
 		frappe.throw(_("Open the source receipt on the USB workstation to print a copy."))
 	if original.status in ACTIVE:

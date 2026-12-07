@@ -1598,3 +1598,8 @@ Processing in CUPS,قيد المعالجة في CUPS
 Cancelled in CUPS,أُلغي في CUPS
 CUPS failed,فشلت المهمة في CUPS
 Checking CUPS job status…,جارٍ التحقق من حالة المهمة في CUPS…
+Ignored,تم التجاهل
+Ignore,تجاهل
+Reprint,إعادة الطباعة
+Print job queued,أضيفت المهمة إلى قائمة الطباعة
+Print job ignored,تم تجاهل مهمة الطباعة

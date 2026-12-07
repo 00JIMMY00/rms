@@ -270,7 +270,10 @@ def drain(endpoint):
 			name = _first_pending(endpoint)
 			if not name:
 				break
-			job = frappe.get_doc(JOB, name)
+			job = frappe.get_doc(JOB, name, for_update=True)
+			if job.status not in ACTIVE:
+				frappe.db.commit()
+				continue
 			if job.next_attempt_at and get_datetime(job.next_attempt_at) > now_datetime():
 				return
 			deliver(job)

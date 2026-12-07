@@ -118,7 +118,7 @@
       "fieldname": "status",
       "fieldtype": "Select",
       "label": "Status",
-      "options": "Queued\nPrinting\nSubmitted\nPrint dialog requested\nPrinted\nCheck printer\nFailed\nCancelled",
+      "options": "Queued\nPrinting\nSubmitted\nPrint dialog requested\nPrinted\nCheck printer\nFailed\nCancelled\nIgnored",
       "default": "Queued",
       "reqd": 1,
       "in_list_view": 1,

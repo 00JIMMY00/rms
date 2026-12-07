@@ -2,6 +2,7 @@ frappe.ui.form.on("Print Dispatch Job", {
 	refresh(frm) {
 		if (frm.is_new()) return;
 		const doc = frm.doc;
+		add_dispatch_actions(frm);
 		const hints = {
 			Submitted: __("The job was handed off for printing. Verify the paper output before requesting a copy."),
 			"Check printer": __("Delivery could not be confirmed. Check the paper and the spooler before requesting a copy."),
@@ -66,3 +67,41 @@ frappe.ui.form.on("Print Dispatch Job", {
 		timeline.append($("<h5>").text(__("Attempt timeline")), $('<div class="table-responsive">').append(table));
 	},
 });
+
+function add_dispatch_actions(frm) {
+	for (const item of frm.rms_dispatch_actions || []) item.closest("li").remove();
+	frm.rms_dispatch_actions = [];
+	if (!["System Manager", "POS Manager"].some(role => frappe.user.has_role(role))) return;
+	const name = frm.doc.name;
+	const request_id = crypto.randomUUID();
+	function add(label, message, method, args, success) {
+		const item = frm.page.add_actions_menu_item(label, () => frappe.confirm(message, async () => {
+			try {
+				const response = await frappe.call({
+					method: "rms.api.printing." + method,
+					args: { name, ...args() },
+					freeze: true,
+					freeze_message: label + "…",
+				});
+				if (response.message) success(response.message);
+			} catch (error) {
+				// Frappe displays the server message.
+			}
+		}));
+		frm.rms_dispatch_actions.push(item);
+	}
+	add(__("Reprint"), __("Check the paper first. Reprint replaces any waiting CUPS job and queues a copy of the saved slip."),
+		"reprint_job", () => ({ request_id }), job => {
+			frappe.show_alert({ message: __("Print job queued"), indicator: "blue" });
+			if (job.name === name) frm.reload_doc();
+			else frappe.set_route("Form", "Print Dispatch Job", job.name);
+		});
+	if (frm.doc.status !== "Ignored") {
+		add(__("Ignore"), __("Ignore this job and cancel it if it is still waiting in CUPS? The audit record is kept."),
+			"ignore_job", () => ({}), () => {
+				frappe.show_alert({ message: __("Print job ignored"), indicator: "blue" });
+				frm.reload_doc();
+			});
+	}
+	frm.page.show_actions_menu();
+}

@@ -4,6 +4,7 @@ from tempfile import NamedTemporaryFile
 
 import frappe
 from frappe import _
+from frappe.utils import now_datetime
 
 
 PRINT_JOB_FIELDS = [
@@ -11,7 +12,7 @@ PRINT_JOB_FIELDS = [
 	"document_name", "attempt_count", "last_error", "queued_at", "printed_at", "next_attempt_at", "format_version",
 	"destination_printer", "delivery_channel", "delivery_phase", "spool_job_id",
 ]
-PRINT_JOB_STATUSES = {"Queued", "Printing", "Printed", "Failed", "Cancelled", "Check printer", "Submitted", "Sent to printer", "Print dialog requested"}
+PRINT_JOB_STATUSES = {"Queued", "Printing", "Printed", "Failed", "Cancelled", "Ignored", "Check printer", "Submitted", "Sent to printer", "Print dialog requested"}
 
 
 def _require_print_manager():
@@ -90,6 +91,63 @@ def retry_print_job(print_job_name):
 	job.retry()
 	return {"name": job.name, "status": job.status, "attempt_count": job.attempt_count,
 		"workstation_usb": bool(job.usb_terminal and frappe.parse_json(job.destination or "{}").get("print_method") == "Browser print dialog")}
+
+
+def _job_for_dispatch_action(name):
+	user, roles = _require_print_manager()
+	job = frappe.get_doc("Print Dispatch Job", name, for_update=True)
+	if user != "Administrator" and "System Manager" not in roles and not _user_has_store_access(user, job.store):
+		frappe.throw(_("You do not have access to this Store."), frappe.PermissionError)
+	if job.status == "Printing":
+		frappe.throw(_("This job is being submitted. Refresh its status before taking action."))
+	return job
+
+
+def _close_dispatch(job, status, phase):
+	now = now_datetime()
+	history = json.loads(job.attempt_history or "[]")
+	history.append(dict(time=str(now), attempt=job.attempt_count, status=status, phase=phase,
+		user=frappe.session.user, spool_job_id=job.spool_job_id))
+	frappe.db.set_value(job.doctype, job.name, dict(
+		status=status, delivery_phase=phase, attempt_history=frappe.as_json(history),
+		completed_at=job.completed_at or now, next_attempt_at=None,
+	))
+	if job.endpoint_key:
+		from rms.print_queue import wake_after_commit
+
+		wake_after_commit(job.endpoint_key)
+
+
+@frappe.whitelist(methods=["POST"])
+def reprint_job(name, request_id):
+	from rms.api import print_spooler, thermal_print
+
+	job = _job_for_dispatch_action(name)
+	if job.status == "Queued":
+		return thermal_print.job_status(job)
+	if job.status == "Cancelled" and (job.delivery_phase or "").startswith("Replaced by "):
+		replacement = job.delivery_phase.removeprefix("Replaced by ")
+		return thermal_print.job_status(thermal_print.status_row(replacement))
+	if job.delivery_phase == "Snapshot failed" and job.status == "Failed":
+		job.retry()
+		return thermal_print.job_status(job)
+	# Stage the replacement in this transaction. The worker only sees it after
+	# the original is resolved and the request commits.
+	replacement = thermal_print.queue_copy(job, request_id)
+	if print_spooler.cancel_pending_job(job):
+		_close_dispatch(job, "Cancelled", "Replaced by " + replacement["name"])
+	return replacement
+
+
+@frappe.whitelist(methods=["POST"])
+def ignore_job(name):
+	from rms.api import print_spooler
+
+	job = _job_for_dispatch_action(name)
+	if job.status != "Ignored":
+		print_spooler.cancel_pending_job(job)
+		_close_dispatch(job, "Ignored", "Ignored by operator")
+	return {"name": job.name, "status": "Ignored"}
 
 
 def process_print_job(print_job_name):
