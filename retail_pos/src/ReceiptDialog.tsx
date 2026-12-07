@@ -57,6 +57,7 @@ export function ReceiptDialog({
   order,
   invoice,
   success = false,
+  conflict,
   initialSlip,
   printable,
   onClose,
@@ -65,6 +66,7 @@ export function ReceiptDialog({
   order: string;
   invoice: string;
   success?: boolean;
+  conflict?: string;
   initialSlip?: LocalSlip;
   printable: boolean;
   onClose: () => void;
@@ -97,6 +99,7 @@ export function ReceiptDialog({
       className="receipt-modal"
       onClose={onClose}
     >
+      {conflict && <p class="order-error" role="alert">{conflict}</p>}
       {success && (
         <div class="success-mark">
           <Icon name="check" size={28} />

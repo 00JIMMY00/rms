@@ -365,3 +365,62 @@ def create_item(store, brand, title, category, uom, rate, maintain_stock=0):
 	doc.default_warehouse = warehouse
 	doc.insert()
 	return doc.name
+
+
+def scan_snapshot(products, profile, store, brand, order_type, returning):
+	"""Build the scoped scanner index once, including alternate-unit and dated batch prices."""
+	items = list({p["item_code"] for p in products if p["item_code"]})
+	scale = {"mask": profile.get("rms_scale_mask"), "decimals": int(profile.get("rms_scale_decimals") or 0)}
+	if not products:
+		return {"products": [], "scale": scale}
+	factors, prices, base_rates, serials = {}, {}, {}, defaultdict(list)
+	if items:
+		for r in frappe.get_all("UOM Conversion Detail", filters={"parenttype": "Item", "parent": ["in", items]},
+			fields=["parent", "uom", "conversion_factor"]):
+			factors[r.parent, r.uom] = r.conversion_factor
+		lists = list({p["price_list"] for p in products if p["price_list"]})
+		if lists:
+			for r in frappe.db.sql("""
+				select item_code, price_list, uom, batch_no, price_list_rate, valid_from, valid_upto from `tabItem Price`
+				where selling=1 and item_code in %(items)s and price_list in %(lists)s
+				and ifnull(customer,'')='' and ifnull(supplier,'')=''
+				and (valid_from is null or valid_from<=%(date)s) and (valid_upto is null or valid_upto>=%(date)s)
+				order by valid_from desc, creation desc
+			""", {"items": items, "lists": lists, "date": nowdate()}, as_dict=True):
+				prices.setdefault((r.item_code, r.price_list, r.uom, r.batch_no or ""), r.price_list_rate)
+				if not r.batch_no and r.valid_from and not r.valid_upto:
+					base_rates.setdefault((r.item_code, r.price_list, r.uom), r.price_list_rate)
+		tracked = [p for p in products if p["has_serial"]]
+		if tracked and profile.get("rms_scan_tracking"):
+			filters = {"item_code": ["in", list({p["item_code"] for p in tracked})]}
+			if not returning:
+				filters.update(status="Active", warehouse=["in", list({p["warehouse"] for p in tracked if p["warehouse"]})])
+			for r in frappe.get_all("Serial No", filters=filters, fields=["name", "item_code", "warehouse", "batch_no"]):
+				serials[r.item_code, None if returning else r.warehouse].append([r.name, r.batch_no])
+	whole_units = {}
+	for p in products:
+		item = p["item_code"]
+		if p["has_options"] or p["has_modifiers"]:
+			p["configuration"] = pos.get_product_configuration(p["name"], store, brand, order_type)
+		batches = batch_options(item, p["warehouse"], returning) if p["has_batch"] else []
+		p["batches"] = batches
+		p["serials"] = serials.get((item, None if returning else p["warehouse"]), [])
+		p["price"] = base_rates.get((item, p["price_list"], p["uom"]), p["price"])
+		units = {}
+		for unit in {p["uom"], *(unit for _, unit in p["barcode_units"])}:
+			if not unit:
+				continue
+			factor = 1 if unit == p["stock_uom"] else factors.get((item, unit))
+			if not factor or factor <= 0 or (unit != p["uom"] and (p["with_recipe"] or p["has_modifiers"])):
+				continue
+			key = (item, p["price_list"], unit)
+			rate = prices.get((*key, ""))
+			if rate is None and p["price"] is not None and p["factor"]:
+				rate = flt(p["price"]) * flt(factor) / flt(p["factor"])
+			if unit not in whole_units:
+				whole_units[unit] = bool(frappe.get_cached_value("UOM", unit, "must_be_whole_number"))
+			units[unit] = {"price": rate, "factor": factor,
+				"whole": whole_units[unit],
+				"batch_rates": {b["name"]: prices[(*key, b["name"])] for b in batches if (*key, b["name"]) in prices}}
+		p["units"] = units
+	return {"products": products, "scale": scale, "scan_tracking": bool(profile.get("rms_scan_tracking"))}

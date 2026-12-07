@@ -245,26 +245,42 @@ def prepare_checkout_receipt(cart: dict, payment_method=None, expected_quote=Non
 	if request:
 		if request.request_id != session.name or request.owner != frappe.session.user:
 			frappe.throw(_("This cart is unavailable."), frappe.PermissionError)
-		if parallel and request.status in ("Queued", "Completed"):
+		if parallel and request.status == "Queued":
+			if not _matches_receipt_request(
+				json.loads(request.data), cart, payments, payment_method, on_account, expected_total, expected_quote
+			):
+				frappe.throw(_("This sale is already queued with different details. Wait for the original checkout and review its invoice."))
 			return dict(checkout=checkout_queue.result(request))
 		if config.local_usb and request.status == "Queued":
 			frappe.throw(_("This invoice is already queued for saving. Resume checkout to check its status."))
+	completed = request and parallel and request.status == "Completed"
 	parallel = parallel and not config.local_usb
-	if cint(automatic) and (not config.rms_auto_receipt or not config.rms_receipt_printer):
+	if not completed and cint(automatic) and (not config.rms_auto_receipt or not config.rms_receipt_printer):
 		frappe.throw(_("Receipt settings changed. Reload the register."))
 	prior = frappe.db.get_value("POS Invoice", {"rms_retail_key": cart_key},
-		["name", "rms_retail_session", "docstatus", "modified", "rounded_total", "rms_retail_cart"],
+		["name", "rms_retail_session", "docstatus", "modified"],
 		as_dict=True, for_update=True)
 	if prior:
 		if prior.rms_retail_session != session.name or prior.docstatus == 2:
 			frappe.throw(_("This cart is unavailable."))
-		scope(frappe.get_doc("POS Invoice", prior.name))
+		invoice = frappe.get_doc("POS Invoice", prior.name)
+		scope(invoice)
 		if prior.docstatus == 1:
-			# A retry after a lost save response still passes save's request-hash check.
-			return _saved_receipt_result(json.loads(prior.rms_retail_cart), prior.rounded_total, payment_method)
+			snapshot = json.loads(invoice.rms_retail_cart)
+			if not _matches_receipt_request(
+				_posted_checkout(invoice, snapshot), cart, payments, payment_method, on_account, expected_total, expected_quote
+			):
+				_saved_checkout_conflict(invoice)
+			if completed:
+				if json.loads(request.output)["pos_invoice"] != invoice.name:
+					frappe.throw(_("This cart is unavailable."))
+				return dict(checkout=checkout_queue.result(request))
+			return _saved_receipt_result(snapshot, invoice.rounded_total, payment_method)
 		if cart.get("name") != prior.name or cart.get("modified") != str(prior.modified):
 			frappe.throw(_("This cart changed. Resume it from the cart list."))
 	elif cart.get("name"):
+		frappe.throw(_("The saved invoice could not be found."))
+	if completed:
 		frappe.throw(_("The saved invoice could not be found."))
 
 	if config.local_usb and request and request.status == "Failed":
@@ -287,10 +303,7 @@ def prepare_checkout_receipt(cart: dict, payment_method=None, expected_quote=Non
 	invoice.pos_profile = session.pos_profile
 	profile = frappe.get_cached_doc("POS Profile", session.pos_profile)
 	configure_invoice_items(model, invoice, profile)
-	rows = frappe.parse_json(payments) if payments is not None else (
-		[dict(mode_of_payment=payment_method, amount=due)] if due else [])
-	if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
-		frappe.throw(_("Choose valid payment rows."))
+	rows = _receipt_payment_rows(payments, payment_method, due)
 	credit, due_date, change = _checkout_tender(model, invoice, profile, session, cart, rows, due, True, on_account)
 	invoice.set("payments", [])
 	for row in rows:
@@ -352,7 +365,61 @@ def _cart_hash_fields(snapshot, loyalty):
 		"brand", "order_type", "order_notes", *(("invoice_details",) if snapshot.get("invoice_details") else ()),
 		"pendingDiscount", *(("loyalty_points", "loyalty_value", "loyalty_program") if loyalty else ()), "lines",
 	)
-	return {field: snapshot.get(field) for field in fields}
+	values = {field: snapshot.get(field) for field in fields}
+	values["lines"] = [{k: v for k, v in line.items() if k != "customFields"} for line in snapshot["lines"]]
+	return values
+
+
+def _saved_checkout_conflict(invoice):
+	frappe.local.response["rms_existing_invoice"] = invoice.name
+	methods = ", ".join(row.mode_of_payment for row in invoice.payments if row.amount)
+	name = frappe.utils.escape_html(invoice.name)
+	if methods:
+		message = _("This sale was already saved as {0} using {1}. Review the saved invoice before continuing.").format(
+			name, frappe.utils.escape_html(methods)
+		)
+	else:
+		message = _("This sale was already saved as {0}. Review the saved invoice before continuing.").format(name)
+	frappe.throw(message)
+
+
+def _receipt_payment_rows(payments, payment_method, due):
+	rows = frappe.parse_json(payments) if payments is not None else (
+		[dict(mode_of_payment=payment_method, amount=due)] if due else [])
+	if not isinstance(rows, list) or any(
+		not isinstance(row, dict) or not isinstance(row.get("mode_of_payment"), str) for row in rows
+	):
+		frappe.throw(_("Choose valid payment rows."))
+	return rows
+
+
+def _posted_checkout(invoice, snapshot):
+	# POS Invoice keeps the original tenders and credit at sale. Later
+	# customer settlements apply to the consolidated Sales Invoice.
+	if not snapshot.get("_pricing", {}).get("quote_hash"):
+		_saved_checkout_conflict(invoice)
+	return dict(
+		cart=snapshot, payments=[row for row in invoice.payments if row.amount],
+		on_account=bool(invoice.outstanding_amount), expected_total=invoice.rounded_total,
+		expected_quote=snapshot["_pricing"]["quote_hash"],
+	)
+
+
+def _matches_receipt_request(original, cart, payments, payment_method, on_account, expected_total, expected_quote):
+	def tenders(payment_rows):
+		return sorted((row.get("mode_of_payment"), retail_credit.money(row.get("amount"))) for row in payment_rows)
+
+	saved_cart = original["cart"]
+	due = original["expected_total"]
+	rows = _receipt_payment_rows(payments, payment_method, due)
+	cart_fields = _cart_hash_fields(cart, cart.get("loyalty_points"))
+	return (
+		cart_fields == _cart_hash_fields(saved_cart, saved_cart.get("loyalty_points"))
+		and tenders(rows) == tenders(original["payments"])
+		and bool(cint(on_account)) == bool(cint(original.get("on_account")))
+		and (expected_total is None or retail_credit.money(expected_total) == retail_credit.money(due))
+		and (not expected_quote or expected_quote == original["expected_quote"])
+	)
 
 
 def _saved_receipt_result(snapshot, due, payment_method):
@@ -505,12 +572,28 @@ def save(
 	if prior:
 		if prior.rms_retail_session != session.name or prior.docstatus == 2:
 			frappe.throw(_("This cart is unavailable."))
-		same_request = json.loads(prior.rms_retail_cart or "{}").get("_request_hash") == request_hash
+		saved_cart = json.loads(prior.rms_retail_cart or "{}")
+		same_request = saved_cart.get("_request_hash") == request_hash
 		if same_request and not checkout and prior.docstatus == 0:
 			return load(prior.name)
-		if same_request and prior.docstatus == 1 and checkout:
+		if prior.docstatus == 1 and checkout:
 			invoice = frappe.get_doc("POS Invoice", prior.name)
 			scope(invoice)
+			if not same_request:
+				# Equivalent tender rows can arrive in a different order or JSON
+				# number format, or from a different checkout shortcut.
+				original = _posted_checkout(invoice, saved_cart)
+				pricing = frappe._dict(saved_cart["_pricing"])
+				if (
+					(expected_total is None and not fast_checkout)
+					or (credit_due_date and str(credit_due_date) != str(invoice.due_date))
+					or not retail_pricing.matches_reviewed_currency(pricing, expected_currency, expected_rate)
+					or not _matches_receipt_request(
+						original, cart, payments, fast_payment_method,
+						bool(credit_due_date) or cint(on_account), expected_total, expected_quote,
+					)
+				):
+					_saved_checkout_conflict(invoice)
 			return _checkout_result(invoice, session, print_requested=print_requested, auto_print=False, local_receipt=not fast_checkout or print_requested)
 		if prior.docstatus or cart.get("name") != prior.name or str(prior.modified) != cart.get("modified"):
 			frappe.throw(_("This cart changed. Resume it from the cart list."))

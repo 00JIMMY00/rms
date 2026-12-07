@@ -14,6 +14,18 @@ function errorText(
   return typeof body.message === "string" ? body.message : body.exc_type || fallback;
 }
 
+export class RpcError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
+
+export class SavedInvoiceConflict extends Error {
+  constructor(message: string, readonly invoice: string) {
+    super(message);
+  }
+}
+
 export async function rpc<T>(method: string, args: Record<string, unknown> = {}, workstationUSB = window.rmsLocalPrint?.enabled()): Promise<T> {
   const path = method.includes(".") ? method : "rms.api.pos." + method;
   const response = await fetch("/api/method/" + path, {
@@ -31,12 +43,15 @@ export async function rpc<T>(method: string, args: Record<string, unknown> = {},
     body: JSON.stringify(args),
   });
   const body = await response.json().catch(() => {
-    throw new Error(
-      response.ok ? "The register received an unreadable server response." : response.statusText
+    throw new RpcError(
+      response.ok ? "The register received an unreadable server response." : response.statusText, response.status
     );
   });
   if (!response.ok || body.exc_type || body.exc) {
-    throw new Error(errorText(body, response.statusText || "Request failed"));
+    const message = errorText(body, response.statusText || "Request failed");
+    if (typeof body.rms_existing_invoice === "string" && body.rms_existing_invoice)
+      throw new SavedInvoiceConflict(message, body.rms_existing_invoice);
+    throw new RpcError(message, response.status);
   }
   if ((body.message?.workstation_usb && body.message?.name && body.message?.status) || body.message?.job?.workstation_usb ||
       body.message?.checkout?.job?.workstation_usb || body.message?.print_job?.workstation_usb) {

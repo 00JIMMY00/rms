@@ -120,12 +120,14 @@ export function ProductDialog({
   onClose,
   onAdd,
   editing,
+  localConfig,
 }: DialogProps & {
   config: ProductConfig;
   context: OrderContext;
   currency: string;
   onAdd: (line: CartLine) => void;
   editing?: CartLine;
+  localConfig?: (name: string, uom?: string, batch?: string) => ProductConfig;
 }) {
   const t = translator(lang);
   const [path, setPath] = useState([config]);
@@ -147,7 +149,7 @@ export function ProductDialog({
     if (!name) return;
     setLoading(true);
     try {
-      setPath([...branch, await getConfig(name, context)]);
+      setPath([...branch, localConfig ? localConfig(name) : await getConfig(name, context)]);
     } catch (e) {
       setError(message(e));
     } finally {
@@ -266,7 +268,7 @@ export function ProductDialog({
         {leaf.has_batch && <label>{t("Batch","التشغيلة")}
           <select class="input" required value={batch} disabled={loading} onChange={async e=>{
             const value=e.currentTarget.value;setBatch(value);setLoading(true);setError("");
-            try {const updated=await getConfig(leaf.name,context,leaf.uom,value);setPath([...path.slice(0,-1),updated]);}
+            try {const updated=localConfig ? localConfig(leaf.name,leaf.uom,value) : await getConfig(leaf.name,context,leaf.uom,value);setPath([...path.slice(0,-1),updated]);}
             catch(e){setError(message(e));setBatch("");}finally{setLoading(false);}
           }}>
             <option value="">{t("Select batch","اختَر التشغيلة")}</option>

@@ -123,9 +123,9 @@ export interface ShellProps {
   allowed?: Partial<Record<ShellAction, boolean>>;
   onAction(action: ShellAction): void;
   onAdd(product: ShellProduct): void;
-  onSearch(code:string):Promise<ShellProduct[]>;
   canScan: boolean;
-  onScan(code:string, fallback?:ShellProduct):Promise<string|undefined>;
+  loadingScanner: boolean;
+  onScan(code:string, fallback?:ShellProduct):string|undefined;
   onCreateItem?():void;
   onQuantity(id: string, qty: number): void;
   onInspect?(id:string):void;
@@ -763,7 +763,6 @@ function Register({
   const [searchOpen, setSearchOpen] = useState(false);
   const [selected, setSelected] = useState(0);
   const [scanFeedback, setScanFeedback] = useState<{ title: string; token: number }>();
-  const [remote, setRemote] = useState<{ text:string; rows:ShellProduct[] }>();
   const [columnsOpen, setColumnsOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [isNarrow, setIsNarrow] = useState(() => matchMedia("(max-width: 899px)").matches);
@@ -863,31 +862,13 @@ function Register({
       commands.push({ label, description, icon, shortcut, run: () => p.onAction(action) });
   }
   const text = query.trim().toLocaleLowerCase();
-  const localMatches = useMemo(
-    () =>
-      text
-        ? p.products.filter(
-            (item) =>
-              item.title.toLocaleLowerCase().includes(text) ||
-              item.name.toLocaleLowerCase().includes(text) ||
-              item.item_code?.toLocaleLowerCase().includes(text) ||
-              item.description?.toLocaleLowerCase().includes(text) ||
-              item.barcodes?.some((code) => code.includes(text))
-          )
-        : p.products,
-    [p.products, text]
-  );
-  useEffect(() => {
-    if (text.length < 2 || localMatches.length) return;
-    let active = true;
-    const timer = setTimeout(() => {
-      p.onSearch(text).then(rows => {
-        if (active) setRemote({ text, rows });
-      }).catch(() => { if (active) setRemote(undefined); });
-    }, 220);
-    return () => { active = false; clearTimeout(timer); };
-  }, [text, localMatches, p.store]);
-  const matches = localMatches.length || remote?.text !== text ? localMatches : remote.rows;
+  const searchIndexText = useMemo(() => p.products.map(item =>
+    [item.title, item.name, item.item_code, item.description, ...(item.barcodes || [])]
+      .filter(Boolean).join("\n").toLocaleLowerCase()
+  ), [p.products]);
+  const matches = useMemo(() => text
+    ? p.products.filter((_, i) => searchIndexText[i].includes(text))
+    : p.products, [p.products, searchIndexText, text]);
   const options = matches.slice(0, 8);
   const searchIndex = Math.max(0, Math.min(options.length - 1, selected));
   const searchActive = searchOpen && Boolean(text);
@@ -943,23 +924,21 @@ function Register({
     setSelected(0);
   }
   useEffect(()=>{if(!scanFeedback)return; const timer=setTimeout(()=>setScanFeedback(undefined),1800); return ()=>clearTimeout(timer);},[scanFeedback]);
-  async function scanProduct(code: string, fallback?: ShellProduct) {
-    const title = await p.onScan(code, fallback);
+  function scanProduct(code: string, fallback?: ShellProduct) {
+    const title = p.onScan(code, fallback);
     if (title) setScanFeedback({ title, token: Date.now() });
   }
   function submitSearch() {
-    if (!text || p.busy) return;
+    if (!text || !p.canScan) return;
     const item = /^\d+$/.test(text) ? undefined : options[searchIndex];
     void scanProduct(query.trim(), item);
     setQuery("");setSelected(0);
   }
-  useKeyboardScanner(search, p.canScan && !p.busy && !p.dialogOpen && !columnsOpen && !commandsOpen && !mobileOpen, (code, submit) => {
-    setQuery(code);
+  useKeyboardScanner(search, p.canScan && !p.dialogOpen && !columnsOpen && !commandsOpen && !mobileOpen, (code, submit) => {
+    setQuery(submit ? "" : code);
     setSelected(0);
     setSearchOpen(!submit);
-    if (submit) {
-      void scanProduct(code).finally(() => setQuery((current) => current === code ? "" : current));
-    }
+    if (submit) void scanProduct(code);
   });
   return (
     <>
@@ -972,6 +951,7 @@ function Register({
           <Icon name="search" size={17} />
           <input
             ref={search}
+            disabled={p.loadingScanner}
             role="combobox"
             aria-autocomplete="list"
             aria-controls="product-search-results"
@@ -1045,7 +1025,12 @@ function Register({
           >
             <Icon name="barcode" size={19} />
           </button>
-          {scanFeedback && !searchActive && <div class="scan-feedback" role="status"><Icon name="barcode" size={14}/><span>{scanFeedback.title}</span></div>}
+          {!searchActive && (p.loadingScanner || scanFeedback) && (
+            <div class="scan-feedback" role="status">
+              <Icon name="barcode" size={14}/>
+              <span>{p.loadingScanner ? t("Loading barcode catalog…", "جارٍ تحميل دليل الباركود…") : scanFeedback?.title}</span>
+            </div>
+          )}
           {searchActive && (
             <div
               id="product-search-results"

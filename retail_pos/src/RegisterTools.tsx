@@ -442,6 +442,8 @@ function LocalPrinterSettings({store, active: useUSB, t}: {
 }
 
 type Balance = { method: string; opening?: number; expected: number; actual?: number };
+type ShiftCheckout = {name: string; status: "Queued" | "Failed"; reference_docname: string; modified: string;
+  error?: string; customer?: string; total?: number; currency?: string};
 export function SessionDialog({
   ws,
   lang,
@@ -461,22 +463,34 @@ export function SessionDialog({
   const session = boot.session;
   const t = translate(lang);
   const [rows, setRows] = useState<Balance[]>([]);
+  const [checkouts, setCheckouts] = useState<ShiftCheckout[]>([]);
+  const [reviewed, setReviewed] = useState<Record<string, string>>({});
   const [counts, setCounts] = useState<Record<string, string>>({});
   const [busy, working] = useState(false);
   const [error, showError] = useState("");
   const [retry, again] = useState(0);
   useEffect(() => {
-    let current = true;
     setRows([]);
     setCounts({});
+    setCheckouts([]);
+    setReviewed({});
     showError("");
+  }, [session?.name, boot.store?.name]);
+  useEffect(() => {
+    let current = true;
+    let timer: ReturnType<typeof setTimeout>;
     if (session && boot.store) {
-      rpc<Balance[]>("rms.api.retail_register.balances", { store: boot.store.name })
+      rpc<{balances: Balance[]; checkouts: ShiftCheckout[]}>("rms.api.retail_register.balances", {
+        store: boot.store.name, include_checkouts: 1,
+      })
         .then((result) => {
           if (!current) return;
-          setRows(result);
+          setRows(result.balances);
+          setCheckouts(result.checkouts);
           if (session.status === "Closing")
-            setCounts(Object.fromEntries(result.map((r) => [r.method, String(r.actual ?? "")])));
+            setCounts(Object.fromEntries(result.balances.map((r) => [r.method, String(r.actual ?? "")])));
+          if (result.checkouts.some(row => row.status === "Queued"))
+            timer = setTimeout(() => again(n => n + 1), 3000);
         })
         .catch((e) => {
           if (current) showError(e.message);
@@ -484,11 +498,26 @@ export function SessionDialog({
     } else setCounts(Object.fromEntries((profile?.payments || []).map((r) => [r.mode_of_payment, "0"])));
     return () => {
       current = false;
+      clearTimeout(timer);
     };
   }, [session?.name, boot.store?.name, retry]);
   const methods = session
     ? rows.map((r) => r.method)
     : (profile?.payments || []).map((r) => r.mode_of_payment);
+  const unresolved = checkouts.some(row => row.status === "Queued" || reviewed[row.name] !== row.modified);
+  const retryCheckout = async (row: ShiftCheckout) => {
+    if (!boot.store || busy) return;
+    working(true);
+    showError("");
+    try {
+      await rpc("rms.api.retail_register.retry_failed_checkout", {store: boot.store.name, name: row.name, modified: row.modified});
+    } catch (e) {
+      showError(e instanceof Error ? e.message : String(e));
+    } finally {
+      again(n => n + 1);
+      working(false);
+    }
+  };
   const submit = async () => {
     if (busy || !boot.store || !methods.length) return;
     working(true);
@@ -500,6 +529,9 @@ export function SessionDialog({
         const result = await rpc<{ status: string; message?: string }>("close_session", {
           session_name: session.name,
           actual_amounts: amounts,
+          reviewed_checkouts: Object.fromEntries(checkouts
+            .filter(row => row.status === "Failed" && reviewed[row.name] === row.modified)
+            .map(row => [row.name, row.modified])),
         });
         message =
           result.status === "Closing"
@@ -509,6 +541,7 @@ export function SessionDialog({
       await onChanged(message);
     } catch (e) {
       showError(e instanceof Error ? e.message : String(e));
+      if (session) again(n => n + 1);
     } finally {
       working(false);
     }
@@ -585,6 +618,24 @@ export function SessionDialog({
             </label>
           );
         })}
+        {checkouts.length > 0 && <section aria-live="polite">
+          <strong>{t("Retail checkouts to resolve", "عمليات بيع تحتاج إلى مراجعة")} ({checkouts.length})</strong>
+          {checkouts.map(row => <div key={row.name}>
+            <p><strong>{row.reference_docname}</strong> {row.customer && <>· {row.customer} </>}
+              {row.total != null && <>· {Number(row.total).toFixed(2)} {row.currency} </>}
+              · {row.status === "Queued" ? t("Saving invoice…", "جارٍ حفظ الفاتورة…") :
+              row.error || t("Invoice save failed", "تعذّر حفظ الفاتورة")}</p>
+            {row.status === "Failed" && <>
+              <button type="button" class="button secondary" disabled={busy}
+                onClick={() => void retryCheckout(row)}>{t("Retry invoice save", "إعادة محاولة حفظ الفاتورة")}</button>
+              <label><input type="checkbox" disabled={busy} checked={reviewed[row.name] === row.modified}
+                onChange={e => setReviewed({...reviewed, [row.name]: e.currentTarget.checked ? row.modified : ""})} />
+                {t("I collected no payment for this sale. Cancel this checkout when I close the shift.",
+                   "لم أستلم أي دفعة لهذه العملية. ألغِ عملية البيع عند إغلاق الوردية.")}
+              </label>
+            </>}
+          </div>)}
+        </section>}
         {dirty && session && (
           <p role="alert">
             {t(
@@ -594,7 +645,7 @@ export function SessionDialog({
           </p>
         )}
         {error && <p role="alert">{error}</p>}
-        {session && !rows.length && (
+        {session && (!rows.length || checkouts.length > 0 || error) && (
           <button type="button" class="button secondary" onClick={() => again(retry + 1)}>
             {t("Refresh balances", "تحديث الأرصدة")}
           </button>
@@ -604,6 +655,7 @@ export function SessionDialog({
           disabled={
             !methods.length ||
             busy ||
+            unresolved ||
             !!(session && dirty) ||
             (!session && !boot.permissions.can_checkout)
           }

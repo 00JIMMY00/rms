@@ -3,6 +3,7 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import flt, now_datetime
 
+from rms import checkout_queue
 from rms.streaming_replica import upstream, validate as validate_replica
 
 from rms.utils import get_business_date
@@ -215,6 +216,13 @@ class CashierSession(Document):
 		if previous.status == "Closing" and self.status not in ("Closing", "Closed"):
 			frappe.throw(_("A session being closed cannot return to Open."))
 
+		if previous.status == "Open" and self.status == "Closing":
+			# Document.save has locked the session, as have checkout staging and its worker.
+			checkouts = self.unresolved_retail_checkouts(for_update=True)
+			if checkouts:
+				references = ", ".join(row.reference_docname for row in checkouts)
+				frappe.throw(_("Resolve {0} retail checkout(s) before closing this shift. Refresh shift reconciliation to see their status. {1}").format(len(checkouts), references))
+
 		if self.status == "Closed":
 			if not self.pos_opening_entry or not self.pos_closing_entry:
 				frappe.throw(_("Link the standard ERPNext POS Opening and Closing Entries before closing the session."))
@@ -232,11 +240,36 @@ class CashierSession(Document):
 			if not self.closed_at:
 				self.closed_at = now_datetime()
 
-	def begin_closing(self):
+	def unresolved_retail_checkouts(self, *, for_update=False, include_payload=False):
+		fields = ["name", "reference_docname", "modified", "status", "error"]
+		if include_payload:
+			fields.append("data")
+		requests = frappe.db.get_values(checkout_queue.REQUEST, {
+			"integration_request_service": checkout_queue.SERVICE, "request_id": self.name,
+			"status": ["in", ["Queued", "Failed"]],
+		}, fields, as_dict=True, order_by="creation asc", for_update=for_update)
+		# A cashier can recover a failed F4 checkout with a direct F1 save.
+		prefix = checkout_queue.SERVICE + "-"
+		keys = [row.name.removeprefix(prefix) for row in requests if row.status == "Failed"]
+		posted = set(frappe.db.get_values("POS Invoice", {
+			"rms_retail_key": ["in", keys], "rms_retail_session": self.name, "docstatus": 1,
+		}, "rms_retail_key", pluck=True, for_update=for_update)) if keys else set()
+		return [row for row in requests if row.status == "Queued" or row.name.removeprefix(prefix) not in posted]
+
+	def begin_closing(self, reviewed_checkouts=None):
 		frappe.db.sql("select name from `tabCashier Session` where name = %s for update", self.name)
 		self.reload()
 		if self.status != "Open":
 			frappe.throw(_("Only an Open session can begin closing."))
+		if reviewed_checkouts:
+			failed = {row.name: str(row.modified) for row in self.unresolved_retail_checkouts(for_update=True)
+				if row.status == "Failed"}
+			if not isinstance(reviewed_checkouts, dict) or any(
+				name not in failed or failed[name] != version for name, version in reviewed_checkouts.items()
+			):
+				frappe.throw(_("A reviewed checkout has changed. Refresh shift reconciliation."))
+			for name in reviewed_checkouts:
+				frappe.db.set_value(checkout_queue.REQUEST, name, "status", "Cancelled")
 		if frappe.db.exists("POS Invoice", {"rms_retail_session": self.name, "docstatus": 0}):
 			frappe.throw(_("Finish or discard held retail invoices before closing."))
 		self.validate_no_open_orders()
@@ -252,3 +285,7 @@ class CashierSession(Document):
 			frappe.throw(_("The session must be in Closing status."))
 		self.status = "Closed"
 		self.save(ignore_permissions=True)
+
+
+def on_doctype_update():
+	frappe.db.add_index("Integration Request", ["request_id", "integration_request_service", "status"], "rms_shift_checkout")

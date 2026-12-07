@@ -619,6 +619,11 @@ def get_default_pos_store(allowed_stores, user=None):
 
 @frappe.whitelist()
 def get_catalog(store, brand, order_type, category=None, search=None, limit=100, include_descendants=1, full_menu=0):
+	return _catalog_rows(store, brand, order_type, category, search, limit, include_descendants, full_menu)
+
+
+def _catalog_rows(store, brand, order_type, category=None, search=None, limit=100, include_descendants=1,
+		full_menu=0, scan_snapshot=False):
 	require_pos_role()
 	assert_store_access(store)
 	if brand not in {row["name"] for row in get_brands(store)}:
@@ -671,7 +676,7 @@ def get_catalog(store, brand, order_type, category=None, search=None, limit=100,
 		limit_page_length=0 if cint(full_menu) else min(max(int(limit), 1), 200),
 	)
 	children = {field: {} for field in ('selling_prices', 'store_availability', 'store_order_type_exclusions')}
-	names = [row.name for row in products if row.name not in option_products and not (row.is_modifier and not row.can_be_sold_separately)]
+	names = [row.name for row in products if (scan_snapshot or row.name not in option_products) and not (row.is_modifier and not row.can_be_sold_separately)]
 	if not names:
 		return []
 	for field, doctype, fields in (
@@ -682,10 +687,12 @@ def get_catalog(store, brand, order_type, category=None, search=None, limit=100,
 		for row in frappe.get_all(doctype, filters={'parent':['in',names], 'parenttype':'Selling Product', 'parentfield':field}, fields=fields):
 			children[field].setdefault(row.parent, []).append(row)
 	category_titles = {row.name: row.title for row in frappe.get_all('Product Category', filters={'name':['in',list(category_ids)]}, fields=['name','title'])}
+	price_lists = {}
+	currency = None
 	result = []
 	for product in products:
 		# Option products are selected from their parent product's option dialog.
-		if product.name in option_products:
+		if product.name in option_products and not scan_snapshot:
 			continue
 		if product.is_modifier and not product.can_be_sold_separately:
 			continue
@@ -697,11 +704,21 @@ def get_catalog(store, brand, order_type, category=None, search=None, limit=100,
 		if any(row.store == store and row.order_type == order_type for row in doc.store_order_type_exclusions):
 			continue
 		price = None
-		if not doc.has_options:
+		if scan_snapshot and not doc.has_options:
+			# The scan snapshot loads dated item rates for all these lists in one query.
+			rule = doc.matching_price_rule(store, order_type, brand)
+			if rule or doc.selling_price is not None:
+				conditions = {field: rule.get(field) or "" for field in ("store", "order_type", "restaurant_brand")} if rule else {}
+				key = tuple(conditions.items())
+				if key not in price_lists:
+					currency = currency or doc.get_price_currencies(store)[0]
+					price_lists[key] = doc.get_price_list_name(conditions, currency)
+				price = {"selling_price": rule.selling_price if rule else doc.selling_price, "price_list": price_lists[key]}
+		elif not doc.has_options:
 			price = doc.resolve_price(store, order_type, brand, strict=False)
 		category_title = category_titles.get(product.product_category)
 		must_be_whole_number = frappe.get_cached_value("UOM", product.uom, "must_be_whole_number") if product.uom else 0
-		result.append({**{key: value for key, value in product.items() if key not in ("item", "selling_price")}, "category_title": category_title, "barcode_match": product.item in barcode_items,
+		result.append({**{key: value for key, value in product.items() if key not in ("item", "selling_price")}, **({"option_only": product.name in option_products} if scan_snapshot else {}), "category_title": category_title, "barcode_match": product.item in barcode_items,
 			"must_be_whole_number": bool(must_be_whole_number), "price": price["selling_price"] if price else None,
 			"price_list": price["price_list"] if price else None})
 	return result
@@ -1371,7 +1388,7 @@ def open_session(store, opening_amounts=None):
 
 
 @frappe.whitelist()
-def close_session(session_name, actual_amounts=None):
+def close_session(session_name, actual_amounts=None, reviewed_checkouts=None):
 	require_pos_role()
 	doc = frappe.get_doc("Cashier Session", session_name, for_update=True)
 	assert_store_access(doc.store)
@@ -1388,7 +1405,7 @@ def close_session(session_name, actual_amounts=None):
 			return {"name": doc.name, "status": doc.status, "pos_closing_entry": doc.pos_closing_entry, "closed_at": doc.closed_at}
 	else:
 		if doc.status == "Open":
-			doc.begin_closing()
+			doc.begin_closing(frappe.parse_json(reviewed_checkouts) if reviewed_checkouts else None)
 		for row in doc.payments:
 			row.actual_amount = actual_amounts[row.mode_of_payment]
 		doc.save(ignore_permissions=True)

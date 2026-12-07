@@ -61,10 +61,14 @@ def context(customer, session, date=None, price_list=None):
 	)
 
 
-def validate_reviewed_currency(context, currency, rate):
+def matches_reviewed_currency(context, currency, rate):
 	if not currency and not rate and context.currency == context.base_currency:
-		return
-	if currency != context.currency or flt(rate, 9) != flt(context.conversion_rate, 9):
+		return True
+	return currency == context.currency and flt(rate, 9) == flt(context.conversion_rate, 9)
+
+
+def validate_reviewed_currency(context, currency, rate):
+	if not matches_reviewed_currency(context, currency, rate):
 		frappe.throw(_("The invoice currency or exchange rate changed. Review checkout again."))
 
 

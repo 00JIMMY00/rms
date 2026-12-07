@@ -299,9 +299,7 @@ class SellingProduct(Document):
 			}
 		).insert(ignore_permissions=True)
 
-	def resolve_price(self, store, order_type, restaurant_brand, strict=True, *, include_source=False, date=None):
-		"""Return the applicable price list; the lowest numeric Priority wins."""
-		date = date or frappe.utils.nowdate()
+	def matching_price_rule(self, store, order_type, restaurant_brand):
 		matches = []
 		for row in self.selling_prices:
 			if row.store and row.store != store:
@@ -312,34 +310,19 @@ class SellingProduct(Document):
 				continue
 			specificity = sum(bool(value) for value in (row.store, row.order_type, row.restaurant_brand))
 			matches.append((row.priority, -specificity, row.name or "", row))
+		return min(matches)[-1] if matches else None
 
-		if matches:
-			row = min(matches)[-1]
-			currency = self.get_price_currencies(store)[0]
-			conditions = {
-				"store": row.store or "",
-				"order_type": row.order_type or "",
-				"restaurant_brand": row.restaurant_brand or "",
-			}
-			price_list = self.get_price_list_name(conditions, currency)
-			rate = frappe.db.get_value(
-				"Item Price",
-				{"item_code": self.item, "price_list": price_list, "uom": self.uom, "selling": 1,
-					"batch_no": ["is", "not set"], "customer": ["is","not set"], "supplier": ["is","not set"],
-					"valid_upto": ["is","not set"], "valid_from": ["<=", date]},
-				"price_list_rate",
-			)
-			price = {"selling_price": rate if rate is not None else row.selling_price, "price_list": price_list}
-			if include_source:
-				price["source_row"] = row.name
-			return price
-
+	def resolve_price(self, store, order_type, restaurant_brand, strict=True, *, include_source=False, date=None):
+		"""Return the applicable price list; the lowest numeric Priority wins."""
+		date = date or frappe.utils.nowdate()
+		row = self.matching_price_rule(store, order_type, restaurant_brand)
 		currency = self.get_price_currencies(store)[0]
-		if self.selling_price is None:
+		if not row and self.selling_price is None:
 			if strict:
 				frappe.throw(_("No Selling Price matches this Store, Order Type, and Brand."))
 			return None
-		price_list = self.get_price_list_name({}, currency)
+		conditions = {field: row.get(field) or "" for field in ("store", "order_type", "restaurant_brand")} if row else {}
+		price_list = self.get_price_list_name(conditions, currency)
 		rate = frappe.db.get_value(
 			"Item Price",
 			{"item_code": self.item, "price_list": price_list, "uom": self.uom, "selling": 1,
@@ -347,7 +330,10 @@ class SellingProduct(Document):
 					"valid_upto": ["is","not set"], "valid_from": ["<=", date]},
 			"price_list_rate",
 		)
-		return {"selling_price": rate if rate is not None else self.selling_price, "price_list": price_list}
+		price = {"selling_price": rate if rate is not None else (row.selling_price if row else self.selling_price), "price_list": price_list}
+		if include_source and row:
+			price["source_row"] = row.name
+		return price
 
 	def validate_option_attribute(self):
 		if not self.has_options or not self.option_attribute:

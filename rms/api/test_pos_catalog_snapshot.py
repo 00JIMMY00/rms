@@ -1,11 +1,11 @@
 import unittest
 from contextlib import ExitStack
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import frappe
 
-from rms.api.pos import get_catalog
+from rms.api.pos import _catalog_rows, get_catalog
 
 
 class TestPOSCatalogSnapshot(unittest.TestCase):
@@ -48,6 +48,21 @@ class TestPOSCatalogSnapshot(unittest.TestCase):
 			self.assertTrue(all("item" not in row for row in rows))
 		self.role.assert_called()
 		self.access.assert_called_with("Maadi")
+
+	def test_scanner_preloads_all_products_with_one_shared_price_list_lookup(self):
+		currency = Mock(return_value=["EGP"])
+		price_list = Mock(return_value="Retail Price")
+		rule = frappe._dict(selling_price=9, store="Maadi")
+		def make_product(data):
+			return SimpleNamespace(**data, matching_price_rule=lambda *_: rule,
+				get_price_currencies=currency, get_price_list_name=price_list)
+		with patch.object(frappe, "get_doc", side_effect=make_product):
+			rows = _catalog_rows("Maadi", "East", "Takeaway", full_menu=1, scan_snapshot=True)
+		self.assertEqual(len(rows), 251)
+		self.assertEqual(rows[-1]["price"], 9)
+		self.assertEqual(rows[-1]["price_list"], "Retail Price")
+		price_list.assert_called_once_with({"store": "Maadi", "order_type": "", "restaurant_brand": ""}, "EGP")
+		currency.assert_called_once_with("Maadi")
 
 	def test_existing_bounded_catalog_keeps_its_200_limit(self):
 		self.assertEqual(len(get_catalog("Maadi", "East", "Takeaway", limit=1000)), 200)

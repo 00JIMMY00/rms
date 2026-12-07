@@ -5,7 +5,8 @@ import { render, type ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { purchasingList, registerPath, useRegisterRoute } from "./routes";
 import Shell, { type Page, type ShellAction, type ShellProduct } from "./Shell";
-import { printScope, rpc } from "./api";
+import { readCatalog, writeCatalog, ScanCatalog, type ScanSnapshot } from "./scanCatalog";
+import { printScope, rpc, RpcError, SavedInvoiceConflict } from "./api";
 import { restoreLayoutPreferences } from "./cartLayout";
 import {
   loadAnnotations,
@@ -78,6 +79,8 @@ type PendingSale = {
   expectedQuote?: string;
   expectedTotal?: number;
   error?: string;
+  existingInvoice?: string;
+  serverQueued?: boolean;
 };
 type RegisterCache = { draft: OrderDraft; pendingSales: PendingSale[] };
 const quoteOrder = (draft: OrderDraft, customer=draft.customer) =>
@@ -131,13 +134,25 @@ function App() {
   const [refundMethod, setRefundMethod] = useState("");
   const [busy, working] = useState(false);
   const guard = useRef(false);
+  const [scanCatalog, setScanCatalog] = useState<ScanCatalog>();
   const [fatal, fail] = useState("");
   const [notice, inform] = useState("");
-  const [error, showError] = useState("");
+  const [registerError, showError] = useState<string | SavedInvoiceConflict>("");
+  const error = errorMessage(registerError);
+  const [reviewInvoice, setReviewInvoice] = useState<{invoice: string; message?: string}>();
   const [catalogRevision,refreshCatalog] = useState(0);
   const [products, setProducts] = useState<Product[]>([]);
   const [catalogError, catalogFail] = useState("");
   const [revision, refresh] = useState(0);
+  const stockRefresh = useRef<ReturnType<typeof setTimeout>>();
+  function refreshAfterSale() {
+    if (stockRefresh.current !== undefined) return;
+    stockRefresh.current = setTimeout(() => {
+      stockRefresh.current = undefined;
+      refreshCatalog(value => value + 1);
+    }, 30000);
+  }
+  useEffect(() => () => clearTimeout(stockRefresh.current), []);
   const [catalogReady, catalogLoaded] = useState("");
   const [config, configure] = useState<ProductConfig>();
   const [inspectedId, inspect] = useState("");
@@ -181,7 +196,11 @@ function App() {
   const kind = ws?.boot.order_types?.find((k) => k.name === draft?.order_type);
 
   const permitted = ws?.boot.permissions || {};
-  const catalogKey = JSON.stringify([draft?.store, draft?.brand, draft?.order_type, revision]);
+  const canLoadScans = !!open && !!permitted.can_checkout && !!ws?.profile &&
+    (!draft?.receiptlessReturn || !!permitted.can_return_without_invoice);
+  const catalogKey = JSON.stringify([root.dataset.user, session?.name, ws?.profile?.pos_profile, draft?.store,
+    draft?.brand, draft?.order_type, !!draft?.receiptlessReturn, canLoadScans]);
+  const localCatalog = catalogReady === catalogKey ? scanCatalog : undefined;
   const store = ws?.boot.store?.name || "";
   const currency = ws?.profile?.currency || ws?.boot.currency || "";
   const localUSB = !!ws?.profile?.workstation_usb || window.rmsLocalPrint?.enabled();
@@ -289,31 +308,53 @@ function App() {
   useEffect(initialize, []);
   useEffect(() => {
     let active = true;
+    let fresh = false;
     catalogFail("");
-    if (catalogReady !== catalogKey) {
+    const sameContext = catalogReady === catalogKey;
+    if (!sameContext) {
       setProducts([]);
+      setScanCatalog(undefined);
       catalogLoaded("");
     }
-    if (draft?.store && draft.brand && draft.order_type) {
-      rpc<Product[]>("rms.api.retail_register.catalog", {
-        store: draft.store,
-        brand: draft.brand,
-        order_type: draft.order_type,
-      })
-        .then((rows) => {
-          if (active) {
-            setProducts(rows);
-            catalogLoaded(catalogKey);
-          }
-        })
-        .catch((e) => {
-          if (active) catalogFail(errorMessage(e));
-        });
+    function install(snapshot: ScanSnapshot) {
+      const index = new ScanCatalog(snapshot);
+      setProducts(index.menu);
+      setScanCatalog(index);
+      catalogLoaded(catalogKey);
     }
-    return () => {
-      active = false;
-    };
-  }, [catalogKey,catalogRevision]);
+    if (draft?.store && draft.brand && draft.order_type) {
+      const args = {store: draft.store, brand: draft.brand, order_type: draft.order_type};
+      if (canLoadScans) {
+        if (!sameContext) void readCatalog(catalogKey).then(snapshot => {
+          if (active && !fresh && snapshot) install(snapshot);
+        }).catch(() => { /* Browser storage is optional for the current session. */ });
+        void rpc<ScanSnapshot>("rms.api.retail_register.scan_catalog", {...args, returning: Number(!!draft.receiptlessReturn)})
+          .then(snapshot => {
+            if (!active) return;
+            fresh = true;
+            install(snapshot);
+            void writeCatalog(catalogKey, snapshot).catch(() => {
+              if (active) catalogFail(t("Scanning is ready. The browser could not store the catalog for reload.",
+                "المسح جاهز. تعذر حفظ دليل الأصناف في المتصفح لإعادة التحميل."));
+            });
+          }).catch(e => {
+            if (!active) return;
+            if (e instanceof RpcError && e.status >= 400 && e.status < 500 && e.status !== 429) {
+              fresh = true;
+              setScanCatalog(undefined);
+              setProducts([]);
+              catalogLoaded("");
+            }
+            catalogFail(errorMessage(e));
+          });
+      } else {
+        void rpc<Product[]>("rms.api.retail_register.catalog", args).then(rows => {
+          if (active) { setProducts(rows); catalogLoaded(catalogKey); }
+        }).catch(e => { if (active) catalogFail(errorMessage(e)); });
+      }
+    }
+    return () => { active = false; };
+  }, [catalogKey, catalogRevision, revision]);
 
   useEffect(() => {
     let active = true;
@@ -354,7 +395,8 @@ function App() {
     try {
       await fn();
     } catch (e) {
-      showError(errorMessage(e));
+      showError(e instanceof SavedInvoiceConflict ? e : errorMessage(e));
+      if (e instanceof SavedInvoiceConflict) setReviewInvoice(e);
     } finally {
       guard.current = false;
       working(false);
@@ -445,57 +487,26 @@ function App() {
       show("product");
     });
   }
-  async function scanCode(raw: string, fallback?: ShellProduct) {
-    if (!draft || !open || !permitted.can_checkout || guard.current) return;
-    let local: ShellProduct | undefined;
-    let title: string | undefined;
-    await run(async () => {
-      const { store, brand, order_type } = draft;
-      const match = await rpc<{
-        config: ProductConfig;
-        qty: number;
-        serial?: string;
-        batch?: string;
-      } | null>("rms.api.retail_inventory.scan", {
-        code: raw,
-        store,
-        brand,
-        order_type,
-        returning: Number(!!draft.receiptlessReturn),
-      });
-      if (!match) {
-        if (fallback) {
-          local = fallback;
-          return;
-        }
-        throw new Error(t("No sellable item matches this scan.", "لا يوجد صنف للبيع مطابق للمسح."));
-      }
-      const config = {
-        ...match.config,
-        scanQty: match.qty,
-        serial: match.serial,
-        batch: match.batch,
-        barcode: raw,
-      };
-      if (config.serial && draft.lines.some((r) => r.serial === config.serial))
+  function scanCode(code: string, fallback?: ShellProduct) {
+    if (!localCatalog || !draft || !open || guard.current || !permitted.can_checkout) return;
+    try {
+      const config = localCatalog.scan(code, t, fallback?.name);
+      if (config.serial && draft.lines.some(row => row.serial === config.serial))
         throw new Error(t("Serial already in cart.", "الرقم المسلسل موجود في السلة."));
       setEditingKey("");
-      if (
-        config.has_options ||
-        config.modifier_groups.length ||
-        (config.has_batch && !config.batch) ||
-        (config.has_serial && !config.serial)
-      ) {
+      if (config.has_options || config.modifier_groups.length || (config.has_batch && !config.batch) ||
+          (config.has_serial && !config.serial)) {
         configure(config);
         show("product");
-      } else {
-        title = config.title;
-        setLines((lines) => addLine(lines, makeLine(config, undefined, [], match.qty)));
-        show(null);
+        return;
       }
-    });
-    if (local) useProduct(local);
-    return title;
+      const line = makeLine(config, undefined, [], config.scanQty);
+      setLines(lines => addLine(lines, line));
+      return config.title;
+    } catch (e) {
+      const message = code + " · " + errorMessage(e);
+      showError(previous => previous ? previous + " · " + message : message);
+    }
   }
   function useProduct(product: ShellProduct) {
     if (!draft || !open || !ws?.profile) {
@@ -503,20 +514,21 @@ function App() {
       return;
     }
     if (guard.current || catalogReady !== catalogKey || !permitted.can_checkout) return;
+    void run(async () => { await addCatalogProduct(product, draft); });
+  }
+  async function addCatalogProduct(product: ShellProduct, cart: OrderDraft) {
     setEditingKey("");
     const row = product as Product;
     if (row.price == null && !row.has_options) {
-      showError(t("This item has no selling price.", "لم يُحدد سعر بيع لهذا الصنف."));
-      return;
+      throw new Error(t("This item has no selling price.", "لم يُحدد سعر بيع لهذا الصنف."));
     }
     if (row.has_options || row.has_modifiers || row.has_serial || row.has_batch) {
-      void run(async () => {
-        configure(await getConfig(row.name, draft));
-        show("product");
-      });
+      configure(localCatalog ? localCatalog.config(row.name) : await getConfig(row.name, cart));
+      show("product");
     } else {
       const line = makeLine({ ...row, uom: row.uom || "", has_options: false, options: [], modifier_groups: [] });
       setLines((lines) => addLine(lines, line));
+      return row.title;
     }
   }
   function quantity(id: string, qty: number) {
@@ -579,7 +591,7 @@ function App() {
   function action(id: ShellAction) {
     if (guard.current || !ws || !draft) return;
     showError("");
-    if (id === "session" && saleQueue.current.length) {
+    if (id === "session" && saleQueue.current.some(sale => !sale.error || !sale.serverQueued)) {
       showError(t("Finish the pending sales before closing the shift.", "أكمل عمليات البيع المعلّقة قبل إغلاق الوردية."));
       return;
     }
@@ -749,7 +761,7 @@ function App() {
       report(t("Invoice saved. Receipt printing failed.", "تم حفظ الفاتورة. تعذّرت الطباعة.") + " " + errorMessage(error));
     }
   }
-  async function saveAndPrint(sale: PendingSale): Promise<CheckoutResult> {
+  async function saveAndPrint(sale: PendingSale, onServerQueued: () => void): Promise<CheckoutResult> {
     const {cart, tender, expectedQuote, expectedTotal} = sale;
     if (localUSB) void window.rmsLocalPrint?.warm();
     // An earlier USB submission for the same cart must stay on that transport.
@@ -762,7 +774,10 @@ function App() {
     const prepared = await rpc<PreparedReceipt>(invoiceApi + "prepare_checkout_receipt", {
       cart, payment_method: tender, expected_quote: expectedQuote, expected_total: expectedTotal, parallel: true,
     }, priorUSB ? true : undefined);
-    if ("checkout" in prepared) return waitForInvoice(prepared.checkout);
+    if ("checkout" in prepared) {
+      onServerQueued();
+      return waitForInvoice(prepared.checkout);
+    }
 
     if (prepared.local_receipt || (prepared.already_saved && (prepared.fast_payment ?? localUSB))) {
       let sentJob: ReceiptJob | undefined;
@@ -786,6 +801,7 @@ function App() {
           expected_rate: prepared.quote.conversion_rate, expected_quote: prepared.quote.quote_hash,
         }),
       }).catch(error => {
+        if (error instanceof SavedInvoiceConflict) throw error;
         if (sentJob) throw new Error(t("Receipt sent. Retry saving this invoice.",
           "أُرسل الإيصال. أعد محاولة حفظ هذه الفاتورة.") + " " + errorMessage(error));
         throw error;
@@ -796,6 +812,7 @@ function App() {
     await printBrowserReceipt(cart, prepared, browserDialog);
     const payments = prepared.due > 0 ? [{mode_of_payment: tender, amount: prepared.due}] : [];
     return submitCheckout(cart, prepared.quote, prepared.due, payments, undefined, false).catch(error => {
+      if (error instanceof SavedInvoiceConflict) throw error;
       if (!prepared.already_saved)
         throw new Error(t("Receipt issued. Invoice save was not confirmed.", "صدر الإيصال ولم يتأكد حفظ الفاتورة.") + " " + errorMessage(error));
       throw error;
@@ -805,19 +822,22 @@ function App() {
   async function processSale(sale: PendingSale) {
     const noticeId = ++checkoutNoticeId.current;
     let failure: string | undefined;
+    let existingInvoice: string | undefined;
+    let serverQueued = false;
     try {
-      const result = await saveAndPrint(sale);
+      const result = await saveAndPrint(sale, () => { serverQueued = true; });
       try { sessionStorage.removeItem(printedSlipKey(sale.cart)); } catch { /* Invoice is already saved. */ }
       station(previous => previous && previous.boot.session?.name === session?.name
         ? {...previous, held: previous.held.filter(row => row.name !== result.pos_invoice)} : previous);
-      refreshCatalog(value => value + 1);
+      refreshAfterSale();
       if (checkoutNoticeId.current === noticeId) inform(checkoutNotice(result));
     } catch (error) {
       failure = errorMessage(error) || t("The invoice could not be saved.", "تعذّر حفظ الفاتورة.");
+      if (error instanceof SavedInvoiceConflict) existingInvoice = error.invoice;
     } finally {
       savingSale.current = false;
       updateSaleQueue(failure
-        ? saleQueue.current.map(row => row === sale ? {...row, error: failure} : row)
+        ? saleQueue.current.map(row => row === sale ? {...row, error: failure, existingInvoice, serverQueued} : row)
         : saleQueue.current.filter(row => row !== sale));
     }
   }
@@ -842,7 +862,7 @@ function App() {
   }
 
   function fastCheckout(shortcut: CheckoutAction) {
-    if (!draft || !ws || guard.current || page !== "pos" || dialog || !open || !permitted.can_checkout) return;
+    if (!draft || !ws || guard.current || page !== "pos" || dialog || reviewInvoice || !open || !permitted.can_checkout) return;
     if (draft.receiptlessReturn) {
       inform(t("Review the return in checkout.", "راجع المرتجع من شاشة الدفع."));
       return;
@@ -883,7 +903,7 @@ function App() {
       });
       reset();
       station(previous => previous && { ...previous, held: previous.held.filter(row => row.name !== result.pos_invoice) });
-      refresh(value => value + 1);
+      refreshAfterSale();
       resetScanner(value => value + 1);
       inform(checkoutNotice(result));
     }).finally(() => setSavingWithoutPrint(false));
@@ -969,18 +989,16 @@ function App() {
         busy={busy}
         preferences={prefs}
         onPreferences={preferences}
-        dialogOpen={!!dialog}
+        dialogOpen={!!dialog || !!reviewInvoice}
         checkoutShortcuts={shortcuts}
         onFastCheckout={fastCheckout}
         scanReset={scanReset}
         onAction={action}
         onAdd={useProduct}
-        canScan={!!open && !!permitted.can_checkout}
+        canScan={!!localCatalog && !busy}
+        loadingScanner={canLoadScans && !localCatalog && !catalogError}
         onScan={scanCode}
-        onSearch={(search)=>draft ? rpc<Product[]>("rms.api.retail_register.catalog",{
-          store:draft.store,brand:draft.brand,order_type:draft.order_type,search
-        }) : Promise.resolve([])}
-        onCreateItem={open && ws.profile?.can_create_item ? ()=>show("createItem") : undefined}
+        onCreateItem={open && ws.profile?.can_create_item && !busy ? ()=>show("createItem") : undefined}
         onQuantity={quantity}
         selectedIds={selectedRows.map((row) => row.key)}
         onSelection={select}
@@ -1077,8 +1095,12 @@ function App() {
         {failedSale && (
           <div class="retail-alert">
             <span role="alert"><strong>{failedSale.cart.name || failedSale.cart.lines[0]?.title}</strong> · {failedSale.error}</span>
-            <button disabled={!open || busy || !!dialog} onClick={() => updateSaleQueue(saleQueue.current.map(sale =>
-              sale === failedSale ? {...sale, error: undefined} : sale))}>{t("Retry sale", "إعادة محاولة البيع")}</button>
+            {failedSale.existingInvoice
+              ? <button disabled={busy || !!dialog} onClick={() => {
+                if (failedSale.existingInvoice) setReviewInvoice({invoice: failedSale.existingInvoice, message: failedSale.error});
+              }}>{t("View saved invoice", "عرض الفاتورة المحفوظة")}</button>
+              : <button disabled={!open || busy || !!dialog} onClick={() => updateSaleQueue(saleQueue.current.map(sale =>
+                sale === failedSale ? {...sale, error: undefined} : sale))}>{t("Retry sale", "إعادة محاولة البيع")}</button>}
             <button disabled={!open || busy || !!dialog || page !== "pos" || !!draft.name || !!draft.lines.length}
               onClick={() => reviewSale(failedSale)}>{t("Review cart", "مراجعة السلة")}</button>
           </div>
@@ -1096,6 +1118,8 @@ function App() {
         {(error || (missing && page === "pos")) && (
           <div class="retail-alert" role="alert">
             <span>{error || missing}</span>
+            {registerError instanceof SavedInvoiceConflict && !dialog &&
+              <button onClick={() => setReviewInvoice(registerError)}>{t("View saved invoice", "عرض الفاتورة المحفوظة")}</button>}
             {quoteError && draft.price_list && !dialog && (
               <button onClick={() => action("context")}>{t("Change price list", "تغيير قائمة الأسعار")}</button>
             )}
@@ -1136,6 +1160,7 @@ function App() {
       {dialog === "product" && config && (
         <ProductDialog
           config={config}
+          localConfig={localCatalog?.config.bind(localCatalog)}
           editing={draft.lines.find((row) => row.key === editingKey)}
           context={draft}
           currency={currency}
@@ -1174,7 +1199,7 @@ function App() {
         close();refresh(n=>n+1);
       }}/>}
       {dialog === "pay" && (
-        <OrderModal title={t("Complete the sale","إتمام البيع")} busy={busy} onClose={close} className="checkout-modal split-checkout">
+        <div hidden={!!reviewInvoice}><OrderModal title={t("Complete the sale","إتمام البيع")} busy={busy} onClose={close} className="checkout-modal split-checkout">
           <LoyaltyCheckout offer={prices?.loyalty} due={roundPayable(draft.grand_total || 0,rounding)} customer={draft.customer}
             subtitle={prices && saleCurrency!==prices.base_currency ? `${(payable*prices.conversion_rate).toFixed(2)} ${prices.base_currency} · 1 ${saleCurrency} = ${prices.conversion_rate} ${prices.base_currency}` : t("Retail sale","بيع تجزئة")} currency={saleCurrency} methods={ws.profile?.payments || []}
             t={t} disabled={false} busy={busy} error={error}
@@ -1198,16 +1223,20 @@ function App() {
                 if (result.print_job) inform(checkoutNotice(result));
               }
               setReceipt({invoice:result.pos_invoice, order:result.pos_invoice, slip:result.local_receipt});
-              reset();show("receipt");refresh(n=>n+1);
+              reset();show("receipt");refreshAfterSale();
               await Promise.all([
                 result.local_receipt && ws.profile?.auto_receipt ? printSavedReceipt(result) : undefined,
                 held(),
               ]);
             })}>
+            {registerError instanceof SavedInvoiceConflict &&
+              <button type="button" onClick={() => setReviewInvoice(registerError)}>{t("View saved invoice", "عرض الفاتورة المحفوظة")}</button>}
             {ws.profile?.allow_partial_payment && draft.customer===ws.profile.customer && <button type="button" onClick={()=>show("customer")}>{t("Choose customer for partial payment","اختيار عميل للدفع الجزئي")}</button>}
           </LoyaltyCheckout>
-        </OrderModal>
+        </OrderModal></div>
       )}
+      {reviewInvoice && <ReceiptDialog invoice={reviewInvoice.invoice} order={reviewInvoice.invoice} conflict={reviewInvoice.message}
+        printable={false} onClose={() => setReviewInvoice(undefined)} t={t}/>}
       {dialog === "receipt" && receipt && <ReceiptDialog invoice={receipt.invoice} order={receipt.order} initialSlip={receipt.slip}
         success printable={!!permitted.can_reprint_receipts} onClose={close} t={t}/>}
       {dialog === "customer" && (

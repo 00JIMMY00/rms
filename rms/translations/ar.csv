@@ -1609,3 +1609,10 @@ Saved print image for {0},صورة الطباعة المحفوظة لـ {0}
 No saved print image is available for this job.,لا تتوفر صورة طباعة محفوظة لهذه المهمة.
 Reload this job after it has been prepared.,أعد تحميل هذه المهمة بعد تجهيزها.
 Saved print image. Paper output is unverified.,صورة الطباعة المحفوظة. لم يُتحقق من خروج الورق.
+This sale was already saved as {0} using {1}. Review the saved invoice before continuing.,تم حفظ هذا البيع بالفعل في الفاتورة {0} باستخدام {1}. راجع الفاتورة المحفوظة قبل المتابعة.
+This sale was already saved as {0}. Review the saved invoice before continuing.,تم حفظ هذا البيع بالفعل في الفاتورة {0}. راجع الفاتورة المحفوظة قبل المتابعة.
+This sale is already queued with different details. Wait for the original checkout and review its invoice.,هذا البيع في قائمة الانتظار بتفاصيل مختلفة. انتظر حتى تكتمل عملية البيع الأصلية ثم راجع فاتورتها.
+Resolve {0} retail checkout(s) before closing this shift. Refresh shift reconciliation to see their status. {1},راجع عمليات البيع المعلّقة وعددها {0} قبل إغلاق الوردية. حدّث شاشة مطابقة الوردية للاطّلاع على حالتها. {1}
+A reviewed checkout has changed. Refresh shift reconciliation.,تغيّرت حالة إحدى عمليات البيع التي راجعتها. حدّث شاشة مطابقة الوردية.
+This failed checkout has changed. Refresh shift reconciliation.,تغيّرت حالة عملية البيع الفاشلة. حدّث شاشة مطابقة الوردية.
+Open the cashier session.,افتح وردية الكاشير.

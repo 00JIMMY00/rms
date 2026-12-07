@@ -1,6 +1,7 @@
 """Ledger-backed tests for the seeded retail register, rolled back after each case."""
 
 import unittest
+from unittest.mock import patch
 from decimal import Decimal
 from uuid import uuid4
 
@@ -36,6 +37,39 @@ class TestScaleFormats(unittest.TestCase):
 				self.assertRaises(frappe.ValidationError),
 			):
 				inventory.parse_label(raw, mask, decimals)
+
+
+class TestScanSnapshot(unittest.TestCase):
+	def test_bulk_prices_units_and_warehouse_serials(self):
+		product = dict(name="Coffee", item_code="C", price_list="Retail", price=3, factor=Decimal("1"),
+			uom="Each", stock_uom="Each", has_modifiers=False, has_options=False, has_serial=True,
+			has_batch=True, warehouse="Shop", with_recipe=False, barcode_units=[("001", "Box")])
+		profile = {"rms_scan_tracking": True}
+		def rows(doctype, **kwargs):
+			if doctype == "UOM Conversion Detail":
+				return [frappe._dict(parent="C", uom="Box", conversion_factor=Decimal("6"))]
+			self.assertEqual(doctype, "Serial No")
+			self.assertEqual(kwargs["filters"]["warehouse"], ["in", ["Shop"]])
+			return [frappe._dict(name="SN1", item_code="C", warehouse="Shop", batch_no="B1")]
+		prices = [frappe._dict(item_code="C", price_list="Retail", uom="Each", batch_no=batch,
+			price_list_rate=value, valid_from="2026-01-01") for batch, value in (("B1", 7), ("", 5))]
+		with patch.object(frappe, "get_all", side_effect=rows), patch.object(frappe.db, "sql", return_value=prices), \
+			patch.object(inventory, "batch_options", return_value=[{"name": "B1"}]), \
+			patch.object(frappe, "get_cached_value", return_value=1):
+			index = inventory.scan_snapshot([product], profile, "Store", "Brand", "Retail", False)
+		row = index["products"][0]
+		self.assertEqual(row["serials"], [["SN1", "B1"]])
+		self.assertEqual(row["units"]["Box"]["price"], 30)
+		self.assertEqual(row["units"]["Each"]["batch_rates"], {"B1": 7})
+		self.assertEqual(row["units"]["Each"]["price"], 5)
+
+	def test_return_catalog_checks_permission_before_loading_items(self):
+		from rms.api import retail_register
+		with patch.object(retail_register, "current_session"), patch.object(retail_register, "_catalog") as menu, \
+			patch.object(pos, "require_pos_capability", side_effect=frappe.PermissionError):
+			with self.assertRaises(frappe.PermissionError):
+				retail_register.scan_catalog("Shop", "Brand", "Sale", returning=1)
+			menu.assert_not_called()
 
 
 class TestRetailInventoryCycle(unittest.TestCase):
