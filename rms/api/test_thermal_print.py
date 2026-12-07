@@ -8,9 +8,41 @@ from unittest.mock import MagicMock, patch
 import frappe
 
 from rms import print_queue, thermal
+from rms.api.print_spooler import matches_submission, spooler_status
 
 
 class TestThermalOutput(unittest.TestCase):
+	def test_spooler_distinguishes_stopped_queue_from_unverified_completion(self):
+		job = {"job-state": 3, "job-state-reasons": "printer-stopped"}
+		printer = {"printer-state": 5, "printer-state-message": "The printer is not responding."}
+		self.assertEqual(spooler_status(job, printer), {
+			"label": "CUPS stopped", "color": "orange", "detail": "The printer is not responding.",
+		})
+		self.assertEqual(spooler_status({"job-state": 9}, printer), {
+			"label": "CUPS complete · output unverified", "color": "green", "detail": "",
+		})
+
+	def test_spooler_rejects_reused_job_id_if_cups_hides_the_job_name(self):
+		job = frappe._dict(name="RMS-PRINT-1", completed_at=datetime(2026, 12, 6, 12))
+		attrs = {"job-printer-uri": "ipp://localhost/printers/Front", "time-at-creation": 1796558400}
+		with patch("rms.api.print_spooler.get_system_timezone", return_value="UTC"):
+			self.assertTrue(matches_submission(job, "Front", attrs))
+			self.assertFalse(matches_submission(job, "Back", attrs))
+			self.assertFalse(matches_submission(job, "Front", {**attrs, "time-at-creation": 1796554400}))
+			self.assertFalse(matches_submission(job, "Front", {**attrs, "job-name": "Another job"}))
+
+	def test_dispatch_destination_uses_the_frozen_queue(self):
+		for target, expected in (
+			({"print_method": "System Queue", "queue_name": "Front Counter"}, ("Server CUPS", "Front Counter")),
+			({"print_method": "Workstation USB", "queue_name": "POS-80-3"}, ("Workstation USB", "POS-80-3")),
+			({"print_method": "Browser print dialog", "queue_name": "Browser print dialog"}, ("Browser print dialog", None)),
+			({"print_method": "Network Socket", "host": "192.0.2.1", "port": 9100}, ("Network Socket", "192.0.2.1:9100")),
+		):
+			with self.subTest(expected=expected):
+				channel, printer = expected
+				self.assertEqual(print_queue.destination_details(target),
+					dict(delivery_channel=channel, destination_printer=printer))
+
 	def test_bilingual_copy_preserves_body_pixel_for_pixel(self):
 		body = thermal.raster(
 			[
@@ -42,9 +74,10 @@ class TestThermalDelivery(unittest.TestCase):
 		)
 		self.history = []
 
-		def record(job, status, phase, error=None, next_attempt=None):
+		def record(job, status, phase, error=None, next_attempt=None, spool_job_id=None):
 			job.update(
-				dict(status=status, delivery_phase=phase, last_error=error, next_attempt_at=next_attempt)
+				dict(status=status, delivery_phase=phase, last_error=error, next_attempt_at=next_attempt,
+					spool_job_id=spool_job_id)
 			)
 			self.history.append((status, phase))
 
@@ -103,8 +136,9 @@ class TestThermalDelivery(unittest.TestCase):
 			print_queue.deliver(self.job)
 
 		print_file.assert_called_once()
+		self.assertEqual(self.job.spool_job_id, 42)
 		self.assertFalse(spool_files[0].exists())
-		self.assertEqual(self.job.status, "Sent to printer")
+		self.assertEqual(self.job.status, print_queue.SUBMITTED)
 		self.assertEqual(self.job.delivery_phase, "Accepted by CUPS (job 42)")
 
 	def test_transient_connection_failure_reconnects_before_a_single_submission(self):
@@ -116,7 +150,7 @@ class TestThermalDelivery(unittest.TestCase):
 			print_queue.deliver(self.job)
 		self.assertEqual(cups.Connection.call_count, 2)
 		connection.printFile.assert_called_once()
-		self.assertEqual(self.job.status, "Sent to printer")
+		self.assertEqual(self.job.status, print_queue.SUBMITTED)
 
 	def test_cups_outage_retries_are_bounded_before_submission(self):
 		cups = MagicMock()

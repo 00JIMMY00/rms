@@ -4,7 +4,7 @@
   {% if logo %}<img class="logo" src="{{ logo|e }}" alt="">{% endif %}
   <strong>{{ (store_title or doc.company)|e }}</strong>
   <h2>{{ "مرتجع / RETURN" if doc.is_return else "إيصال / RECEIPT" }}</h2>
-  <div>{{ doc.name|e }}</div>
+  {% if doc.name %}<div>{{ doc.name|e }}</div>{% endif %}
   <small>{{ doc.posting_date }} · {{ (doc.posting_time|string).split('.')[0] }}</small>
 </header>
 <p>{{ (cashier or doc.owner)|e }}<br>{{ (doc.customer_name or doc.customer)|e }}

@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import re
 import time
 from datetime import timedelta
 
@@ -12,6 +13,7 @@ from rms import thermal
 
 JOB = "Print Dispatch Job"
 ACTIVE = ("Queued", "Printing")
+SUBMITTED = "Submitted"
 
 
 def key(*parts):
@@ -28,6 +30,25 @@ def next_sequence():
 def cups_destination(settings):
 	return dict(print_method="System Queue", queue_name=settings.printer_name,
 		server=settings.server_ip, port=int(settings.port or 631))
+
+
+def destination_details(target):
+	method = target.get("print_method")
+	queue = target.get("queue_name")
+	if method == "System Queue":
+		method = "Server CUPS"
+	elif method == "Network Socket" and not queue and target.get("host"):
+		host = target["host"]
+		port = target.get("port")
+		queue = f"{host}:{port}" if port else host
+	elif method == "Browser print dialog":
+		queue = None  # The browser never returns the chosen printer.
+	return dict(delivery_channel=method, destination_printer=queue)
+
+
+def historical_spool_id(phase):
+	match = re.fullmatch(r"Accepted by CUPS \(job (\d+)\)", phase or "")
+	return int(match[1]) if match else 0
 
 
 def freeze(job):
@@ -62,6 +83,7 @@ def freeze(job):
 	else:
 		target = cups_destination(settings)
 	job.destination = json.dumps(target)
+	job.update(destination_details(target))
 	job.endpoint_key = "usb:" + (job.usb_terminal or "unassigned") if channel in ("Browser print dialog", "Workstation USB") else key(target)
 	job.queue_sequence = job.queue_sequence or next_sequence()
 	job.requested_by = job.requested_by or frappe.session.user
@@ -135,10 +157,12 @@ def adopt_legacy(name):
 	frappe.db.commit()
 
 
-def record(job, status, phase, error=None, next_attempt=None):
+def record(job, status, phase, error=None, next_attempt=None, spool_job_id=None):
 	now = now_datetime()
 	log = json.loads(job.attempt_history or "[]")
 	log.append(dict(time=str(now), attempt=job.attempt_count, phase=phase, status=status, reason=error))
+	if spool_job_id is not None:
+		log[-1]["spool_job_id"] = spool_job_id
 	values = dict(
 		status=status,
 		attempt_history=json.dumps(log, ensure_ascii=False),
@@ -149,6 +173,8 @@ def record(job, status, phase, error=None, next_attempt=None):
 		next_attempt_at=next_attempt,
 		completed_at=None if status in ACTIVE else now,
 	)
+	if spool_job_id is not None:
+		values["spool_job_id"] = spool_job_id
 	frappe.db.set_value(JOB, job.name, values)
 	job.update(values)
 	frappe.db.commit()
@@ -212,7 +238,7 @@ def deliver(job):
 			reason,
 		)
 		return
-	record(job, "Sent to printer", f"Accepted by CUPS (job {spool_id})")
+	record(job, SUBMITTED, f"Accepted by CUPS (job {spool_id})", spool_job_id=spool_id)
 
 
 def _first_pending(endpoint):

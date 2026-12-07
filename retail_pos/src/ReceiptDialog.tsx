@@ -340,7 +340,9 @@ export function ReceiptPrintControls({order, invoice, returnName, printable, t, 
   const jobLabel = (state: string) => ({
     "Print dialog requested": t("Print dialog requested", "تم طلب نافذة الطباعة"),
     Queued: t("Queued", "في الانتظار"), Printing: t("In progress", "قيد الطباعة"),
-    "Sent to printer": t("Sent to printer", "أُرسل إلى الطابعة"), Failed: t("Failed", "فشلت الطباعة"),
+    Submitted: t("Submitted · output unverified", "أُرسل للطباعة · لم يُتحقق من خروجه"),
+    "Sent to printer": t("Submitted · output unverified", "أُرسل للطباعة · لم يُتحقق من خروجه"),
+    Failed: t("Failed", "فشلت الطباعة"),
     "Check printer": t("Check printer", "تحقق من الطابعة"), Printed: t("Printed", "تمت الطباعة"),
   }[state] || state);
   function printFrame() {

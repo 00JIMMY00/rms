@@ -209,7 +209,9 @@ class RMSPointOfSale {
 			const retry = previous?.status === "Failed" && (copy || previous.original === slip.id);
 			const action = retry ? "retry" : copy && previous ? "copy" : "original";
 			const job = await window.rmsLocalPrint.print(scope, slip, action, previous?.name);
-			frappe.show_alert({message: __(job.status), indicator: job.error ? "orange" : "green"});
+			const submitted = job.status === "Sent to printer";
+			frappe.show_alert({message: submitted ? __("Submitted · output unverified") : __(job.status),
+				indicator: job.error ? "orange" : submitted ? "blue" : "green"});
 			if (job.error) frappe.msgprint({
 				title: __(job.status), message: this.escape(job.error),
 				primary_action: {label: __("Print history on this device"), action: () => {
@@ -249,7 +251,9 @@ class RMSPointOfSale {
 		panel.attr("data-job", job.name);
 		const update = async (current) => {
 			if (panel.attr("data-job") !== job.name) return;
-			panel.empty().append($("<strong>").text(__(current.status) + " · " + current.printer));
+			const status = ["Submitted", "Sent to printer"].includes(current.status)
+				? __("Submitted · output unverified") : __(current.status);
+			panel.empty().append($("<strong>").text(status + " · " + current.printer));
 			if (current.status === "Queued") panel.append($("<span>").text(" · " + __("Jobs ahead") + ": " + current.ahead));
 			if (current.error) panel.append($("<div>").text(current.error));
 			if (current.next_attempt) panel.append($("<div>").text(__("Next attempt") + ": " + current.next_attempt));

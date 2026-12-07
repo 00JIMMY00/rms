@@ -282,11 +282,9 @@ def prepare_checkout_receipt(cart: dict, payment_method=None, expected_quote=Non
 		expected_total is not None and retail_credit.money(expected_total) != retail_credit.money(due)
 	):
 		frappe.throw(_("The cart pricing changed. Review checkout again."))
-	if config.local_usb:
-		invoice.name = fast_checkout_reference(cart_key)
-		invoice.pos_profile = session.pos_profile
-	else:
-		invoice.name = cart.get("name") or cart_key
+	# Print formats read doc.name as the invoice number. A new checkout has no number yet.
+	invoice.name = prior.name if prior else ""
+	invoice.pos_profile = session.pos_profile
 	profile = frappe.get_cached_doc("POS Profile", session.pos_profile)
 	configure_invoice_items(model, invoice, profile)
 	rows = frappe.parse_json(payments) if payments is not None else (
@@ -318,7 +316,9 @@ def prepare_checkout_receipt(cart: dict, payment_method=None, expected_quote=Non
 	if config.local_usb:
 		from rms.local_print import invoice_slip
 
-		return dict(result, local_receipt=invoice_slip(invoice, session, checkout_token=identifier))
+		return dict(result, local_receipt=invoice_slip(
+			invoice, session, checkout_token=identifier, checkout_reference=fast_checkout_reference(cart_key),
+		))
 	if device:
 		if parallel and checkout_queue.QUEUE not in frappe.conf.get("workers", {}):
 			frappe.throw(_("The checkout worker queue is unavailable. Contact your POS administrator."))

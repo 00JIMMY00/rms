@@ -6,7 +6,7 @@
   "allow_rename": 1,
   "autoname": "naming_series:",
   "naming_rule": "By \"Naming Series\" field",
-  "search_fields": "title",
+  "search_fields": "destination_printer,print_device,document_name",
   "sort_field": "modified",
   "sort_order": "DESC",
   "title_field": "",
@@ -14,11 +14,15 @@
   "field_order": [
     "job_section",
     "naming_series",
+    "destination_printer",
+    "print_device",
+    "delivery_channel",
     "store",
     "preparation_area",
-    "print_device",
     "rms_column_job_section_1",
     "status",
+    "delivery_phase",
+    "spool_job_id",
     "attempt_count",
     "queued_at",
     "printed_at",
@@ -27,24 +31,26 @@
     "document_name",
     "checkout_cart_key",
     "rms_diagnostics_section",
+    "dispatch_summary",
     "last_error",
-    "payload",
-    "idempotency_key",
-    "endpoint_key",
-    "usb_terminal",
+    "dispatch_timeline",
     "destination",
     "queue_sequence",
     "cashier_session",
     "requested_by",
     "copy_of",
     "format_version",
-    "snapshot",
-    "bitmap",
     "dot_width",
     "started_at",
     "completed_at",
     "next_attempt_at",
-    "delivery_phase",
+    "print_data_section",
+    "payload",
+    "idempotency_key",
+    "endpoint_key",
+    "usb_terminal",
+    "snapshot",
+    "bitmap",
     "attempt_history"
   ],
   "fields": [
@@ -62,12 +68,27 @@
       "hidden": 1
     },
     {
+      "fieldname": "destination_printer",
+      "fieldtype": "Data",
+      "label": "Printer / queue",
+      "read_only": 1,
+      "in_list_view": 1,
+      "in_standard_filter": 1,
+      "columns": 2
+    },
+    {
+      "fieldname": "delivery_channel",
+      "fieldtype": "Data",
+      "label": "Connection",
+      "read_only": 1,
+      "in_standard_filter": 1
+    },
+    {
       "fieldname": "store",
       "fieldtype": "Link",
       "label": "Store",
       "options": "Store",
       "reqd": 1,
-      "in_list_view": 1,
       "columns": 1,
       "link_filters": "[[\"Store\",\"enabled\",\"=\",\"1\"]]"
     },
@@ -76,16 +97,16 @@
       "fieldtype": "Link",
       "label": "Preparation Area",
       "options": "Preparation Area",
-      "in_list_view": 1,
       "columns": 1,
       "link_filters": "[[\"Preparation Area\",\"store\",\"=\",\"eval:doc.store\"],[\"Preparation Area\",\"enabled\",\"=\",\"1\"]]"
     },
     {
       "fieldname": "print_device",
       "fieldtype": "Link",
-      "label": "Printer",
+      "label": "Printer settings",
       "options": "Network Printer Settings",
       "reqd": 1,
+      "in_standard_filter": 1,
       "in_list_view": 1,
       "columns": 2
     },
@@ -97,12 +118,19 @@
       "fieldname": "status",
       "fieldtype": "Select",
       "label": "Status",
-      "options": "Queued\nPrinting\nSent to printer\nPrint dialog requested\nPrinted\nCheck printer\nFailed\nCancelled",
+      "options": "Queued\nPrinting\nSubmitted\nPrint dialog requested\nPrinted\nCheck printer\nFailed\nCancelled",
       "default": "Queued",
       "reqd": 1,
       "in_list_view": 1,
       "in_standard_filter": 1,
       "columns": 2,
+      "read_only": 1
+    },
+    {
+      "fieldname": "spool_job_id",
+      "fieldtype": "Int",
+      "label": "CUPS job ID",
+      "depends_on": "eval:doc.spool_job_id",
       "read_only": 1
     },
     {
@@ -135,7 +163,6 @@
       "label": "Source Type",
       "options": "DocType",
       "read_only": 1,
-      "in_list_view": 1,
       "columns": 2
     },
     {
@@ -144,7 +171,6 @@
       "label": "Source Document",
       "options": "document_type",
       "read_only": 1,
-      "in_list_view": 1,
       "columns": 2
     },
     {
@@ -157,9 +183,17 @@
     {
       "fieldname": "rms_diagnostics_section",
       "fieldtype": "Section Break",
-      "label": "Delivery details",
-      "collapsible": 1,
-      "collapsible_depends_on": "eval:false"
+      "label": "Delivery diagnostics"
+    },
+    {
+      "fieldname": "dispatch_summary",
+      "fieldtype": "HTML",
+      "label": "Delivery summary"
+    },
+    {
+      "fieldname": "dispatch_timeline",
+      "fieldtype": "HTML",
+      "label": "Delivery timeline"
     },
     {
       "fieldname": "last_error",
@@ -280,7 +314,14 @@
       "fieldname": "delivery_phase",
       "fieldtype": "Data",
       "label": "Dispatch phase",
+      "in_list_view": 1,
       "read_only": 1
+    },
+    {
+      "fieldname": "print_data_section",
+      "fieldtype": "Section Break",
+      "label": "Saved print data",
+      "collapsible": 1
     },
     {
       "fieldname": "attempt_history",

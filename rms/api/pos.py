@@ -482,18 +482,25 @@ def get_pos_context(store):
 	profile = frappe.get_doc("POS Profile", profile_name)
 	cashier = cashier_printer_settings()
 	profile_printer = profile.get("rms_receipt_printer")
+	printer = cashier.default_printer or profile_printer
+	fields = ["name", "rms_delivery_channel as channel", "printer_name as queue_name"]
+	if cashier.can_change_printer:
+		printer_choices = frappe.get_all("Network Printer Settings", fields=[*fields, "name as title"], order_by="name asc")
+		selected_printer = next((row for row in printer_choices if row.name == printer), None)
+	else:
+		printer_choices = None
+		selected_printer = frappe.db.get_value("Network Printer Settings", printer, fields, as_dict=True) if printer else None
 	return {
 		"pos_profile": profile.name,
 		"allow_partial_payment": bool(profile.allow_partial_payment),
 		"auto_receipt": bool(profile.get("rms_auto_receipt") and (
-			cashier.default_printer or profile_printer or local_print.selected()
+			printer or local_print.selected()
 		)),
 		"default_printer": cashier.default_printer,
 		"profile_printer": profile_printer,
-		"workstation_usb": bool((cashier.default_printer or profile_printer) and frappe.db.get_value(
-			"Network Printer Settings", cashier.default_printer or profile_printer, "rms_delivery_channel"
-		) == "Workstation USB"),
-		"printer_choices": frappe.get_all("Network Printer Settings", fields=["name", "name as title"], order_by="name asc") if cashier.can_change_printer else None,
+		"workstation_usb": bool(selected_printer and selected_printer.channel == "Workstation USB"),
+		"receipt_printer": selected_printer,
+		"printer_choices": printer_choices,
 		"can_create_item": bool(get_pos_capabilities()["can_create_retail_items"] and frappe.has_permission("Item","create") and frappe.has_permission("Selling Product","create")),
 		"customer": profile.customer,
 		"selling_price_list": profile.selling_price_list,

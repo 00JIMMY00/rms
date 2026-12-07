@@ -50,15 +50,21 @@ Choose **Receipt Printer** on the POS Profile. **Print Receipt After Payment** e
 
 Select an enabled POS Invoice HTML/Jinja format in **POS Profile → Print Format**. An empty selection uses **RMS XP80 Thermal Receipt**. Edit the selected **Print Format** to change the HTML/Jinja or Custom CSS for POS sale and return receipts. The supplied template uses the image from Letter Head **we**. Set **Receipt bottom spacing (mm)** on the selected Print Format to add blank paper before the cut. Saving affects newly requested originals. Each job preserves its rendered content and logo for retries and copies.
 
-**Print Dispatch Queue** shows the latest 100 matching jobs. Open a job for its timestamps and attempt history, or use **View slip** for its frozen thermal image. Use **Retry** for a definite failure. **Check printer** means output may already exist. Inspect the paper before choosing **Print copy**. For PyCUPS, **Sent to printer** means CUPS accepted the job.
+**Print Dispatch Job** shows the printer or queue recorded when the job was sent, alongside the linked printer settings. Open a job to see its connection, dispatch phase, error, timing, and attempt timeline. For server CUPS jobs, use the recorded **CUPS job ID** to find the submission in CUPS. **Print Dispatch Queue** shows the latest 100 matching jobs and offers **View slip** for the frozen thermal image. Use **Retry** for a definite failure. **Check printer** means output may already exist. Inspect the paper before choosing **Print copy**. **Submitted · output unverified** means the job reached the transport. The list checks up to 20 recent CUPS submissions on load and refresh. A paused queue shows **CUPS stopped** and the printer message when CUPS provides one. **CUPS complete · output unverified** records spooler completion for this raw connection.
 
 If CUPS is unreachable before submission, RMS reconnects once and schedules up to two further attempts. The oldest job keeps its place until it succeeds or exhausts those attempts. Once CUPS accepts a job, its job number appears in the dispatch history.
+
+### Resume a stopped network queue
+
+When **Print Dispatch Job** shows **CUPS stopped**, open the job to find the server queue, CUPS job ID, and spooler error. Check the queue on the CUPS server with `lpstat -p QUEUE -l` and list its waiting jobs with `lpstat -W not-completed -o QUEUE`. For a separate CUPS instance, set `CUPS_SERVER` to that instance’s host or Unix socket. A queue using `stop-printer` can keep accepting jobs after a delivery error while holding all further output.
+
+After restoring the printer connection, resume the affected queue with `cupsenable QUEUE`. Check that its existing jobs drain. If back-to-back jobs stop the queue again, hold the later jobs in CUPS and release them one at a time after each handoff. Cashiers can switch to an available workstation USB printer for new sales while the server queue is down. Check the paper and the original CUPS job before printing a copy of a receipt still in the network queue. [CUPS queue controls](https://openprinting.github.io/cups/doc/man-cupsenable.html) · [CUPS error policies](https://openprinting.github.io/cups/doc/admin.html)
 
 To commission a register, send a marked bilingual sample and inspect the last line and cut on paper. Submit two slips together, then open their job records to verify FIFO sequence and separate receipts.
 
 ## USB receipt printer on the cashier computer
 
-Open Retail POS over HTTPS on the computer with the USB cable. In **Settings → Devices & printing**, select **Use a USB printer on this device**. This option is already active for a profile or cashier assigned a **Workstation USB** printer. Install QZ Tray and an OS printer queue that supports raw ESC/POS on the cashier computer. [QZ Tray downloads](https://qz.io/download/) · [QZ raw printing setup](https://qz.io/docs/raw)
+Open Retail POS over HTTPS on the computer with the USB cable. In **Settings → Devices & printing**, select a saved **Workstation USB** printer from **Receipt printer**, or select **Local USB override** to change the route on this browser only. The local printer field shows the queue on the workstation. Selecting a saved network printer ends the local override. Install QZ Tray and an OS printer queue that supports raw ESC/POS on the cashier computer. [QZ Tray downloads](https://qz.io/download/) · [QZ raw printing setup](https://qz.io/docs/raw)
 
 On each workstation, create its own pair in QZ Tray **Advanced → Site Manager**. Import that workstation's certificate and matching PKCS#8 private key in POS Settings, then select **Save signing pair**. Select **Verify connection**, approve and remember the verified identity in QZ Tray, and choose the local printer. The browser profile stores the certificate and a non-exportable signing key. [QZ signing documentation](https://qz.io/docs/signing)
 
@@ -70,7 +76,7 @@ The first launch after the local queue upgrade indexes existing history. If the 
 
 The USB **Save and print** shortcut sends the slip to QZ Tray before saving the sale. The slip uses the selected format and includes a **Pending save** label and a checkout reference. If saving later fails, the same shortcut retries saving without resending the slip for the same cart and pricing.
 
-The **Print history on this device** section records the frozen slip, printer, status, and attempt history for the signed-in cashier and store. QZ acceptance appears as **Sent to printer**. Restart QZ Tray to retry a setup failure. If QZ loses contact during submission, inspect the local queue and paper before choosing **Print copy**. Legacy USB jobs remain visible in **Print Dispatch Queue** for review.
+The **USB print history on this device** section records the frozen slip, printer, status, and attempt history for the signed-in cashier and store. The Desk list links to this history. QZ acceptance appears as **Submitted · output unverified**. Restart QZ Tray to retry a setup failure. If QZ loses contact during submission, inspect the local queue and paper before choosing **Print copy**. Legacy server-managed USB jobs remain visible in **Print Dispatch Queue**.
 
 ## Browser receipt printing
 

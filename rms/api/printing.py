@@ -9,8 +9,9 @@ from frappe import _
 PRINT_JOB_FIELDS = [
 	"name", "store", "preparation_area", "print_device", "status", "document_type",
 	"document_name", "attempt_count", "last_error", "queued_at", "printed_at", "next_attempt_at", "format_version",
+	"destination_printer", "delivery_channel", "delivery_phase", "spool_job_id",
 ]
-PRINT_JOB_STATUSES = {"Queued", "Printing", "Printed", "Failed", "Cancelled", "Check printer", "Sent to printer", "Print dialog requested"}
+PRINT_JOB_STATUSES = {"Queued", "Printing", "Printed", "Failed", "Cancelled", "Check printer", "Submitted", "Sent to printer", "Print dialog requested"}
 
 
 def _require_print_manager():
@@ -73,7 +74,7 @@ def get_print_dispatch_jobs(store=None, status=None):
 	if store:
 		filters["store"] = store
 	if status:
-		filters["status"] = status
+		filters["status"] = ["in", ["Submitted", "Sent to printer"]] if status in ("Submitted", "Sent to printer") else status
 	return frappe.get_list(
 		"Print Dispatch Job", filters=filters, fields=PRINT_JOB_FIELDS,
 		order_by="modified desc", limit_page_length=100,

@@ -23,13 +23,13 @@ def slip(reference, store, rows, identifier):
 	return dict(id=identifier, reference=reference, store=store, rows=rows)
 
 
-def invoice_slip(invoice, session, order=None, guest=None, *, checkout_token=None):
+def invoice_slip(invoice, session, order=None, guest=None, *, checkout_token=None, checkout_reference=None):
 	from rms.print_queue import key
 
 	store = session.store
 	reference = dict(
 		id=f"checkout:{checkout_token}" if checkout_token else f"invoice:{invoice.name}",
-		reference=invoice.name,
+		reference=checkout_reference if checkout_token else invoice.name,
 		store=store,
 	)
 	request = getattr(frappe.local, "request", None)
@@ -54,7 +54,7 @@ def invoice_slip(invoice, session, order=None, guest=None, *, checkout_token=Non
 	except (frappe.ValidationError, frappe.DoesNotExistError) as error:
 		return dict(reference, error=str(error))
 	except Exception:
-		frappe.log_error(title=f"Could not prepare local receipt {invoice.name}")
+		frappe.log_error(title=f"Could not prepare local receipt {reference['reference']}")
 		return dict(reference, error="Could not render the selected POS Profile print format.")
 
 

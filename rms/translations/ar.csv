@@ -1588,3 +1588,13 @@ Network Receipt Printer,طابعة الإيصالات الشبكية
 Print Receipt After Payment,طباعة الإيصال بعد الدفع
 Sent / Printed,أُرسل أو طُبع
 Needs attention,بحاجة إلى متابعة
+Submitted,أُرسل للطباعة
+Submitted · output unverified,أُرسل للطباعة · لم يُتحقق من خروجه
+CUPS complete · output unverified,اكتملت مهمة CUPS · لم يُتحقق من خروج الورق
+CUPS stopped,قائمة طباعة CUPS متوقفة
+Waiting in CUPS,في انتظار الطباعة في CUPS
+Held in CUPS,معلّق في CUPS
+Processing in CUPS,قيد المعالجة في CUPS
+Cancelled in CUPS,أُلغي في CUPS
+CUPS failed,فشلت المهمة في CUPS
+Checking CUPS job status…,جارٍ التحقق من حالة المهمة في CUPS…

@@ -158,7 +158,7 @@ def execute(key, filters=None, _previous=False):
 			)
 		if family == "printing":
 			chart = sales.chart(
-				[{**r, "label": r["print_device"]} for r in data], "printed", "Sent / Printed"
+				[{**r, "label": r["print_device"]} for r in data], "submitted", "Submitted"
 			)
 		if family == "occupancy":
 			message = _(

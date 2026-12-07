@@ -30,6 +30,9 @@ class PrintDispatchJob(Document):
 				"usb_terminal",
 				"endpoint_key",
 				"destination",
+				"destination_printer",
+				"delivery_channel",
+				"spool_job_id",
 				"queue_sequence",
 				"dot_width",
 				"snapshot",
@@ -95,6 +98,7 @@ class PrintDispatchJob(Document):
 				user=frappe.session.user, previous_destination=previous_destination))
 			current.attempt_history = frappe.as_json(history)
 		current.delivery_phase = None
+		current.spool_job_id = 0
 		current.status = "Queued"
 		current.last_error = None
 		current.next_attempt_at = None

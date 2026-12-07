@@ -20,3 +20,5 @@ rms.migrations.cups_printers
 rms.migrations.retire_server_usb_jobs
 
 execute:frappe.get_attr("rms.rms.doctype.print_dispatch_job.print_dispatch_job.on_doctype_update")() # index active printer jobs
+rms.migrations.print_dispatch_diagnostics
+rms.migrations.rename_print_submission_status

@@ -641,8 +641,10 @@ function App() {
   function receiptOutcome(job: ReceiptJob) {
     switch (job.status) {
       case "Print dialog requested": return t("Receipt opened for printing", "تم فتح الإيصال للطباعة");
+      case "Submitted":
       case "Sent to printer":
-      case "Printed": return t("Receipt sent to printer", "أُرسل الإيصال إلى الطابعة");
+        return t("Receipt submitted · output unverified", "أُرسل الإيصال للطباعة · لم يُتحقق من خروجه");
+      case "Printed": return t("Receipt printed", "تمت طباعة الإيصال");
       case "Failed":
       case "Cancelled": return t("Receipt printing failed", "تعذّرت طباعة الإيصال");
       case "Check printer": return t("Check the receipt printer", "تحقق من طابعة الإيصالات");

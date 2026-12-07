@@ -234,6 +234,7 @@ def printing(ctx):
 				print_device=r.print_device,
 				jobs=0,
 				printed=0,
+				submitted=0,
 				uncertain=0,
 				failed=0,
 				attempts=0,
@@ -241,7 +242,8 @@ def printing(ctx):
 			),
 		)
 		g["jobs"] += 1
-		g["printed"] += int(r.status in ("Printed", "Sent to printer"))
+		g["printed"] += int(r.status == "Printed")
+		g["submitted"] += int(r.status in ("Submitted", "Sent to printer"))
 		g["uncertain"] += int(r.status == "Check printer")
 		g["failed"] += int(r.status == "Failed")
 		g["attempts"] += cint(r.attempt_count)
@@ -249,7 +251,8 @@ def printing(ctx):
 		col("store", "Store", "Link", "Store"),
 		col("print_device", "Printer", "Link", "Network Printer Settings", 190),
 		col("jobs", "Print Jobs", "Int"),
-		col("printed", "Sent / Printed", "Int"),
+		col("submitted", "Submitted", "Int"),
+		col("printed", "Printed (legacy)", "Int"),
 		col("uncertain", "Check Printer", "Int"),
 		col("failed", "Failed Jobs", "Int"),
 		col("attempts", "Attempts", "Int"),

@@ -28,11 +28,17 @@ export interface Boot {
     business_date: string;
   };
 }
+export interface ReceiptPrinter {
+  name: string;
+  channel?: string;
+  queue_name?: string;
+}
 export interface Profile {
   workstation_usb?: boolean;
   default_printer?: string;
   profile_printer?: string;
-  printer_choices?: {name: string; title: string}[] | null;
+  receipt_printer?: ReceiptPrinter | null;
+  printer_choices?: ReceiptPrinter[] | null;
   can_create_item?:boolean;
   allow_partial_payment?: boolean;
   auto_receipt?: boolean;

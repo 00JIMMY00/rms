@@ -313,3 +313,28 @@
 
 .settings-printer-row { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
 .settings-printer-row > label { flex: 1 1 200px; min-width: 0; }
+.settings-print-card {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--fx-line);
+  border-radius: 8px;
+}
+.settings-print-card .button { min-height: 44px; }
+.settings-print-card select { min-height: 44px; }
+.settings-print-card :is(summary, legend) { font-weight: 600; }
+.settings-print-card summary { padding-block: 8px; cursor: pointer; }
+.settings-print-destination {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 32px;
+  margin: 0;
+  padding-block-start: 12px;
+  border-top: 1px solid var(--fx-line);
+}
+.settings-print-destination dt { color: var(--fx-muted); font-size: .875em; }
+.settings-print-destination dd { margin: 4px 0 0; overflow-wrap: anywhere; }
+.settings-usb-fields { padding: 0; margin: 0; border: 0; min-width: 0; }
+.settings-usb-fields legend { margin-block-end: 12px; padding: 0; }
+.settings-usb-pair { padding-block: 8px; }

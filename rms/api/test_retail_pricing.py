@@ -84,13 +84,16 @@ class TestRetailPricing(TestCase):
 			retail_invoice.quote(cart)
 
 	def test_fast_local_checkout_prepares_receipt_before_saving_and_reuses_invoice(self):
+		from rms import receipt_format
 		from rms.api import thermal_print
 
 		with (
 			patch.object(thermal_print, "settings", return_value=frappe._dict(local_usb=True)),
 			patch.object(thermal_print, "after_payment") as server_print,
+			patch.object(receipt_format, "snapshot", wraps=receipt_format.snapshot) as snapshot,
 		):
 			first = retail_invoice.prepare_checkout_receipt(self.cart, self.cash)
+			self.assertEqual(snapshot.call_args.args[0].name, "")
 			retry = retail_invoice.prepare_checkout_receipt(self.cart, self.cash)
 			self.assertEqual(first["token"], retry["token"])
 			self.assertEqual(first["local_receipt"]["format"], self.profile.print_format)
@@ -124,6 +127,10 @@ class TestRetailPricing(TestCase):
 	def test_print_first_receipt_exists_before_invoice_and_retries_reuse_it(self):
 		from rms.api import thermal_print
 
+		with patch.object(thermal_print, "settings", return_value=frappe._dict(local_usb=False)):
+			browser = retail_invoice.prepare_checkout_receipt(self.cart, self.cash)
+			self.assertNotIn(self.cart["client_id"], browser["html"])
+
 		with patch.object(thermal_print, "settings", return_value=self._server_printer_settings()):
 			first = retail_invoice.prepare_checkout_receipt(self.cart, self.cash)
 			retry = retail_invoice.prepare_checkout_receipt(self.cart, self.cash)
@@ -131,6 +138,7 @@ class TestRetailPricing(TestCase):
 			self.assertFalse(frappe.db.exists("POS Invoice", {"rms_retail_key": self.cart["client_id"]}))
 			job = frappe.get_doc("Print Dispatch Job", first["job"]["name"])
 			self.assertNotIn("Pending invoice", job.snapshot)
+			self.assertNotIn(self.cart["client_id"], frappe.parse_json(job.snapshot)["html"])
 			self.assertEqual(job.checkout_cart_key, self.cart["client_id"])
 			self.assertFalse(job.document_type)
 			self.assertFalse(job.document_name)
