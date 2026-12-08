@@ -91,6 +91,8 @@ export interface ShellProps {
   canViewInvoices?: boolean;
   cashier: string;
   store: string;
+  company?: string;
+  companyLogo?: string;
   currency: string;
   catalogCurrency?: string;
   catalogBasePrices?: boolean;
@@ -112,11 +114,12 @@ export interface ShellProps {
   };
   note?: string;
   workspaceSaved?: boolean;
-  sessionLabel: string;
+  shiftActionLabel: string;
   busy?: boolean;
   dialogOpen?: boolean;
   checkoutShortcuts: CheckoutShortcuts;
   onFastCheckout(action: CheckoutAction): void;
+  onShowSaleWarnings?(): void;
   scanReset: number;
   preferences: Preferences;
   onPreferences(next: Preferences): void;
@@ -762,6 +765,8 @@ function Register({
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [selected, setSelected] = useState(0);
+  const [failedLogo, setFailedLogo] = useState<string>();
+  const logo = p.companyLogo !== failedLogo ? p.companyLogo : undefined;
   const [scanFeedback, setScanFeedback] = useState<{ title: string; token: number }>();
   const [columnsOpen, setColumnsOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -834,6 +839,12 @@ function Register({
       run: () => p.onAction("help"),
     },
   ];
+  if (p.onShowSaleWarnings) commands.unshift({
+    label: t("Review pending sales", "مراجعة عمليات البيع المعلّقة"),
+    description: t("Show checkout warnings you dismissed", "اعرض تنبيهات الدفع التي أخفيتها"),
+    icon: "receipt",
+    run: p.onShowSaleWarnings,
+  });
   for (const [action, label, description, icon, shortcut] of [
     ["new", t("New sale", "بيع جديد"), t("Start a fresh cart", "افتح سلة جديدة"), "plus", ""],
     [
@@ -943,10 +954,12 @@ function Register({
   return (
     <>
       <div class="register-toolbar">
-        <div class="workstation-title">
-          <h1>{t("Point of sale", "نقطة البيع")}</h1>
-          <span title={p.store}>{p.store}</span>
-        </div>
+        {(logo || p.workspaceSaved === false) && (
+          <div class="workstation-title">
+            {logo && <h1><img src={logo} alt={p.company || p.store} onError={() => setFailedLogo(logo)} /></h1>}
+            {p.workspaceSaved === false && <span class="workspace-save-warning" role="status">{t("Unsaved", "غير محفوظ")}</span>}
+          </div>
+        )}
         <div class="register-search">
           <Icon name="search" size={17} />
           <input
@@ -1171,12 +1184,15 @@ function Register({
           <span>{t("Quick actions", "إجراءات سريعة")}</span>
         </button>
         <button
-          class={"workspace-status "+(p.workspaceSaved===false?"storage-error":"")}
+          type="button"
+          class="toolbar-icon shift-action"
           disabled={!allowed("session")}
-          title={t("Cashier session", "وردية الكاشير")}
+          title={p.shiftActionLabel}
+          aria-label={p.shiftActionLabel}
           onClick={() => p.onAction("session")}
         >
-          <i aria-hidden="true" />{p.workspaceSaved===false?t("Unsaved","غير محفوظ"):p.sessionLabel}
+          <Icon name="clock" size={16} />
+          <span>{p.shiftActionLabel}</span>
         </button>
       </div>
       <div
@@ -1326,10 +1342,11 @@ export default function Shell(p: ShellProps) {
                   {t("Back to selling", "العودة للبيع")}
                 </button>
                 <button
+                  type="button"
                   class="toolbar-demo"
                   onClick={() => p.onAction("session")}
                 >
-                  {p.sessionLabel}
+                  {p.shiftActionLabel}
                 </button>
               </div>
               {p.children}

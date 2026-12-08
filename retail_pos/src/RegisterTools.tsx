@@ -1,5 +1,5 @@
 import type { ComponentChildren } from "preact";
-import { registerPath, type RegisterRoute } from "./routes";
+import { registerId, registerPath, type RegisterRoute } from "./routes";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { OrderModal } from "./OrderDialogs";
 import { Icon } from "./Icon";
@@ -313,7 +313,7 @@ function ReceiptPrinterSettings({ws, onProfile, t}: {
         <div class="settings-print-current-copy">
           <h3 id="receipt-printer-title">{t("Active receipt printer", "طابعة الإيصالات الحالية")}</h3>
           <strong><bdi>{activeLabel}</bdi></strong>
-          <p>{activeSource}</p>
+          <p>{registerId ? registerPath("pos") : activeSource}</p>
         </div>
         {canTest && <>
           <button type="button" class="button primary" disabled={busy || hasChange} onClick={testPrinter}>
@@ -323,7 +323,7 @@ function ReceiptPrinterSettings({ws, onProfile, t}: {
           {testError && <p class="settings-print-error" role="alert">{testError}</p>}
         </>}
       </header>
-      <form class="settings-print-form" onSubmit={event => {
+      {!registerId && <form class="settings-print-form" onSubmit={event => {
         event.preventDefault();
         if (hasChange) void changePrinter(choice);
       }}>
@@ -373,7 +373,7 @@ function ReceiptPrinterSettings({ws, onProfile, t}: {
           : hasChange && <p id="settings-printer-change" class="settings-print-hint">
             {t("Save your selection to switch printers.", "احفظ اختيارك لتبديل الطابعة.")}
           </p>}
-      </form>
+      </form>}
     </section>
     {localMode && <LocalPrinterSettings store={storeName} t={t}/>}
     <div class="settings-print-options">

@@ -10,10 +10,10 @@
   {% for file in styles %}<link rel="stylesheet" href="/assets/rms/retail-pos/{{ file | e }}">{% endfor %}
 </head>
 <body>
-  <div id="app" data-locked="{{ 1 if terminal_locked else 0 }}" data-user="{{ operator | e }}" data-name="{{ operator_name | e }}"></div>
+  <div id="app" data-register-id="{{ register_id | e }}" data-locked="{{ 1 if terminal_locked else 0 }}" data-user="{{ operator | e }}" data-name="{{ operator_name | e }}"></div>
   <script defer src="/assets/frappe/node_modules/js-sha256/build/sha256.min.js"></script>
   <script defer src="/assets/frappe/node_modules/qz-tray/qz-tray.js"></script>
-  <script defer src="/assets/rms/js/local_print.js?v=7"></script>
+  <script defer src="/assets/rms/js/local_print.js?v=8"></script>
   <script defer src="/assets/rms/js/usb_print.js?v=7"></script>
   <script type="module" src="/assets/rms/retail-pos/{{ entry | e }}"></script>
 </body>

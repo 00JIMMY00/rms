@@ -22,7 +22,8 @@
   max-width: calc(100vw - 70px);
 }
 .retail-alert {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
   background: #fff6e8;
@@ -32,6 +33,16 @@
   padding: 7px 10px;
   color: #694516;
   font-size: 13px;
+}
+.retail-alert-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  min-width: 0;
+}
+.retail-alert-body span {
+  overflow-wrap: anywhere;
 }
 .retail-alert button {
   background: white;
@@ -44,6 +55,28 @@
 .retail-alert button:disabled {
   cursor: default;
   opacity: .55;
+}
+.retail-alert button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.retail-alert .retail-alert-dismiss {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  background: transparent;
+  border-color: transparent;
+}
+.retail-alert .retail-alert-dismiss:hover {
+  background: #69451614;
+}
+@media (pointer: coarse) {
+  .retail-alert .retail-alert-dismiss {
+    width: 44px;
+    height: 44px;
+  }
 }
 .retail-choices {
   max-height: 44dvh;

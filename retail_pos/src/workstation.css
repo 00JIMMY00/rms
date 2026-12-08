@@ -15,25 +15,20 @@
   }
   .workstation-title {
     flex: 0 1 150px;
-    min-width: 100px;
+    min-width: 7.5rem;
     line-height: 1.25;
   }
-  .workstation-title h1 {
-    margin: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: var(--fx-text);
-    font-size: 1.15rem;
-    letter-spacing: -.025em;
-  }
-  .workstation-title span {
+  .workstation-title h1 { margin: 0; }
+  .workstation-title img {
     display: block;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: var(--fx-muted);
+    max-inline-size: 100%;
+    block-size: var(--station-control);
+    object-fit: contain;
+  }
+  .workspace-save-warning {
+    display: block;
     font-size: .75rem;
+    color: var(--fx-warning);
   }
   .register-search {
     order: 0;
@@ -46,7 +41,7 @@
   .register-search > input { text-overflow: ellipsis; }
   .register-search input::placeholder { opacity: 1; }
   .register-toolbar > .toolbar-icon, .sale-context > button,
-  .sale-context .order-select-wrapper, .workspace-status {
+  .sale-context .order-select-wrapper {
     height: var(--station-control);
     min-height: var(--station-control);
     border-radius: var(--station-radius);
@@ -61,16 +56,6 @@
     gap: 6px;
     font-size: .8125rem;
     white-space: nowrap;
-  }
-  .register-toolbar .workspace-status {
-    display: inline-flex;
-    padding-inline: 12px;
-    gap: 8px;
-    border-inline-start: 1px solid var(--fx-line);
-    border-radius: 0;
-    font: inherit;
-    font-size: .8125rem;
-    letter-spacing: normal;
   }
   .pos-layout {
     gap: var(--station-gap);
@@ -255,11 +240,44 @@
     padding-inline: 3px;
   }
 }
-@container (max-width: 1240px) {
+@container (width >= 64rem) {
+  .app-shell.dense-register.future-register {
+    .register-toolbar { gap: 6px; padding-inline: 8px; }
+    .register-search { min-width: 9.5rem; }
+    .register-toolbar > .toolbar-icon { padding-inline: 7px; }
+    .sale-context .shell-chooser { padding-inline-end: 5px; gap: 4px; }
+    .sale-context .shell-chooser > svg:first-child { margin-inline-start: 4px; }
+    .sale-context .order-select-wrapper select {
+      padding-inline-end: 16px;
+      background-position: right 5px center;
+    }
+    :root[dir="rtl"] & .sale-context .order-select-wrapper select {
+      background-position: left 5px center;
+    }
+  }
+}
+@container (width >= 76rem) {
+  .app-shell.dense-register.future-register {
+    .sale-context .order-select-wrapper { min-width: 7rem; }
+    .sale-context .toolbar-customer { min-width: 6.75rem; }
+  }
+}
+/* Use icon buttons as the sidebar or a smaller desktop narrows the workspace. */
+@container (64rem <= width < 76rem) {
+  .app-shell.dense-register.future-register .register-toolbar .command-launcher span { display: none; }
+}
+@container (64rem <= width < 69rem) {
+  .app-shell.dense-register.future-register {
+    .register-toolbar :is(.catalog-toggle, .shift-action) span,
+    .sale-context .layout-launcher small { display: none; }
+    .workstation-title { min-width: 7rem; }
+  }
+}
+@container (width < 64rem) {
   .app-shell.dense-register.future-register {
     .register-toolbar { flex-wrap: wrap; }
     .sale-context { order: 1; flex: 0 0 min(100%, 610px); }
-    .workstation-title { flex: 1 1 100px; }
+    .workstation-title { flex: 1 1 100px; min-width: 100px; }
     .register-search { flex-basis: 15rem; max-width: 23rem; }
   }
 }
@@ -358,8 +376,7 @@
       gap: 4px;
     }
     .workstation-title { grid-area: title; min-width: 0; }
-    .workstation-title h1 { font-size: 1rem; }
-    .register-toolbar .workspace-status { grid-area: shift; border: 0; padding-inline: 5px; }
+    .register-toolbar .shift-action { grid-area: shift; padding-inline: 6px; }
     .register-search { grid-area: search; width: 100%; min-width: 0; max-width: none; }
     .register-search > svg { display: block; }
     .register-search .search-results { inset-inline: 0; min-width: 0; }

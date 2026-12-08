@@ -16,6 +16,13 @@ def get_context(context):
 		request = frappe.local.request
 		path = (request.full_path if request.query_string else request.path) if request else "/retail-pos"
 		frappe.redirect("/login?" + urlencode({"redirect-to": path}))
+	from rms.rms.doctype.pos_printer_links.pos_printer_links import RESERVED, linked_printer
+
+	parts = frappe.local.request.path.strip("/").split("/")
+	register = parts[1] if len(parts) > 1 and parts[0] == "retail-pos" and parts[1] not in RESERVED else ""
+	if register:
+		linked_printer(register)
+	context.register_id = register
 	context.terminal_locked = bool(profile(allow_locked=True).terminal_locked)
 	assets = Path(frappe.get_app_path("rms", "public", "retail-pos", "manifest.json"))
 	entry = json.loads(assets.read_text())["src/main.tsx"]

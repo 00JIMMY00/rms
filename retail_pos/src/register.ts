@@ -43,6 +43,8 @@ export interface Profile {
   allow_partial_payment?: boolean;
   auto_receipt?: boolean;
   pos_profile: string;
+  company?: string;
+  company_logo?: string | null;
   customer: string;
   payments: PaymentMethod[];
   selling_price_list: string;

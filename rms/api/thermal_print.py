@@ -4,6 +4,7 @@ import json
 import uuid
 
 import frappe
+from rms.rms.doctype.pos_printer_links.pos_printer_links import current_printer
 from frappe import _
 from frappe.utils import cint
 
@@ -78,8 +79,9 @@ def settings(profile):
 		"POS Profile", profile, ["rms_receipt_printer", "rms_auto_receipt"], as_dict=True
 	)
 	if config:
-		config.rms_receipt_printer = pos.cashier_printer_settings().default_printer or config.rms_receipt_printer
-		config.local_usb = local_print.selected(config.rms_receipt_printer)
+		linked = current_printer()
+		config.rms_receipt_printer = linked or pos.cashier_printer_settings().default_printer or config.rms_receipt_printer
+		config.local_usb = not linked and local_print.selected(config.rms_receipt_printer)
 	return config
 
 

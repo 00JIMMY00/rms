@@ -5,10 +5,38 @@ from unittest.mock import patch
 
 import frappe
 
-from rms.api.pos import get_bootstrap, get_default_pos_store, get_pos_profile_for_store, get_profile_for_new_session, open_session
+from rms.api.pos import get_bootstrap, get_default_pos_store, get_pos_context, get_pos_profile_for_store, get_profile_for_new_session, open_session
 
 
 class TestPOSProfileAssignment(unittest.TestCase):
+	def test_pos_branding_uses_the_profile_company_default_letterhead(self):
+		profile = frappe._dict(name="PROFILE", company="COMPANY", letter_head="Receipt Header", payments=[])
+		company = frappe._dict(default_currency="EGP", default_letter_head="Company Header")
+		cases = [
+			(frappe._dict(source="Image", image="/files/company.png"), "/files/company.png"),
+			(frappe._dict(source="HTML", image="/files/old.png", content='<img src="/files/company.svg">'), "/files/company.svg"),
+			(frappe._dict(source="Image", image="/files/company.png", disabled=1), None),
+			(frappe._dict(source="HTML", content="<p>Company</p>"), None),
+		]
+		with patch("rms.api.pos.require_pos_role"), \
+				patch("rms.api.pos.assert_store_access", return_value=frappe._dict(name="STORE")), \
+				patch("rms.api.pos.get_pos_profile_for_store", return_value=profile.name), \
+				patch("rms.api.pos.frappe.get_doc", return_value=profile), \
+				patch("rms.api.pos.cashier_printer_settings", return_value=frappe._dict()), \
+				patch("rms.api.pos.current_printer", return_value=None), \
+				patch("rms.api.pos.get_pos_capabilities", return_value={"can_create_retail_items": False}), \
+				patch("rms.api.pos.frappe.db.get_value") as get_value:
+			for header, expected in cases:
+				with self.subTest(header=header):
+					get_value.reset_mock(side_effect=True)
+					get_value.side_effect = [company, header]
+					context = get_pos_context("STORE")
+					self.assertEqual(context["company_logo"], expected)
+					self.assertEqual(context["currency"], "EGP")
+					self.assertEqual([call.args[:2] for call in get_value.call_args_list], [
+						("Company", "COMPANY"), ("Letter Head", "Company Header"),
+					])
+
 	def test_bootstrap_selects_the_assigned_default_store(self):
 		stores = [
 			frappe._dict(name="STORE-1", title="Front Counter", store_code="FC"),

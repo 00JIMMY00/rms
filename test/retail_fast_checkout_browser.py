@@ -186,6 +186,12 @@ def verify_network_sales_and_recovery(browser):
 	assert second["client_id"] != first and second["lines"][0]["title"] == "Tea"
 	expect(page.get_by_role("alert")).to_contain_text("Temporary save failure")
 	expect(page.get_by_role("button", name="Review cart")).to_be_disabled()
+	page.get_by_role("button", name="Dismiss warning").click()
+	expect(page.get_by_role("alert").filter(has_text="Temporary save failure")).to_have_count(0)
+	expect(register.cart.get_by_text("Juice", exact=True)).to_be_visible()
+	page.get_by_role("button", name="Quick actions").click()
+	page.get_by_text("Review pending sales", exact=True).click()
+	expect(page.get_by_role("alert")).to_contain_text("Temporary save failure")
 
 	with page.expect_response(f"**/{PREPARE}"):
 		page.get_by_role("button", name="Retry sale").click()
@@ -352,9 +358,20 @@ def verify_saved_invoice_conflict(browser):
 	register.scan("202")
 	already_saved(register.preparing)
 	expect(page.get_by_role("button", name="View saved invoice")).to_be_visible()
+	warning = page.locator(".retail-alert").filter(has_text="POS-ORIGINAL")
+	expect(warning.get_by_role("alert")).to_have_text("Invoice POS-ORIGINAL is already saved. This checkout was stopped.")
+	expect(warning.get_by_role("button", name="Review cart")).to_have_count(0)
+	expect(warning.get_by_role("button", name="Retry sale")).to_have_count(0)
 	expect(page.get_by_role("dialog")).to_have_count(0)
+	warning.get_by_role("button", name="Dismiss warning").press("Enter")
+	expect(warning).to_have_count(0)
+	expect(register.search).to_be_focused()
 	register.scan("202")
 	expect(register.cart.get_by_role("spinbutton", name="Quantity of Tea")).to_have_value("2")
+	page.reload()
+	expect(register.cart.get_by_role("spinbutton", name="Quantity of Tea")).to_have_value("2")
+	expect(warning).to_have_count(0)
+	assert not register.saved
 	register.close()
 
 
@@ -382,7 +399,7 @@ def verify_shift_reconciliation(browser):
 
 	register = ShiftRegister(browser)
 	page = register.page
-	page.get_by_title("Cashier session", exact=True).click()
+	page.get_by_role("button", name="Close shift", exact=True).click()
 	close = page.get_by_role("button", name="Close and reconcile")
 	expect(page.get_by_text("PRINT-A", exact=True)).to_be_visible()
 	expect(close).to_be_disabled()

@@ -1,7 +1,8 @@
 import { useEffect, useState } from "preact/hooks";
 import type { Page } from "./Shell";
 
-const base = "/retail-pos";
+export const registerId = document.getElementById("app")?.dataset.registerId || "";
+const base = registerId ? "/retail-pos/" + registerId : "/retail-pos";
 const paths: Record<Page, string> = {
   pos: "",
   invoices: "/invoices",
@@ -41,7 +42,7 @@ export function useRegisterRoute() {
     return () => window.removeEventListener("popstate", sync);
   }, []);
   const [pathname, search] = url.split("?");
-  const [, , slug, section = "", name] = pathname.split("/");
+  const [, slug, section = "", name] = pathname.slice(base.length).split("/");
   const page = (Object.keys(paths) as Page[]).find(key => paths[key] === "/" + slug) || "pos";
 
   const go: Navigate = (target, options) => {

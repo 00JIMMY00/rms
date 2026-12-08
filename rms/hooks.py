@@ -51,8 +51,10 @@ app_include_css = [
 update_website_context = "rms.interface_preferences.website_context"
 
 website_route_rules = [
-	{"from_route": "/retail-pos/" + path, "to_route": "retail-pos"}
+	{"from_route": prefix + ("/" + path if path else ""), "to_route": "retail-pos"}
+	for prefix in ("/retail-pos", "/retail-pos/<string:register_id>")
 	for path in (
+		"",
 		"invoices",
 		"invoices/<any(paid,partial,unpaid,returned):status>",
 		"invoices/view/<string:invoice_name>",
@@ -69,6 +71,7 @@ website_route_rules = [
 		"purchasing/new-material-request",
 		"purchasing/from-request/<string:request_name>",
 	)
+	if path or "<" in prefix
 ]
 
 scheduler_events = {"cron": {"* * * * *": ["rms.print_queue.recover", "rms.checkout_queue.recover"]}}
@@ -153,7 +156,6 @@ if int(_frappe.__version__.split(".")[0]) < 16:
 
 override_doctype_class = {
 	**globals().get("override_doctype_class", {}),
-	"Network Printer Settings": "rms.printer_settings.RMSNetworkPrinterSettings",
 	"Company": "rms.setup_company.RMSSetupCompany",
 	"Account": "rms.setup_company.RMSSetupAccount",
 	"Cost Center": "rms.setup_company.RMSSetupCostCenter",
@@ -184,6 +186,8 @@ company_data_to_be_ignored = [
 	"Expense Category",
 	"RMS Sync Settings",
 ]
+
+doctype_list_js = {"Network Printer Settings": "public/js/network_printer_settings_list.js"}
 
 doctype_js = {
 	"Network Printer Settings": "public/js/network_printer_settings.js",

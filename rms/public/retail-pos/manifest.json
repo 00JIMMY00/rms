@@ -1,6 +1,10 @@
 {
-  "_TransactionLayout-5AdnsGUO.js": {
-    "file": "assets/TransactionLayout-5AdnsGUO.js",
+  "_TransactionLayout-BJTk8D4_.css": {
+    "file": "assets/TransactionLayout-BJTk8D4_.css",
+    "src": "_TransactionLayout-BJTk8D4_.css"
+  },
+  "_TransactionLayout-CUb4nylk.js": {
+    "file": "assets/TransactionLayout-CUb4nylk.js",
     "name": "TransactionLayout",
     "imports": [
       "src/main.tsx"
@@ -9,12 +13,8 @@
       "assets/TransactionLayout-BJTk8D4_.css"
     ]
   },
-  "_TransactionLayout-BJTk8D4_.css": {
-    "file": "assets/TransactionLayout-BJTk8D4_.css",
-    "src": "_TransactionLayout-BJTk8D4_.css"
-  },
   "src/CameraScan.tsx": {
-    "file": "assets/CameraScan-CR3JI4MF.js",
+    "file": "assets/CameraScan-BplCgJUB.js",
     "name": "CameraScan",
     "src": "src/CameraScan.tsx",
     "isDynamicEntry": true,
@@ -23,37 +23,37 @@
     ]
   },
   "src/InvoiceDetails.tsx": {
-    "file": "assets/InvoiceDetails-DQMA_Vgt.js",
+    "file": "assets/InvoiceDetails-CJGs5C0S.js",
     "name": "InvoiceDetails",
     "src": "src/InvoiceDetails.tsx",
     "isDynamicEntry": true,
     "imports": [
       "src/main.tsx",
       "src/RetailDocuments.tsx",
-      "_TransactionLayout-5AdnsGUO.js"
+      "_TransactionLayout-CUb4nylk.js"
     ]
   },
   "src/RetailDocuments.tsx": {
-    "file": "assets/RetailDocuments-DENHbwC8.js",
+    "file": "assets/RetailDocuments-PQKP40rK.js",
     "name": "RetailDocuments",
     "src": "src/RetailDocuments.tsx",
     "isDynamicEntry": true,
     "imports": [
       "src/main.tsx",
-      "_TransactionLayout-5AdnsGUO.js"
+      "_TransactionLayout-CUb4nylk.js"
     ],
     "css": [
       "assets/RetailDocuments-BeQ55W3Q.css"
     ]
   },
   "src/Secondary.tsx": {
-    "file": "assets/Secondary-CkStgZao.js",
+    "file": "assets/Secondary-DMP0_kXX.js",
     "name": "Secondary",
     "src": "src/Secondary.tsx",
     "isDynamicEntry": true,
     "imports": [
       "src/main.tsx",
-      "_TransactionLayout-5AdnsGUO.js"
+      "_TransactionLayout-CUb4nylk.js"
     ]
   },
   "src/assets/arabic-bold.woff": {
@@ -73,7 +73,7 @@
     "src": "src/assets/sans-regular.woff"
   },
   "src/main.tsx": {
-    "file": "assets/main-40mGhmCo.js",
+    "file": "assets/main-DfgfLQue.js",
     "name": "main",
     "src": "src/main.tsx",
     "isEntry": true,
@@ -84,7 +84,7 @@
       "src/Secondary.tsx"
     ],
     "css": [
-      "assets/main-L5JdymD0.css"
+      "assets/main-D9dWCuHc.css"
     ],
     "assets": [
       "assets/sans-regular-CwZzCAmu.woff",

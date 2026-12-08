@@ -11,7 +11,7 @@
 		return btoa(text);
 	};
 	const width = () => localStorage.getItem("rms:local-print-width") === "576" ? 576 : 512;
-	const enabled = () => localStorage.getItem("rms:local-print") === "1";
+	const enabled = () => !document.getElementById("app")?.dataset.registerId && localStorage.getItem("rms:local-print") === "1";
 	const dbName = "rms-local-print";
 	let database;
 	function openDatabase(upgrade) {

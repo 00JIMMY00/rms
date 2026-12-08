@@ -79,6 +79,7 @@ type PendingSale = {
   error?: string;
   existingInvoice?: string;
   serverQueued?: boolean;
+  dismissed?: boolean;
 };
 type RegisterCache = { draft: OrderDraft; pendingSales: PendingSale[] };
 const quoteOrder = (draft: OrderDraft, customer=draft.customer) =>
@@ -135,7 +136,12 @@ function App() {
   const [fatal, fail] = useState("");
   const [notice, inform] = useState("");
   const [registerError, showError] = useState<string | SavedInvoiceConflict>("");
-  const error = errorMessage(registerError);
+  function savedInvoiceMessage(invoice: string) {
+    return t(`Invoice ${invoice} is already saved. This checkout was stopped.`,
+      `الفاتورة ${invoice} محفوظة بالفعل. تم إيقاف محاولة الدفع الحالية.`);
+  }
+  const error = registerError instanceof SavedInvoiceConflict
+    ? savedInvoiceMessage(registerError.invoice) : errorMessage(registerError);
   const [reviewInvoice, setReviewInvoice] = useState<{invoice: string; message?: string}>();
   const [catalogRevision,refreshCatalog] = useState(0);
   const [products, setProducts] = useState<Product[]>([]);
@@ -171,10 +177,21 @@ function App() {
   const saleQueue = useRef(pendingSales);
   const savingSale = useRef(false);
   const nextSale = pendingSales.find(sale => !sale.error);
-  const failedSale = pendingSales.find(sale => sale.error);
+  const failedSale = pendingSales.find(sale => sale.error && !sale.dismissed);
+  const existingInvoice = failedSale?.existingInvoice;
+  const hasDismissedSales = pendingSales.some(sale => sale.dismissed);
+  const [warningDismissed, setWarningDismissed] = useState(false);
   function updateSaleQueue(sales: PendingSale[]) {
     saleQueue.current = sales;
     setPendingSales(sales);
+  }
+  function showSaleWarnings() {
+    updateSaleQueue(saleQueue.current.map(sale => sale.dismissed ? {...sale, dismissed: false} : sale));
+  }
+  function dismissSaleWarning(failed: PendingSale) {
+    const sales = saleQueue.current;
+    updateSaleQueue(failed.existingInvoice ? sales.filter(sale => sale !== failed)
+      : sales.map(sale => sale === failed ? {...sale, dismissed: true} : sale));
   }
   const checkoutNoticeId = useRef(0);
   const [quote, setQuote] = useState<PriceQuote & {draft:OrderDraft}>();
@@ -191,6 +208,16 @@ function App() {
   const session = ws?.boot.session,
     open = session?.status === "Open";
   const kind = ws?.boot.order_types?.find((k) => k.name === draft?.order_type);
+  const storeProblem = !ws?.boot.store
+    ? t(
+        "No store is available to this cashier. Assign a local store in RMS to start selling.",
+        "لا يوجد فرع متاح لهذا الكاشير. اربط المستخدم بفرع محلي في RMS لبدء البيع."
+      )
+    : !draft?.brand || !draft.order_type
+    ? t("Configure a brand and order type for this store.", "اضبط البراند ونوع الطلب لهذا الفرع.")
+    : "";
+  const missing = storeProblem || ws?.profileError || ws?.ordersError || catalogError || quoteError;
+  useEffect(() => setWarningDismissed(false), [missing]);
 
   const permitted = ws?.boot.permissions || {};
   const canLoadScans = !!open && !!permitted.can_checkout && !!ws?.profile &&
@@ -393,7 +420,7 @@ function App() {
       await fn();
     } catch (e) {
       showError(e instanceof SavedInvoiceConflict ? e : errorMessage(e));
-      if (e instanceof SavedInvoiceConflict) setReviewInvoice(e);
+      if (e instanceof SavedInvoiceConflict) setReviewInvoice({invoice: e.invoice, message: savedInvoiceMessage(e.invoice)});
     } finally {
       guard.current = false;
       working(false);
@@ -588,7 +615,8 @@ function App() {
   function action(id: ShellAction) {
     if (guard.current || !ws || !draft) return;
     showError("");
-    if (id === "session" && saleQueue.current.some(sale => !sale.error || !sale.serverQueued)) {
+    if (id === "session" && saleQueue.current.some(sale => !sale.existingInvoice && (!sale.error || !sale.serverQueued))) {
+      if (hasDismissedSales) showSaleWarnings();
       showError(t("Finish the pending sales before closing the shift.", "أكمل عمليات البيع المعلّقة قبل إغلاق الوردية."));
       return;
     }
@@ -669,14 +697,6 @@ function App() {
     </OrderModal>
   );
   const code = draft.name || "";
-  const storeProblem = !ws.boot.store
-    ? t(
-        "No store is available to this cashier. Assign a local store in RMS to start selling.",
-        "لا يوجد فرع متاح لهذا الكاشير. اربط المستخدم بفرع محلي في RMS لبدء البيع."
-      )
-    : !draft.brand || !draft.order_type
-    ? t("Configure a brand and order type for this store.", "اضبط البراند ونوع الطلب لهذا الفرع.")
-    : "";
   const total = prices?.total ?? draft.grand_total ?? subtotal;
   const rounding = ws.boot.brands?.find((b) => b.name === draft.brand)?.pos_rounding_method;
   const payable = roundPayable(total,rounding);
@@ -684,7 +704,14 @@ function App() {
     session?.payments.some(row => row.mode_of_payment === method.mode_of_payment)) || [];
   const fastTender = open ? (shiftMethods.find(method => method.default) || shiftMethods[0])?.mode_of_payment : undefined;
   const awaitingListPrice = !!draft.price_list && !!draft.lines.length && !prices;
-  const missing = storeProblem || ws.profileError || ws.ordersError || catalogError || quoteError;
+
+  function dismissAlert(onDismiss: () => void) {
+    const label = t("Dismiss warning", "إخفاء التنبيه");
+    return <button class="retail-alert-dismiss" type="button" aria-label={label} title={label} onClick={() => {
+      onDismiss();
+      if (page === "pos" && !dialog && !reviewInvoice) document.querySelector<HTMLInputElement>(".register-search input")?.focus();
+    }}><Icon name="x" size={16} /></button>;
+  }
 
   function receiptOutcome(job: ReceiptJob) {
     switch (job.status) {
@@ -850,7 +877,7 @@ function App() {
   }
 
   function reviewSale(sale: PendingSale) {
-    if (guard.current || dialog || page !== "pos" || !open || !draft || draft.name || draft.lines.length) return;
+    if (sale.existingInvoice || guard.current || dialog || page !== "pos" || !open || !draft || draft.name || draft.lines.length) return;
     if (changeSaleQueue(sale.cart, saleQueue.current.filter(row => row !== sale))) {
       setQuote(undefined);
       showError("");
@@ -934,6 +961,8 @@ function App() {
         canViewInvoices={!!permitted.can_view_sales_history}
         cashier={session?.user_full_name || root.dataset.name || root.dataset.user || ""}
         store={ws.boot.store?.title || ""}
+        company={ws.profile?.company}
+        companyLogo={ws.profile?.company_logo || undefined}
         currency={saleCurrency}
         catalogCurrency={currency}
         orders={ws.held.filter(row => !pendingSales.some(sale => sale.cart.name === row.name))
@@ -976,12 +1005,12 @@ function App() {
         }}
         note={draft.order_notes}
         workspaceSaved={layoutSaved && draftSaved}
-        sessionLabel={
+        shiftActionLabel={
           session?.status === "Closing"
-            ? t("Closing", "جارٍ الإقفال")
+            ? t("Review closing", "مراجعة الإغلاق")
             : open
-            ? t("Shift open", "وردية مفتوحة")
-            : t("Shift closed", "وردية مغلقة")
+            ? t("Close shift", "إغلاق الوردية")
+            : t("Open shift", "فتح الوردية")
         }
         busy={busy}
         preferences={prefs}
@@ -989,6 +1018,7 @@ function App() {
         dialogOpen={!!dialog || !!reviewInvoice}
         checkoutShortcuts={shortcuts}
         onFastCheckout={fastCheckout}
+        onShowSaleWarnings={hasDismissedSales ? showSaleWarnings : undefined}
         scanReset={scanReset}
         onAction={action}
         onAdd={useProduct}
@@ -1089,44 +1119,48 @@ function App() {
       <div class="retail-alerts">
         {failedSale && (
           <div class="retail-alert">
-            <span role="alert"><strong>{failedSale.cart.name || failedSale.cart.lines[0]?.title}</strong> · {failedSale.error}</span>
-            {failedSale.existingInvoice
-              ? <button disabled={busy || !!dialog} onClick={() => {
-                if (failedSale.existingInvoice) setReviewInvoice({invoice: failedSale.existingInvoice, message: failedSale.error});
-              }}>{t("View saved invoice", "عرض الفاتورة المحفوظة")}</button>
-              : <button disabled={!open || busy || !!dialog} onClick={() => updateSaleQueue(saleQueue.current.map(sale =>
-                sale === failedSale ? {...sale, error: undefined} : sale))}>{t("Retry sale", "إعادة محاولة البيع")}</button>}
-            <button disabled={!open || busy || !!dialog || page !== "pos" || !!draft.name || !!draft.lines.length}
-              onClick={() => reviewSale(failedSale)}>{t("Review cart", "مراجعة السلة")}</button>
+            <div class="retail-alert-body">
+              {existingInvoice ? <>
+                <span role="alert">{savedInvoiceMessage(existingInvoice)}</span>
+                <button type="button" disabled={busy || !!dialog} onClick={() =>
+                  setReviewInvoice({invoice: existingInvoice, message: savedInvoiceMessage(existingInvoice)})
+                }>{t("View saved invoice", "عرض الفاتورة المحفوظة")}</button>
+              </> : <>
+                <span role="alert"><strong>{failedSale.cart.name || failedSale.cart.lines[0]?.title}</strong> · {failedSale.error}</span>
+                <button type="button" disabled={!open || busy || !!dialog} onClick={() => updateSaleQueue(saleQueue.current.map(sale =>
+                  sale === failedSale ? {...sale, error: undefined} : sale))}>{t("Retry sale", "إعادة محاولة البيع")}</button>
+                <button type="button" disabled={!open || busy || !!dialog || page !== "pos" || !!draft.name || !!draft.lines.length}
+                  onClick={() => reviewSale(failedSale)}>{t("Review cart", "مراجعة السلة")}</button>
+              </>}
+            </div>
+            {dismissAlert(() => dismissSaleWarning(failedSale))}
           </div>
         )}
         {browserPrintRequest && (
           <div class="retail-alert">
-            <span role="status">{t("Confirm browser printing for this sale.", "أكد طباعة إيصال هذا البيع من المتصفح.")}</span>
-            <button disabled={busy || !!dialog} onClick={() => {
-              document.querySelector<HTMLInputElement>(".register-search input")?.focus();
-              setBrowserPrintRequest(undefined);
-              browserPrintRequest.proceed();
-            }}>{t("Print receipt", "طباعة الإيصال")}</button>
+            <div class="retail-alert-body">
+              <span role="status">{t("Confirm browser printing for this sale.", "أكد طباعة إيصال هذا البيع من المتصفح.")}</span>
+              <button type="button" disabled={busy || !!dialog} onClick={() => {
+                document.querySelector<HTMLInputElement>(".register-search input")?.focus();
+                setBrowserPrintRequest(undefined);
+                browserPrintRequest.proceed();
+              }}>{t("Print receipt", "طباعة الإيصال")}</button>
+            </div>
           </div>
         )}
-        {(error || (missing && page === "pos")) && (
-          <div class="retail-alert" role="alert">
-            <span>{error || missing}</span>
-            {registerError instanceof SavedInvoiceConflict && !dialog &&
-              <button onClick={() => setReviewInvoice(registerError)}>{t("View saved invoice", "عرض الفاتورة المحفوظة")}</button>}
-            {quoteError && draft.price_list && !dialog && (
-              <button onClick={() => action("context")}>{t("Change price list", "تغيير قائمة الأسعار")}</button>
-            )}
-            {error && (draft.name) && (
-              <button onClick={() => show("reload")}>{t("Reload order", "إعادة تحميل الطلب")}</button>
-            )}
-            {error ? (
-              <button onClick={() => showError("")} aria-label={t("Dismiss", "إغلاق")}>
-                ×
-              </button>
-            ) : (
-              <button
+        {(error || (missing && !warningDismissed && page === "pos")) && (
+          <div class="retail-alert">
+            <div class="retail-alert-body">
+              <span role="alert">{error || missing}</span>
+              {registerError instanceof SavedInvoiceConflict && !dialog &&
+                <button type="button" onClick={() => setReviewInvoice({invoice: registerError.invoice, message: error})}>{t("View saved invoice", "عرض الفاتورة المحفوظة")}</button>}
+              {quoteError && draft.price_list && !dialog && (
+                <button type="button" onClick={() => action("context")}>{t("Change price list", "تغيير قائمة الأسعار")}</button>
+              )}
+              {error && draft.name && !(registerError instanceof SavedInvoiceConflict) && (
+                <button type="button" onClick={() => show("reload")}>{t("Reload order", "إعادة تحميل الطلب")}</button>
+              )}
+              {!error && <button type="button"
                 onClick={() => {
                   if (storeProblem || ws.profileError || ws.ordersError) void run(() => start(store));
                   else if (quoteError) setDraft({ ...draft });
@@ -1134,8 +1168,9 @@ function App() {
                 }}
               >
                 {t("Refresh", "تحديث")}
-              </button>
-            )}
+              </button>}
+            </div>
+            {dismissAlert(() => error ? showError("") : setWarningDismissed(true))}
           </div>
         )}
       </div>
@@ -1225,7 +1260,7 @@ function App() {
               ]);
             })}>
             {registerError instanceof SavedInvoiceConflict &&
-              <button type="button" onClick={() => setReviewInvoice(registerError)}>{t("View saved invoice", "عرض الفاتورة المحفوظة")}</button>}
+              <button type="button" onClick={() => setReviewInvoice({invoice: registerError.invoice, message: error})}>{t("View saved invoice", "عرض الفاتورة المحفوظة")}</button>}
             {ws.profile?.allow_partial_payment && draft.customer===ws.profile.customer && <button type="button" onClick={()=>show("customer")}>{t("Choose customer for partial payment","اختيار عميل للدفع الجزئي")}</button>}
           </LoyaltyCheckout>
         </OrderModal></div>
@@ -1507,7 +1542,7 @@ function App() {
               localStorage.setItem("rms:terminal-change",String(Date.now()));
               location.reload();
             })}>{t("Lock register","قفل نقطة البيع")}</button>
-            <button class="button secondary" disabled={busy || !!pendingSales.length} onClick={()=>void run(switchCashier)}>
+            <button class="button secondary" disabled={busy || pendingSales.some(sale => !sale.existingInvoice)} onClick={()=>void run(switchCashier)}>
               {t("Switch cashier","تبديل الكاشير")}
             </button>
             <a href="/app" class="button secondary">
@@ -1523,7 +1558,7 @@ function App() {
 async function switchCashier() {
   await rpc("frappe.handler.logout");
   localStorage.setItem("rms:terminal-change",String(Date.now()));
-  location.replace("/login?redirect-to=%2Fretail-pos");
+  location.replace("/login?redirect-to=" + encodeURIComponent(registerPath("pos")));
 }
 
 function LockedRegister() {

@@ -1,3 +1,5 @@
+import { registerId } from "./routes";
+
 function errorText(
   body: { _server_messages?: string; message?: unknown; exc_type?: string },
   fallback: string
@@ -33,6 +35,7 @@ export async function rpc<T>(method: string, args: Record<string, unknown> = {},
     credentials: "same-origin",
     headers: {
       "Content-Type": "application/json",
+      ...(registerId ? {"X-RMS-Register-ID": registerId} : {}),
       Accept: "application/json",
       "X-RMS-Thermal-Width": String(window.rmsLocalPrint?.width() || 512),
       "X-RMS-Workstation-Print": workstationUSB ? "1" : "0",

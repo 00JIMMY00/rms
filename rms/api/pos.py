@@ -8,6 +8,7 @@ import secrets
 from decimal import Decimal, InvalidOperation
 
 import frappe
+from rms.rms.doctype.pos_printer_links.pos_printer_links import current_printer
 from rms.local_print import kitchen as queue_kitchen_print
 from rms.print_queue import key as print_key
 from frappe import _
@@ -470,6 +471,23 @@ def set_default_printer(store, printer=None):
 	return get_pos_context(store)
 
 
+def _letterhead_logo(letterhead):
+	if not letterhead:
+		return None
+	header = frappe.db.get_value("Letter Head", letterhead, ["source", "image", "content", "disabled"], as_dict=True)
+	if not header or header.disabled:
+		return None
+	if header.source == "Image" and header.image:
+		return header.image
+	if header.content:
+		from bs4 import BeautifulSoup
+
+		image = BeautifulSoup(header.content, "html.parser").find("img", src=True)
+		if image:
+			return image["src"].strip() or None
+	return None
+
+
 @frappe.whitelist()
 def get_pos_context(store):
 	from rms import local_print
@@ -482,21 +500,23 @@ def get_pos_context(store):
 	profile = frappe.get_doc("POS Profile", profile_name)
 	cashier = cashier_printer_settings()
 	profile_printer = profile.get("rms_receipt_printer")
-	printer = cashier.default_printer or profile_printer
+	linked = current_printer()
+	printer = linked or cashier.default_printer or profile_printer
 	fields = ["name", "rms_delivery_channel as channel", "printer_name as queue_name"]
-	if cashier.can_change_printer:
+	if cashier.can_change_printer and not linked:
 		printer_choices = frappe.get_all("Network Printer Settings", fields=[*fields, "name as title"], order_by="name asc")
 		selected_printer = next((row for row in printer_choices if row.name == printer), None)
 	else:
 		printer_choices = None
 		selected_printer = frappe.db.get_value("Network Printer Settings", printer, fields, as_dict=True) if printer else None
+	company = frappe.db.get_value("Company", profile.company, ["default_currency", "default_letter_head"], as_dict=True) or frappe._dict()
 	return {
 		"pos_profile": profile.name,
 		"allow_partial_payment": bool(profile.allow_partial_payment),
 		"auto_receipt": bool(profile.get("rms_auto_receipt") and (
 			printer or local_print.selected()
 		)),
-		"default_printer": cashier.default_printer,
+		"default_printer": linked or cashier.default_printer,
 		"profile_printer": profile_printer,
 		"workstation_usb": bool(selected_printer and selected_printer.channel == "Workstation USB"),
 		"receipt_printer": selected_printer,
@@ -509,7 +529,8 @@ def get_pos_context(store):
 			for row in profile.payments],
 		"manual_discount_scope": store_doc.manual_discount_scope or "Net Total",
 		"company": profile.company,
-		"currency": frappe.db.get_value("Company", profile.company, "default_currency"),
+		"company_logo": _letterhead_logo(company.default_letter_head),
+		"currency": company.default_currency,
 	}
 
 
@@ -594,9 +615,10 @@ def get_bootstrap(store=None, allow_store_fallback=0):
 def serialize_session(session):
 	"""Include a staff display name in the POS bootstrap payload."""
 	data = session.as_dict()
-	data["receipt_printer"] = cashier_printer_settings().default_printer or frappe.db.get_value("POS Profile", session.pos_profile, "rms_receipt_printer")
+	linked = current_printer()
+	data["receipt_printer"] = linked or cashier_printer_settings().default_printer or frappe.db.get_value("POS Profile", session.pos_profile, "rms_receipt_printer")
 	from rms.local_print import selected
-	data["local_usb"] = selected(data["receipt_printer"])
+	data["local_usb"] = not linked and selected(data["receipt_printer"])
 	data["user_full_name"] = frappe.db.get_value("User", session.user, "full_name") or session.user
 	return data
 

@@ -33,7 +33,7 @@ RMS seeds defaults during installation and migration. A connected site can have 
 
 ## Thermal printing
 
-Register each receipt or kitchen queue in **Network Printer Settings**. Select the CUPS server, port, queue name and thermal printable width. Install the CUPS development headers (on Ubuntu, `libcups2-dev`) before installing the bench dependencies. RMS submits rendered ESC/POS receipts through PyCUPS to a queue configured for raw data.
+Register each receipt or kitchen queue in **Network Printer Settings**. Enter the CUPS server address in **Server IP**, enter its **Port** (normally 631), then select the queue from **Printer Name**. Configure the physical printer’s IP when adding its queue on the CUPS server. Install the CUPS development headers (on Ubuntu, `libcups2-dev`) before installing the bench dependencies. RMS submits rendered ESC/POS receipts through PyCUPS to a queue configured for raw data.
 
 On the branch bench, merge the following entry into the existing `workers` object in `sites/common_site_config.json`.
 
@@ -66,6 +66,10 @@ On a **Print Dispatch Job**, managers can use **Actions → Reprint** to submit 
 
 To commission a register, send a marked bilingual sample and inspect the last line and cut on paper. Submit two slips together, then open their job records to verify FIFO sequence and separate receipts.
 
+## Receipt printers by register link
+
+Open **POS Printer Links** in Desk and add one row per counter. Enter a register ID such as `counter-1` and select its **Server CUPS** printer. Save the settings and bookmark `/retail-pos/counter-1` on that computer. System Managers and POS Managers can edit the table. On the register, open **Settings → Devices & printing → Test print** to verify the assignment. Each cashier using that URL gets the same printer. Opening the URL on a different computer selects the same printer there.
+
 ## USB receipt printer on the cashier computer
 
 Open Retail POS over HTTPS on the computer with the USB cable. In **Settings → Devices & printing**, choose **USB printer (QZ Tray)** and select **Save printer**. A saved Workstation USB assignment already appears as that choice. Switching to USB in this picker applies to the current browser, and saving a network printer ends the browser override. Install QZ Tray and an OS printer queue that supports raw ESC/POS on the cashier computer. [QZ Tray downloads](https://qz.io/download/) · [QZ raw printing setup](https://qz.io/docs/raw)
@@ -84,4 +88,4 @@ The receipt dialog shows the print status for that receipt. QZ acceptance appear
 
 ## Browser receipt printing
 
-Choose **Browser print dialog** in the printer record's **POS Print Connection** field. Open the POS on the cashier computer and use **Test print** or **Print receipt**. The POS loads the saved thermal slip and calls the browser's native print command. Select the installed receipt printer and its 80 mm paper size in the system dialog. The audit status **Print dialog requested** records the browser handoff. Printing and cancelling both return control to the POS.
+For existing browser-dialog assignments, open the POS on the cashier computer and use **Test print** or **Print receipt**. The POS loads the saved thermal slip and calls the browser's native print command. Select the installed receipt printer and its 80 mm paper size in the system dialog. The audit status **Print dialog requested** records the browser handoff. Printing and cancelling both return control to the POS.

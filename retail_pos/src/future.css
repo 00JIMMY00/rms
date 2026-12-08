@@ -296,38 +296,6 @@
   width: 16px;
   height: 16px;
 }
-.app-shell.dense-register.future-register .workspace-status {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  height: 30px;
-  padding: 0 5px;
-  margin-inline-start: auto;
-  color: var(--fx-muted);
-  font-size: 10px;
-  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  letter-spacing: 0.08em;
-  white-space: nowrap;
-  flex: none;
-}
-.app-shell.dense-register.future-register
-  .workspace-status
-  :is(i, .status-dot, .local-indicator) {
-  display: block;
-  width: 5px;
-  height: 5px;
-  flex: 0 0 5px;
-  border-radius: 50%;
-  background: var(--fx-accent);
-  box-shadow: 0 0 0 3px var(--fx-focus);
-}
-.app-shell.dense-register.future-register .workspace-status.storage-error {
-  color: var(--fx-warning);
-}
-.app-shell.dense-register.future-register .workspace-status.storage-error i {
-  background: var(--fx-warning);
-  box-shadow: 0 0 0 3px var(--fx-warning-soft);
-}
 .app-shell.dense-register.future-register .saved-view-select {
   height: 30px;
   min-width: 82px;
@@ -1448,9 +1416,6 @@
     :is(small, b, .layout-count) {
     display: none;
   }
-  .app-shell.dense-register.future-register .workspace-status {
-    display: none;
-  }
 }
 @media (max-width: 1050px) {
   .app-shell.dense-register.future-register .layout-launcher {
@@ -1485,9 +1450,6 @@
     flex-basis: 27px;
     min-width: 27px;
     width: 27px;
-  }
-  .app-shell.dense-register.future-register .workspace-status {
-    display: none;
   }
   .app-shell.dense-register.future-register .undo-toast {
     bottom: 137px;
