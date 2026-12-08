@@ -418,7 +418,8 @@ class TestRetailPricing(TestCase):
 		operator = frappe.db.get_value("POS User", {"user":"Administrator","enabled":1})
 		frappe.db.set_value("POS User",operator,{"can_apply_manual_discount":1, "max_manual_discount_percent":10})
 		self.cart["pendingDiscount"] = dict(type="Amount",value=11,reason="Test discount")
-		with self.assertRaisesRegex(frappe.ValidationError, "limited to"):
+		self.assertTrue(retail_invoice.review_discount(self.cart)["requires_manager_authorization"])
+		with self.assertRaisesRegex(frappe.ValidationError, "authorizer approval"):
 			retail_invoice.quote(self.cart)
 		self.cart["pendingDiscount"].update(type="Percentage",value=10)
 		discounted = retail_invoice.quote(self.cart)

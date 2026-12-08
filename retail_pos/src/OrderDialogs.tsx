@@ -495,19 +495,20 @@ function savedDiscount(
 
 export function DiscountDialog({
   order,
+  busy,
   lang,
   onClose,
   onSave,
-}: DialogProps & { order: OrderDraft; onSave: (draft: OrderDraft) => void }) {
+}: DialogProps & { order: OrderDraft; busy: boolean; onSave: (draft: OrderDraft) => void }) {
   return (
-    <OrderModal title={translator(lang)("Order discount", "خصم الطلب")} onClose={onClose}>
-      <div class="modal-body">
+    <OrderModal title={translator(lang)("Order discount", "خصم الطلب")} onClose={onClose} busy={busy}>
+      <fieldset disabled={busy} class="modal-body activity-form">
         <DiscountFields
           initial={order.pendingDiscount || savedDiscount(order)}
           lang={lang}
           onApply={(discount) => onSave({ ...order, pendingDiscount: discount })}
         />
-      </div>
+      </fieldset>
     </OrderModal>
   );
 }

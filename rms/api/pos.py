@@ -35,7 +35,7 @@ POS_DISCOUNT_APPROVAL_ACTION = "POS Order Discount"
 POS_CAPABILITIES = (
 	"can_use_retail_documents", "can_payout", "can_view_tables", "can_view_open_orders", "can_view_sales_history", "can_reprint_receipts",
 	"can_checkout", "can_edit_open_orders", "can_apply_manual_discount", "can_cancel_orders", "can_transfer_tables",
-	"can_split_orders", "can_merge_orders", "can_request_returns", "can_access_kitchen",
+	"is_authorizer", "can_split_orders", "can_merge_orders", "can_request_returns", "can_access_kitchen",
 	"can_prepare_orders", "can_pick_orders", "can_acknowledge_cancellations",
 	"can_void_items", "can_void_waste", "can_return_waste", "can_return_without_invoice", "can_supervise_discounts", "can_create_retail_items", "can_maintain_retail_prices",
 )
@@ -164,7 +164,7 @@ def get_pos_capabilities(user=None):
 	if not pos_user:
 		return dict.fromkeys((*POS_CAPABILITIES, "can_approve_discount"), False)
 	values = frappe.db.get_value("POS User", pos_user, list(POS_CAPABILITIES), as_dict=True) or {}
-	operation_permissions = {"can_use_retail_documents", "can_payout", "can_create_retail_items", "can_maintain_retail_prices", "can_void_items", "can_void_waste", "can_request_returns", "can_return_waste"}
+	operation_permissions = {"is_authorizer", "can_use_retail_documents", "can_payout", "can_create_retail_items", "can_maintain_retail_prices", "can_void_items", "can_void_waste", "can_request_returns", "can_return_waste"}
 	return {**{fieldname: bool(values.get(fieldname, 0) if fieldname in operation_permissions else
 		1 if values.get(fieldname) is None else values.get(fieldname)) for fieldname in POS_CAPABILITIES},
 		"can_approve_discount": can_approve_discount and bool(values.get("can_supervise_discounts"))}
@@ -3854,7 +3854,7 @@ def get_pos_order_for_invoice(invoice_name, fields=None):
 @frappe.whitelist(methods=["POST"])
 def request_pos_return(source_pos_invoice, items, payments, action_reason=None,
 		approval_approver=None, approval_password=None, approval_code=None, comment="", approval_request_only=False,
-		return_outcome="Refund", request_id=None, expected_reduction=None):
+		return_outcome="Refund", request_id=None, expected_reduction=None, retail_approval_request: dict | None = None):
 	require_pos_role()
 	from rms.pos_operation_approval import clean_comment, make_context, authorize
 	from rms.rms.doctype.pos_return.pos_return import POSReturn
@@ -3923,12 +3923,31 @@ def request_pos_return(source_pos_invoice, items, payments, action_reason=None,
 		return {"operation_context": context}
 	frappe.db.savepoint("rms_request_pos_return")
 	try:
-		authorization = authorize(context, approval_approver, approval_password, approval_code)
+		grant = None
+		if retail_approval_request is not None or source.get("rms_retail_session"):
+			from rms import retail_approval
+			require_pos_action("can_checkout")
+			caps = get_pos_capabilities()
+			authorization = dict(approved_by=frappe.session.user)
+			if retail_approval_request or not caps["can_request_returns"] or (ret.is_waste and not caps["can_return_waste"]):
+				payload = dict(context["payload"], amount=ret.refund_total, currency=source.currency,
+					customer=source.customer, version=context["version"], request_id=key)
+				ctx = retail_approval.context(retail_approval.RETURN, session, source.name, payload)
+				result = retail_approval.authorize(ctx, retail_approval_request)
+				if not result.get("approval"):
+					return result
+				grant = retail_approval.require_grant(ctx, result["approval"])
+				authorization = dict(approved_by=grant.approver, approval_challenge=grant.name)
+		else:
+			authorization = authorize(context, approval_approver, approval_password, approval_code)
 		if authorization.get("requires_manager_authorization"):
 			return {**authorization, "refund_total": ret.refund_total, "currency": source.currency}
 		ret.approval_challenge = authorization.get("approval_challenge")
 		ret.insert(ignore_permissions=True)
-		return approve_pos_return_document(ret, authorization["approved_by"])
+		result = approve_pos_return_document(ret, authorization["approved_by"])
+		if grant:
+			retail_approval.consume(grant, result["return_pos_invoice"])
+		return result
 	except Exception:
 		frappe.db.rollback(save_point="rms_request_pos_return")
 		raise

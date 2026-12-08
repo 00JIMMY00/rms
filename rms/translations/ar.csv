@@ -1616,3 +1616,17 @@ Resolve {0} retail checkout(s) before closing this shift. Refresh shift reconcil
 A reviewed checkout has changed. Refresh shift reconciliation.,تغيّرت حالة إحدى عمليات البيع التي راجعتها. حدّث شاشة مطابقة الوردية.
 This failed checkout has changed. Refresh shift reconciliation.,تغيّرت حالة عملية البيع الفاشلة. حدّث شاشة مطابقة الوردية.
 Open the cashier session.,افتح وردية الكاشير.
+Retail POS Authorizer,مفوّض اعتماد كاشير التجزئة
+POS approval credentials,بيانات اعتماد نقطة البيع
+Assign approval card,ربط كارت اعتماد
+Scan the authorizer’s card,امسح كارت المفوّض
+Approval card assigned,تم ربط كارت الاعتماد
+This card is already assigned to another authorizer.,الكارت مربوط بمفوّض آخر.
+Choose a different enabled authorizer in this store.,اختَر مفوّضًا مفعّلًا آخر في هذا الفرع.
+Incorrect approval credential.,بيانات الاعتماد غير صحيحة.
+These details need authorizer approval. Review the operation again.,هذه التفاصيل تتطلب موافقة المفوّض. راجع العملية مرة أخرى.
+The operation changed. Review the new details and request approval again.,تغيّرت العملية. راجع التفاصيل الجديدة واطلب الموافقة مرة أخرى.
+Retail Discount,خصم التجزئة
+Retail Invoice Return,مرتجع بفاتورة
+Retail Return Without Invoice,مرتجع بدون فاتورة
+Request a current approval code for these details.,اطلب رمز اعتماد جديد لهذه التفاصيل.

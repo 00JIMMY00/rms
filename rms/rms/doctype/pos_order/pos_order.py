@@ -400,6 +400,9 @@ class SalePricing:
 			frappe.throw(_("Discount percentage cannot exceed 100%."))
 		base = flt(subtotal) if self.discount_scope == "Net Total" else flt(grand_total)
 		effective_percent = value if self.discount_type == "Percentage" else (value / base * 100 if base else 0)
+		self.check_discount_permission(effective_percent, grand_total)
+
+	def check_discount_permission(self, effective_percent, grand_total):
 		actor = frappe.session.user
 		roles = set(frappe.get_roles(actor))
 		pos_user = frappe.db.get_value("POS User", {"user": actor, "enabled": 1},

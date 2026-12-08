@@ -53,6 +53,8 @@
     "pin_configured",
     "terminal_locked",
     "discount_approval_section",
+    "is_authorizer",
+    "approval_card_hash",
     "discount_approval_password",
     "scope_section",
     "allowed_brands",
@@ -303,7 +305,7 @@
     {
       "fieldname": "discount_approval_section",
       "fieldtype": "Section Break",
-      "label": "Manager approval password",
+      "label": "POS approval credentials",
       "collapsible": 1,
       "collapsible_depends_on": "eval:false"
     },
@@ -439,6 +441,21 @@
       "fieldtype": "Check",
       "label": "Maintain Retail Prices and Invoice Item Names",
       "default": "0"
+    },
+    {
+      "fieldname": "is_authorizer",
+      "label": "Retail POS Authorizer",
+      "fieldtype": "Check",
+      "default": "0"
+    },
+    {
+      "fieldname": "approval_card_hash",
+      "label": "Approval Card Fingerprint",
+      "fieldtype": "Data",
+      "hidden": 1,
+      "read_only": 1,
+      "no_copy": 1,
+      "unique": 1
     }
   ],
   "permissions": [

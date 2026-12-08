@@ -114,6 +114,7 @@ export interface OrderDraft extends OrderContext {
   discount_value?: number;
   discount_reason?: string;
   pendingDiscount?: Discount;
+  discountApproval?: string;
   reservation_deposit_balance?: number;
   guest_checks?: GuestCheck[];
 }

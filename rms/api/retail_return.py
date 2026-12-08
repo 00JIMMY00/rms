@@ -4,6 +4,7 @@ import frappe
 from frappe import _
 from frappe.utils import flt
 
+from rms import retail_approval
 from rms.api import pos, retail_credit, retail_invoice, retail_pricing
 from rms.api.retail_register import current_session
 from rms.reservation_payments import DEPOSIT_METHOD
@@ -12,11 +13,9 @@ from rms.taxes import prevent_pos_item_price_autoinsert
 
 
 def prepare(cart, session):
-	pos.require_pos_action("can_request_returns")
-	pos.require_pos_capability("can_return_without_invoice")
 	if cart.get("name") or not cart.get("customer"):
 		frappe.throw(_("Choose a customer and use a new cart for this return."))
-	model = retail_invoice.price(cart, session)
+	model = retail_invoice.price(dict(cart, receiptlessReturn=True), session)
 	profile = frappe.get_doc("POS Profile", session.pos_profile)
 	invoice = model.priced_invoice
 	_mapping, components = retail_invoice.configure_invoice_items(model, invoice, profile)
@@ -71,6 +70,7 @@ def prepare(cart, session):
 		if r.allow_in_returns and r.mode_of_payment in tenders
 	]
 	return (
+		model,
 		invoice,
 		components,
 		dict(
@@ -98,18 +98,19 @@ def submit(
 	expected_currency=None,
 	expected_rate=None,
 	expected_quote=None,
+	approval: dict | None = None,
 ):
 	from erpnext.accounts.doctype.sales_invoice.sales_invoice import get_bank_cash_account
 
-	pos.require_pos_action("can_request_returns")
-	pos.require_pos_capability("can_return_without_invoice")
 	session = current_session(cart["store"])
 	if frappe.db.get_value("Cashier Session", session.name, "status", for_update=True) != "Open":
 		frappe.throw(_("Open the cashier session."))
 	key = retail_credit.operation_id(cart.get("client_id"))
+	# A recovered approval reference does not change the refund being retried.
+	transaction_cart = {k: v for k, v in cart.items() if k != "discountApproval"}
 	signature = retail_credit.fingerprint(
 		[
-			cart,
+			transaction_cart,
 			outcome,
 			method,
 			format(retail_credit.money(expected_total), ".2f"),
@@ -136,7 +137,7 @@ def submit(
 		):
 			return _refund_result(frappe.get_doc("POS Invoice", prior.name), session)
 		frappe.throw(_("This cart already belongs to a different transaction."))
-	invoice, components, options = prepare(cart, session)
+	model, invoice, components, options = prepare(cart, session)
 	retail_pricing.validate_reviewed_currency(frappe._dict(options), expected_currency, expected_rate)
 	if expected_quote and options["quote_hash"] != expected_quote:
 		frappe.throw(_("The return pricing changed. Review the refund again."))
@@ -145,6 +146,16 @@ def submit(
 	amount = options["amount"]
 	if retail_credit.money(expected_total) != retail_credit.money(amount):
 		frappe.throw(_("Return value changed. Review the return again."))
+	grant = None
+	permissions = pos.get_pos_capabilities()
+	if approval or not (permissions["can_request_returns"] and permissions["can_return_without_invoice"]):
+		payload = retail_invoice.approval_cart_details(cart, model)
+		payload.update(amount=amount, mode_of_payment=method, return_outcome=outcome, comment=cart.get("order_notes"))
+		ctx = retail_approval.context(retail_approval.RECEIPTLESS, session, key, payload)
+		result = retail_approval.authorize(ctx, approval)
+		if not result.get("approval"):
+			return result
+		grant = retail_approval.require_grant(ctx, result["approval"])
 	invoice.rms_retail_session = session.name
 	invoice.rms_retail_brand = cart["brand"]
 	invoice.rms_retail_type = cart["order_type"]
@@ -197,6 +208,9 @@ def submit(
 		create_material_receipt(invoice.company, components, invoice.name)
 	finally:
 		frappe.set_user(actor)
+	for approved in (grant, model.discount_grant):
+		if approved:
+			retail_approval.consume(approved, invoice.name)
 	from rms.api.thermal_print import after_payment
 	after_payment(invoice, session)
 	return _refund_result(invoice, session)

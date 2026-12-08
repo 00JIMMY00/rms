@@ -8,7 +8,7 @@ import frappe
 from frappe import _
 from frappe.utils import cint, flt, nowdate
 
-from rms import checkout_queue
+from rms import checkout_queue, retail_approval
 from rms.api import pos, retail_credit, retail_inventory, retail_loyalty, retail_pricing
 from rms.api.retail_register import current_session
 from rms.api.retail_documents import posting_date
@@ -20,6 +20,15 @@ from rms.taxes import prevent_pos_item_price_autoinsert
 
 
 class RetailCart(SalePricing, SimpleNamespace):
+	discount_context = None
+	discount_grant = None
+
+	def check_discount_permission(self, effective_percent, grand_total):
+		permissions = frappe.db.get_value("POS User", {"user": frappe.session.user, "enabled": 1},
+			["can_apply_manual_discount", "max_manual_discount_percent"], as_dict=True)
+		if not permissions or not permissions.can_apply_manual_discount or effective_percent > flt(permissions.max_manual_discount_percent):
+			self.discount_before = grand_total
+
 	def resolve_retail_unit(self, row, product, price):
 		uom = row.requested_uom or product.uom
 		row.stock_factor, row.selling_price = retail_inventory.unit_price(product,uom,row.batch_no,price,self.pricing_context.transaction_date)
@@ -65,7 +74,7 @@ class RetailCart(SalePricing, SimpleNamespace):
 		return None
 
 
-def price(cart, session):
+def price(cart, session, *, review=False):
 	brand, kind = cart["brand"], cart["order_type"]
 	if brand not in {b["name"] for b in pos.get_brands(session.store)}:
 		frappe.throw(_("Choose a brand available in this store."))
@@ -77,8 +86,6 @@ def price(cart, session):
 	customer = cart.get("customer") or frappe.get_cached_value("POS Profile", session.pos_profile, "customer")
 	pos._get_pos_customer(customer)
 	discount = cart.get("pendingDiscount") or {}
-	if discount.get("value"):
-		pos.require_pos_action("can_apply_manual_discount")
 	lines = [
 		frappe._dict(
 			name=str(i),
@@ -119,7 +126,43 @@ def price(cart, session):
 	)
 	model.priced_invoice = model.resolve_items(return_invoice=True)
 	model.subtotal = flt(model.grand_total - model.tax_total + model.discount_amount, 2)
+	if hasattr(model, "discount_before"):
+		payload = approval_cart_details(cart, model)
+		payload.update(amount=model.discount_amount, discount_type=model.discount_type,
+			discount_value=flt(model.discount_value), discount_scope=model.discount_scope,
+			total_before=model.discount_before, total_after=model.grand_total,
+			discount_amount=model.discount_amount, comment=model.discount_reason)
+		model.discount_context = retail_approval.context(retail_approval.DISCOUNT, session,
+			retail_credit.operation_id(cart.get("client_id")), payload)
+		if not review:
+			model.discount_grant = retail_approval.require_grant(model.discount_context, cart.get("discountApproval"))
 	return model
+
+
+def approval_cart_details(cart, model):
+	return dict(customer=model.customer, brand=model.restaurant_brand, order_type=model.order_type,
+		currency=model.pricing_context.currency, quote_hash=price_details(cart, model)["quote_hash"],
+		receiptless=bool(cart.get("receiptlessReturn")), items=[dict(product=r.selling_product,
+			title=r.invoice_title or frappe.get_cached_value("Selling Product", r.selling_product, "title") or r.selling_product,
+			qty=r.qty, rate=flt(r.amount / r.qty), amount=r.amount, uom=r.uom,
+			serial=r.serial_no, batch=r.batch_no, modifiers=parse_json_rows(r.modifiers)) for r in model.items])
+
+
+@frappe.whitelist(methods=["POST"])
+def review_discount(cart: dict, approval: dict | None = None):
+	session = current_session(cart["store"])
+	model = price(cart, session, review=True)
+	if model.discount_context:
+		if not approval:
+			# Recover a verified approval if the previous response did not reach the register.
+			name = cart.get("discountApproval") or frappe.db.get_value("Approval Challenge", {
+				"action": retail_approval.DISCOUNT, "requester": frappe.session.user, "status": "Approved",
+				"approval_context_hash": retail_credit.fingerprint(model.discount_context),
+			}, order_by="creation desc")
+			if grant := retail_approval.matching_grant(model.discount_context, name):
+				return dict(approval=grant.name)
+		return retail_approval.authorize(model.discount_context, approval)
+	return dict(approval=None)
 
 
 def configure_invoice_items(model, invoice, profile):
@@ -718,6 +761,8 @@ def save(
 						frappe.throw(_("Posted credit differs from checkout."))
 	finally:
 		frappe.set_user(actor)
+	if checkout and model.discount_grant:
+		retail_approval.consume(model.discount_grant, invoice.name)
 	if checkout:
 		return _checkout_result(invoice, session, print_requested, auto_print=print_receipt is None, local_receipt=not fast_checkout or print_requested)
 	return dict(

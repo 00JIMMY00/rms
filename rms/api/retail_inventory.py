@@ -172,8 +172,6 @@ def details(product, store, brand, order_type, uom=None, batch=None, returning=0
 	item = frappe.get_cached_doc("Item", doc.item)
 	uom = uom or doc.uom
 	warehouse = doc.get_effective_defaults(store)["warehouse"]
-	if frappe.utils.cint(returning):
-		pos.require_pos_capability("can_return_without_invoice")
 	batches = (
 		batch_options(item.name, warehouse, frappe.utils.cint(returning)) if item.has_batch_no else []
 	)

@@ -25,8 +25,6 @@ def scan_catalog(store, brand, order_type, returning=0):
 	from rms.api.retail_inventory import scan_snapshot
 
 	session = current_session(store)
-	if cint(returning):
-		pos.require_pos_capability("can_return_without_invoice")
 	products = _catalog(store, brand, order_type, with_units=True)
 	profile = frappe.get_cached_doc("POS Profile", session.pos_profile)
 	return scan_snapshot(products, profile, store, brand, order_type, bool(cint(returning)))

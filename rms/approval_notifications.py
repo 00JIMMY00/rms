@@ -56,7 +56,7 @@ def build_discount_snapshot(order, discount_type, value, reason, scope, guest_ch
 @frappe.whitelist()
 def get_approval_details(challenge_name=None, notification_name=None):
 	from rms.api import pos
-	pos.require_pos_role()
+	from rms.retail_approval import ACTIONS
 	if notification_name:
 		notice=frappe.get_doc('Notification Log',notification_name)
 		if notice.for_user != frappe.session.user or notice.document_type != 'Approval Challenge':
@@ -67,7 +67,13 @@ def get_approval_details(challenge_name=None, notification_name=None):
 	doc=frappe.get_doc('Approval Challenge',challenge_name)
 	if doc.approver != frappe.session.user:
 		frappe.throw(_('Only the selected approver can view this approval code.'),frappe.PermissionError)
-	doc.check_permission('read')
+	if doc.action in ACTIONS:
+		if not (frappe.db.exists("POS User", {"user": doc.approver, "enabled": 1, "is_authorizer": 1})
+			and pos._user_has_store_access(doc.approver, doc.store)):
+			frappe.throw(_("This retail authorization is unavailable."), frappe.PermissionError)
+	else:
+		pos.require_pos_role()
+		doc.check_permission('read')
 	context=frappe.parse_json(doc.operation_payload or '{}')
 	payload=context.get('payload') or {}
 	is_snapshot=bool(payload.get('currency') and 'total_before' in payload)
@@ -97,7 +103,7 @@ def get_approval_details(challenge_name=None, notification_name=None):
 			if code:break
 	if notification_name:
 		frappe.db.set_value('Notification Log',notification_name,'read',1,update_modified=False)
-	return dict(name=doc.name,action=doc.action,subject=doc.subject_name,subject_doctype=doc.subject_doctype,
+	return dict(name=doc.name,action=doc.action,subject=context.get('subject',doc.subject_name) if doc.action in ACTIONS else doc.subject_name,subject_doctype=doc.subject_doctype,
 		store=doc.store,requester=doc.requester,requester_name=frappe.db.get_value('User',doc.requester,'full_name') or doc.requester,
 		created_at=str(doc.creation),expires_at=str(doc.expires_at),status=('Expired' if expired else 'Changed' if changed else doc.status) if doc.status=='Issued' else doc.status,
 		code=code,payload=payload,historical_snapshot=is_snapshot, remaining_seconds=max(0,int((get_datetime(doc.expires_at)-now_datetime()).total_seconds())) if doc.expires_at else 0)

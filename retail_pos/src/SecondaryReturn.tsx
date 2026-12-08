@@ -2,6 +2,8 @@ import { useRef, useState } from "preact/hooks";
 import { rpc, transactionId } from "./api";
 import { ActivityDialog, Problem, errorText, useResource, type Translate } from "./SecondaryShared";
 
+import { RetailApproval, type Prompt, type Delivery, type Proof } from "./RetailApproval";
+
 interface ReturnLine {
   batches?: string[];
   serials?: string[];
@@ -19,13 +21,6 @@ interface ReturnContext {
   refund_methods: { mode_of_payment: string }[];
   action_reasons?: { name: string; reason: string }[];
 }
-interface Result {
-  name?: string;
-  requires_manager_authorization?: boolean;
-  approvers?: { user: string; full_name: string }[];
-  operation_context?: unknown;
-}
-
 export function ReturnDialog({
   store,
   invoice,
@@ -60,10 +55,7 @@ export function ReturnDialog({
     loyalty_points?: number;
     payments: { mode_of_payment: string; amount: number }[];
   }>();
-  const [approval, setApproval] = useState<Result>();
-  const [manager, setManager] = useState("");
-  const [code, setCode] = useState("");
-  const [sent, setSent] = useState(false);
+  const [approval, setApproval] = useState<Prompt>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
@@ -90,7 +82,7 @@ export function ReturnDialog({
       setBusy(false);
     }
   }
-  async function submit() {
+  async function submit(proof?: Proof) {
     const args = {
       source_pos_invoice: invoice,
       items,
@@ -107,21 +99,23 @@ export function ReturnDialog({
         comment,
       };
       const request = transactionId(store + ":return", payload);
-      const result = await rpc<Result>("request_pos_return", {
+      const result = await rpc<Prompt | Delivery | {name: string}>("request_pos_return", {
         ...payload,
         request_id: request.id,
-        approval_approver: manager || undefined,
-        approval_code: code || undefined,
+        retail_approval_request: proof || {},
       });
-      if (result.requires_manager_authorization) {
+      if ("requires_manager_authorization" in result) {
         setApproval(result);
-        setManager(result.approvers?.[0]?.user || "");
-      } else if (result.name) {
+      } else if ("delivered_to" in result) {
+        return result;
+      } else {
         request.completed();
         completed(result.name);
       }
     }
   }
+  if (approval) return <RetailApproval t={t} close={() => setApproval(undefined)} step={{prompt: approval,
+    title: t("Authorize return", "اعتماد المرتجع"), submit}}/>;
   return (
     <ActivityDialog
       title={t("Return invoice", "إرجاع الفاتورة") + " · " + invoice}
@@ -132,7 +126,7 @@ export function ReturnDialog({
         class="modal-body activity-form"
         onSubmit={(e) => {
           e.preventDefault();
-          void run(submit);
+          void run(async () => {await submit();});
         }}
       >
         {context.error && <Problem t={t} message={context.error} retry={context.reload} />}
@@ -249,55 +243,6 @@ export function ReturnDialog({
                 ))}
               </div>
             )}
-            {approval && (
-              <div class="activity-form">
-                <label class="secondary-field">
-                  <span>{t("Approval manager", "المدير المعتمد")}</span>
-                  <select
-                    value={manager}
-                    onChange={(e) => {
-                      setManager(e.currentTarget.value);
-                      setCode("");
-                      setSent(false);
-                    }}
-                  >
-                    {approval.approvers?.map((row) => (
-                      <option key={row.user} value={row.user}>
-                        {row.full_name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <button
-                  type="button"
-                  class="secondary-button"
-                  disabled={busy || !manager}
-                  onClick={() =>
-                    void run(async () => {
-                      await rpc("rms.pos_operation_approval.request_pos_operation_approval", {
-                        operation_context: approval.operation_context,
-                        approver: manager,
-                        resend: Number(sent),
-                      });
-                      setSent(true);
-                    })
-                  }
-                >
-                  {sent
-                    ? t("Resend approval code", "إعادة إرسال رمز الاعتماد")
-                    : t("Request approval code", "طلب رمز الاعتماد")}
-                </button>
-                <label class="secondary-field">
-                  <span>{t("Approval code", "رمز الاعتماد")}</span>
-                  <input
-                    autoComplete="off"
-                    inputMode="numeric"
-                    value={code}
-                    onInput={(e) => setCode(e.currentTarget.value)}
-                  />
-                </label>
-              </div>
-            )}
             {error && <Problem t={t} message={error} />}
             <div class="modal-actions">
               {quote && (
@@ -308,9 +253,6 @@ export function ReturnDialog({
                   onClick={() => {
                     setQuote(undefined);
                     setApproval(undefined);
-                    setManager("");
-                    setCode("");
-                    setSent(false);
                     setError("");
                   }}
                 >
@@ -322,8 +264,7 @@ export function ReturnDialog({
                 disabled={
                   busy ||
                   !items.length ||
-                  !reason ||
-                  (!!approval && (!manager || !code))
+                  !reason
                 }
               >
                 {quote ? t("Confirm return", "تأكيد المرتجع") : t("Preview refund", "مراجعة مبلغ الرد")}

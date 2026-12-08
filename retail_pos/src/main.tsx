@@ -1,3 +1,4 @@
+import { RetailApproval, type ApprovalStep, type Delivery, type Prompt, type Proof } from "./RetailApproval";
 import { CreateRetailItem } from "./CreateRetailItem";
 import { PriceEditor } from "./PriceEditor";
 import { LoyaltyCheckout, type LoyaltyOffer } from "./LoyaltyCheckout";
@@ -93,7 +94,7 @@ function submitCheckout(cart: OrderDraft, prices: PriceQuote | undefined, total:
   });
 }
 type Stage = "pay" | "hold" | "switch";
-type Dialog = ShellAction | "metadata" | "product" | "receipt" | "reload" | "returnPayment" | "editPrice" | "createItem" | null;
+type Dialog = ShellAction | "metadata" | "product" | "receipt" | "reload" | "returnPayment" | "editPrice" | "createItem" | "retailApproval" | null;
 
 function App() {
   const [lang, language] = useState<Lang>(
@@ -125,6 +126,10 @@ function App() {
   const page = route.page;
   const navigate = (next: Page) => route.go(registerPath(next));
   const [dialog, show] = useState<Dialog>(null);
+  const [approvalStep, setApprovalStep] = useState<ApprovalStep>();
+  const [myPassword, setMyPassword] = useState("");
+  useEffect(() => { if (dialog !== "profile") setMyPassword(""); }, [dialog]);
+  useEffect(() => { if (dialog !== "retailApproval") setApprovalStep(undefined); }, [dialog]);
   const [returnQuote, setReturnQuote] = useState<{amount:number; methods:string[];currency:string;conversion_rate:number;quote_hash:string}>();
   const [sellingLists, setSellingLists] = useState<{name:string; currency:string}[]>();
   const [listError, setListError] = useState("");
@@ -220,8 +225,7 @@ function App() {
   useEffect(() => setWarningDismissed(false), [missing]);
 
   const permitted = ws?.boot.permissions || {};
-  const canLoadScans = !!open && !!permitted.can_checkout && !!ws?.profile &&
-    (!draft?.receiptlessReturn || !!permitted.can_return_without_invoice);
+  const canLoadScans = !!open && !!permitted.can_checkout && !!ws?.profile;
   const catalogKey = JSON.stringify([root.dataset.user, session?.name, ws?.profile?.pos_profile, draft?.store,
     draft?.brand, draft?.order_type, !!draft?.receiptlessReturn, canLoadScans]);
   const localCatalog = catalogReady === catalogKey ? scanCatalog : undefined;
@@ -578,7 +582,33 @@ function App() {
     show(null);
     if(stock_warning) showError(stock_warning);
   }
+  async function reviewDiscount(order: OrderDraft, ready: (cart: OrderDraft) => Promise<void>) {
+    if (!order.pendingDiscount?.value) { await ready(order.discountApproval ? {...order, discountApproval: undefined} : order); return; }
+    const review = (proof?: Proof) => rpc<Prompt | Delivery | {approval: string | null}>(
+      invoiceApi + "review_discount", {cart: order, approval: proof});
+    const result = await review();
+    const proceed = async (approval: string | null) => {
+      const approved = {...order, discountApproval: approval || undefined};
+      setDraft(approved);
+      await ready(approved);
+    };
+    if ("approval" in result) { await proceed(result.approval); return; }
+    if ("requires_manager_authorization" in result) {
+      setApprovalStep({prompt: result, title: t("Authorize discount", "اعتماد الخصم"), submit: async proof => {
+        const response = await review(proof);
+        if ("delivered_to" in response) return response;
+        if ("approval" in response) {
+          show(null);
+          await run(() => proceed(response.approval));
+        }
+      }});
+      show("retailApproval");
+    }
+  }
   async function perform(action: Stage, order: OrderDraft) {
+    await reviewDiscount(order, cart => performReviewed(action, cart));
+  }
+  async function performReviewed(action: Stage, order: OrderDraft) {
     if (!ws?.profile || !open) {
       show("session");
       return;
@@ -641,7 +671,7 @@ function App() {
       return;
     }
     if (id === "returnMode") {
-      if (!open || draft.name || !permitted.can_request_returns || !permitted.can_return_without_invoice) return;
+      if (!open || draft.name) return;
       setDraft({...draft, receiptlessReturn:!draft.receiptlessReturn});
       if (!draft.receiptlessReturn) inform(t("Select the customer and returned items, then review the return.", "اختر العميل والأصناف المرتجعة ثم راجع المرتجع."));
       return;
@@ -866,6 +896,24 @@ function App() {
     }
   }
 
+  async function submitRefund(proof?: Proof): Promise<Delivery | void> {
+    if (!returnQuote || !draft) return;
+    const result = await rpc<string | CheckoutResult | Delivery | Prompt>("rms.api.retail_return.submit", {
+      cart: draft, outcome: "Refund", method: refundMethod, expected_total: returnQuote.amount,
+      expected_currency: returnQuote.currency, expected_rate: returnQuote.conversion_rate,
+      expected_quote: returnQuote.quote_hash, approval: proof,
+    });
+    if (typeof result !== "string" && "requires_manager_authorization" in result) {
+      setApprovalStep({prompt: result, title: t("Authorize return without invoice", "اعتماد مرتجع بدون فاتورة"), submit: submitRefund});
+      show("retailApproval"); return;
+    }
+    if (typeof result !== "string" && "delivered_to" in result) return result;
+    const name = typeof result === "string" ? result : result.pos_invoice;
+    reset(); refresh(n => n+1);
+    setReceipt({invoice: name, order: name, slip: typeof result === "string" ? undefined : result.local_receipt});
+    show("receipt");
+    if (typeof result !== "string" && result.auto_local_receipt) await printSavedReceipt(result);
+  }
   function changeSaleQueue(cart: OrderDraft, sales: PendingSale[]) {
     if (!ws || !writeJSON("sessionStorage", cacheKey(ws), {draft: cart, pendingSales: sales})) {
       showError(t("The browser could not keep this sale in the checkout queue.", "تعذّر على المتصفح الاحتفاظ بهذه العملية في قائمة انتظار الدفع."));
@@ -899,38 +947,42 @@ function App() {
       showError(t("No payment method is available for fast checkout.", "لا توجد طريقة دفع متاحة للبيع السريع."));
       return;
     }
-    if (shortcut === "saveAndPrint") {
-      if (!permitted.can_reprint_receipts) {
-        showError(t("You don’t have permission to print receipts.", "ليس لديك صلاحية طباعة الإيصالات."));
+    const tender = fastTender;
+    const workstation = ws;
+    void run(() => reviewDiscount(draft, async cart => {
+      if (shortcut === "saveAndPrint") {
+        if (!permitted.can_reprint_receipts) {
+          showError(t("You don’t have permission to print receipts.", "ليس لديك صلاحية طباعة الإيصالات."));
+          return;
+        }
+        if (saleQueue.current.some(sale => sale.cart.client_id === cart.client_id)) return;
+        const sale = {cart, tender, expectedQuote: prices?.quote_hash,
+          expectedTotal: prices ? roundPayable(prices.total, rounding) : undefined};
+        if (!changeSaleQueue(newDraft(workstation, cart), [...saleQueue.current, sale])) return;
+        showError("");
+        inform("");
+        resetScanner(value => value + 1);
         return;
       }
-      if (saleQueue.current.some(sale => sale.cart.client_id === draft.client_id)) return;
-      const sale = {cart: draft, tender: fastTender, expectedQuote: prices?.quote_hash,
-        expectedTotal: prices ? roundPayable(prices.total, rounding) : undefined};
-      if (!changeSaleQueue(newDraft(ws, draft), [...saleQueue.current, sale])) return;
-      showError("");
-      inform("");
-      resetScanner(value => value + 1);
-      return;
-    }
 
-    ++checkoutNoticeId.current;
-    inform("");
-    setSavingWithoutPrint(true);
-    void run(async () => {
-      const totals = prices || await quoteCurrentCart(draft);
-      const due = roundPayable(totals.total, rounding);
-      const payments = due > 0 ? [{mode_of_payment: fastTender, amount: due}] : [];
-      const result = await submitCheckout(draft, totals, due, payments, undefined, false).catch(error => {
-        setQuote(undefined);
-        throw error;
-      });
-      reset();
-      station(previous => previous && { ...previous, held: previous.held.filter(row => row.name !== result.pos_invoice) });
-      refreshAfterSale();
-      resetScanner(value => value + 1);
-      inform(checkoutNotice(result));
-    }).finally(() => setSavingWithoutPrint(false));
+      ++checkoutNoticeId.current;
+      inform("");
+      setSavingWithoutPrint(true);
+      try {
+        const totals = prices || await quoteCurrentCart(cart);
+        const due = roundPayable(totals.total, rounding);
+        const payments = due > 0 ? [{mode_of_payment: tender, amount: due}] : [];
+        const result = await submitCheckout(cart, totals, due, payments, undefined, false).catch(error => {
+          setQuote(undefined);
+          throw error;
+        });
+        reset();
+        station(previous => previous && { ...previous, held: previous.held.filter(row => row.name !== result.pos_invoice) });
+        refreshAfterSale();
+        resetScanner(value => value + 1);
+        inform(checkoutNotice(result));
+      } finally { setSavingWithoutPrint(false); }
+    }));
   }
   return (
     <ShortcutContext.Provider value={shortcuts}>
@@ -1050,10 +1102,10 @@ function App() {
           configure={(variant) => editOptions(inspected, variant)} remove={() => removeRows([inspected])}/>}
         batchActions={selectedRows.length > 0 && <BatchActions lang={lang} count={selectedRows.length}
           allowed={selectedRows.every(editable)} busy={busy} clear={() => select([])} remove={() => removeRows(selectedRows)}
-          discount={open && permitted.can_apply_manual_discount ? () => action("discount") : undefined}/>}
+          discount={open && permitted.can_checkout ? () => action("discount") : undefined}/>}
         allowed={{
-          discount: permitted.can_apply_manual_discount,
-          returnMode: open && !draft.name && permitted.can_request_returns && permitted.can_return_without_invoice && permitted.can_checkout,
+          discount: permitted.can_checkout,
+          returnMode: open && !draft.name && permitted.can_checkout,
           hold: !draft.receiptlessReturn && permitted.can_checkout && permitted.can_view_open_orders,
           new: !draft.lines.length || permitted.can_view_open_orders,
           clear: (!draft.name || permitted.can_cancel_orders),
@@ -1098,7 +1150,7 @@ function App() {
               currency={currency}
               lang={lang}
               permissions={permitted}
-              startReturn={open && permitted.can_request_returns && permitted.can_return_without_invoice && permitted.can_checkout ? () => {
+              startReturn={open && permitted.can_checkout ? () => {
                 navigate("pos");
                 if (draft.receiptlessReturn) return;
                 if (draft.lines.length || draft.name) {
@@ -1215,15 +1267,12 @@ function App() {
             </fieldset>
             {!returnQuote.methods.length && <p>{t("No refund method is enabled on this till.", "لم يتم تفعيل وسيلة رد في نقطة البيع.")}</p>}
             {error && <p role="alert">{error}</p>}
-            <button class="refund-confirm" disabled={busy || !refundMethod} onClick={()=>void run(async()=>{
-              const result = await rpc<string | CheckoutResult>("rms.api.retail_return.submit", {cart:draft, outcome:"Refund", method:refundMethod, expected_total:returnQuote.amount, expected_currency:returnQuote.currency, expected_rate:returnQuote.conversion_rate,expected_quote:returnQuote.quote_hash});
-              const name = typeof result === "string" ? result : result.pos_invoice;
-              reset(); refresh(n=>n+1); setReceipt({invoice:name, order:name, slip: typeof result === "string" ? undefined : result.local_receipt}); show("receipt");
-              if (typeof result !== "string" && result.auto_local_receipt) await printSavedReceipt(result);
-            })}>{t("Confirm refund","تأكيد رد المبلغ")}</button>
+            <button class="refund-confirm" disabled={busy || !refundMethod} onClick={()=>void run(async()=>{await submitRefund();})}>{t("Confirm refund","تأكيد رد المبلغ")}</button>
           </div>
         </OrderModal>
       )}
+      {dialog === "retailApproval" && approvalStep && <RetailApproval t={t} step={approvalStep}
+        close={() => {setApprovalStep(undefined); show(null);}}/>}
       {dialog === "editPrice" && inspected && <PriceEditor cart={draft} line={inspected} lang={lang} close={close} done={name=>{
         setDraft({...draft,grand_total:undefined,lines:draft.lines.map(line=>line.key===inspected.key ? {...line,invoice_title:name} : line)});
         close();refresh(n=>n+1);
@@ -1331,12 +1380,19 @@ function App() {
       )}
       {dialog === "discount" && (
         <DiscountDialog
+          busy={busy}
           order={draft}
           lang={lang}
-          onSave={(d) => {
-            setDraft(d);
-            close();
-            inform(t("Discount will be verified at payment", "سيتم التحقق من الخصم عند الدفع"));
+          onSave={d => {
+            if (!d.lines.length) {
+              setDraft({...d, discountApproval: undefined}); show(null);
+              inform(t("Discount will be verified at payment", "سيتم التحقق من الخصم عند الدفع"));
+              return;
+            }
+            void run(() => reviewDiscount(d, async approved => {
+              setDraft(approved); show(null);
+              inform(t("Discount applied", "تم تطبيق الخصم"));
+            }));
           }}
           onClose={close}
         />
@@ -1534,6 +1590,18 @@ function App() {
             <p>
               {ws.boot.store?.title} · {ws.profile?.pos_profile}
             </p>
+            {permitted.is_authorizer && <form class="order-fields" onSubmit={e => {
+              e.preventDefault();
+              void run(async () => {
+                await rpc("rms.retail_approval.set_my_password", {pwd: myPassword});
+                setMyPassword(""); inform(t("Approval password updated", "تم تغيير باسورد الاعتماد")); show(null);
+              });
+            }}>
+              <label>{t("New approval password", "باسورد اعتماد جديد")}
+                <input class="input" type="password" autoComplete="new-password" required maxLength={256} value={myPassword}
+                  onInput={e => setMyPassword(e.currentTarget.value)}/></label>
+              <button class="button secondary" disabled={busy || !myPassword}>{t("Set approval password", "تعيين باسورد الاعتماد")}</button>
+            </form>}
             <button class="button primary" onClick={() => action("session")}>
               {t("Cashier session", "وردية الكاشير")}
             </button>

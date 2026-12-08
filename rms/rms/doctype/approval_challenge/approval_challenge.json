@@ -23,6 +23,8 @@
     "approver",
     "expires_at",
     "used_at",
+    "approval_method",
+    "retail_result",
     "rms_operation_section",
     "operation_summary",
     "rms_security_section",
@@ -87,7 +89,7 @@
       "fieldname": "status",
       "fieldtype": "Select",
       "label": "Status",
-      "options": "Pending\nIssued\nConsumed\nExpired\nRevoked",
+      "options": "Pending\nIssued\nConsumed\nExpired\nRevoked\nApproved",
       "default": "Issued",
       "read_only": 1,
       "in_list_view": 1,
@@ -177,6 +179,20 @@
       "read_only": 1,
       "hidden": 1,
       "no_copy": 1
+    },
+    {
+      "fieldname": "approval_method",
+      "fieldtype": "Select",
+      "label": "Approval Method",
+      "options": "\nBarcode\nPassword\nOTP",
+      "read_only": 1
+    },
+    {
+      "fieldname": "retail_result",
+      "fieldtype": "Link",
+      "options": "POS Invoice",
+      "label": "Retail Invoice",
+      "read_only": 1
     }
   ],
   "permissions": [
