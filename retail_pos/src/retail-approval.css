@@ -1,0 +1,97 @@
+.app-shell.dense-register.future-register .modal.retail-approval {
+  --approval-ink: #16283e;
+  --approval-muted: #53647a;
+  --approval-blue: #265ac4;
+  --approval-line: #d9e1ed;
+  width: min(100%, 520px);
+  color-scheme: light;
+  color: var(--approval-ink);
+  background: #fff;
+  border: 1px solid #d2dce9;
+  border-radius: 22px;
+  box-shadow: 0 24px 76px #0a183b38;
+  text-align: start;
+}
+.app-shell.dense-register.future-register .retail-approval .modal-heading {
+  background: #f6f8fc;
+  border-bottom: 1px solid var(--approval-line);
+  padding: 10px 22px;
+}
+.retail-approval .modal-heading > div { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 12px; }
+.app-shell.dense-register.future-register .retail-approval .modal-heading h2 {
+  font-size: 15px; color: var(--approval-ink); letter-spacing: normal;
+}
+.app-shell.dense-register.future-register .retail-approval .modal-heading p {
+  color: var(--approval-muted); margin: 0; font-size: 13px; font-variant-numeric: tabular-nums;
+}
+.app-shell.dense-register.future-register .retail-approval .modal-heading .icon-button {
+  color: var(--approval-muted); background: transparent; border: 0; width: 44px; height: 44px;
+}
+.approval-body { padding: 25px clamp(16px, 5vw, 32px) 30px; }
+.approval-progress {
+  list-style: none; padding: 0; margin: 0 0 25px; display: flex; justify-content: center; align-items: center;
+  gap: 9px; color: var(--approval-muted); font-size: 13px; font-weight: 600;
+}
+.approval-progress li { display: inline-flex; align-items: center; gap: 7px; }
+.approval-progress li + li::before { content: ""; width: 22px; height: 1px; background: var(--approval-line); margin-inline-end: 2px; }
+.approval-progress li span {
+  width: 27px; height: 27px; display: grid; place-items: center; border-radius: 50%; background: #edf1f7;
+}
+.approval-progress li[aria-current] { color: var(--approval-blue); }
+.approval-progress li[aria-current] span { background: var(--approval-blue); color: white; }
+.approval-progress .done span { background: #e8efff; color: var(--approval-blue); }
+.retail-approval h3 {
+  margin: 0; color: var(--approval-ink); text-align: center; font-size: clamp(24px, 4vw, 30px); line-height: 1.35;
+}
+.approval-hint { margin: 6px 0 22px; color: var(--approval-muted); text-align: center; line-height: 1.55; font-size: 15px; }
+.approval-people { display: grid; gap: 8px; max-height: min(48dvh, 382px); overflow-y: auto; overscroll-behavior: contain; padding: 4px; margin: -4px; }
+.approval-people button, .approval-selected {
+  width: 100%; min-width: 0; box-sizing: border-box; display: flex; align-items: center; gap: 12px;
+  padding: 10px 14px; border-radius: 12px; font: inherit; text-align: start; line-height: 1.35;
+}
+.approval-people button { background: #fff; color: var(--approval-ink); border: 1px solid var(--approval-line); }
+.approval-people button:hover { background: #f3f7ff; border-color: #9db6e6; }
+.approval-people button > svg { margin-inline-start: auto; flex: none; color: #71839c; }
+[dir=rtl] .approval-people button > svg { transform: scaleX(-1); }
+.approval-avatar {
+  display: grid; place-items: center; flex: 0 0 38px; height: 38px; border-radius: 12px;
+  background: #e8efff; color: #274d95; font-size: 14px; font-weight: 700;
+}
+.approval-name { min-width: 0; display: grid; gap: 2px; }
+.approval-name strong, .approval-selected strong { font-size: 15px; overflow-wrap: anywhere; }
+.approval-name small { color: var(--approval-muted); font-size: 12px; overflow-wrap: anywhere; }
+.approval-selected { padding: 6px 10px; background: #f4f7fc; }
+.approval-selected .approval-avatar { flex-basis: 32px; height: 32px; border-radius: 10px; }
+.approval-selected button, .approval-resend { padding: 0 5px; min-height: 44px; background: transparent; border: 0; color: var(--approval-blue); font: inherit; font-weight: 600; }
+.approval-selected button { margin-inline-start: auto; flex: none; font-size: 13px; }
+.approval-methods { display: flex; background: #edf1f7; padding: 4px; border-radius: 13px; margin: 12px 0 25px; gap: 3px; }
+.approval-methods button {
+  flex: 1; min-width: 0; min-height: 44px; padding: 4px; border-radius: 9px; border: 1px solid transparent;
+  background: transparent; color: var(--approval-muted); font: inherit; font-size: 14px; font-weight: 600;
+}
+.approval-methods button[aria-pressed=true] { background: #fff; color: var(--approval-blue); border-color: #d4deee; box-shadow: 0 1px 4px #253b6014; }
+.approval-entry { display: grid; text-align: center; }
+.approval-code { position: relative; width: min(100%, 334px); margin: 0 auto; }
+.approval-cells { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: clamp(4px, 1.5vw, 9px); }
+.approval-cells span {
+  display: grid; place-items: center; aspect-ratio: 0.85; background: #f5f7fb; border: 1px solid var(--approval-line);
+  border-radius: 10px; font-size: 25px; font-weight: 650; font-variant-numeric: tabular-nums;
+}
+.approval-code input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; }
+.approval-code:focus-within .cursor, .approval-credential:focus-within { outline: 2px solid var(--approval-blue); outline-offset: 2px; }
+.approval-credential {
+  display: flex; align-items: center; gap: 12px; padding: 0 15px; background: #f5f7fb; border: 1px solid var(--approval-line);
+  border-radius: 11px; color: var(--approval-muted);
+}
+.approval-credential input { width: 100%; min-width: 0; min-height: 52px; border: 0; padding: 0; background: transparent; font: inherit; font-size: 16px; color: var(--approval-ink); outline: none; }
+.approval-entry .approval-submit {
+  display: flex; align-items: center; justify-content: center; gap: 10px; border: 0; border-radius: 11px;
+  min-height: 48px; margin-top: 24px; background: var(--approval-blue); color: #fff; font: inherit; font-weight: 650;
+}
+.approval-submit:hover:enabled { background: #19489f; }
+.approval-entry .approval-submit:disabled { background: #e3eaf5; color: #546783; }
+.approval-resend { justify-self: center; margin-top: 4px; font-size: 13px; }
+.approval-resend:disabled { color: var(--approval-muted); }
+.approval-error { color: #a12330; margin: 12px 0 0; }
+.retail-approval button:focus-visible { outline: 2px solid var(--approval-blue); outline-offset: 2px; }
+.retail-approval button:enabled { cursor: pointer; }
