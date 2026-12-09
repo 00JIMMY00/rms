@@ -3,7 +3,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import frappe
-from frappe.utils import now_datetime, add_to_date
+from frappe.utils import now_datetime, add_to_date, get_datetime
 
 from rms.api import table_service as api
 from rms.table_service import validate_reservation_values, validate_merge_snapshot
@@ -95,6 +95,62 @@ class TestTableService(unittest.TestCase):
 			with self.assertRaises(frappe.TimestampMismatchError):
 				api.check_modified(doc, value)
 		api.check_modified(doc, doc.modified)
+
+	def test_reservation_list_reads_payments_once_for_the_selected_bookings(self):
+		names = ["A", "B", "C"]
+		history = [
+			frappe._dict(booking=booking, kind=kind, amount=amount, mode_of_payment="Cash",
+				creation=f"2026-11-17 0{9-i}:00:00", journal_entry=f"J{i}", pos_invoice=None)
+			for i, (booking, kind, amount) in enumerate((
+				("A", "Receive", 10.004), ("C", "Receive", 25), ("A", "Apply", 0.006),
+				("A", "Receive", 0.004), ("A", "Refund", 1.006),
+			))
+		]
+		history[2].update(journal_entry=None, pos_invoice="INV")
+		rows = [frappe._dict(name=name) for name in names]
+		with (
+			patch("rms.api.pos.require_pos_action") as permission,
+			patch("rms.api.pos.assert_store_access") as store_access,
+			patch("frappe.get_all", side_effect=[rows, [frappe._dict(row) for row in history]]) as read,
+		):
+			result = api.get_reservations("STORE", "2026-11-17")
+		permission.assert_called_once_with("can_view_tables")
+		store_access.assert_called_once_with("STORE")
+		self.assertEqual(read.call_count, 2)
+		bookings, payments = read.call_args_list
+		self.assertEqual(bookings.args, ("Table Reservation",))
+		self.assertEqual(bookings.kwargs["filters"], {
+			"store": "STORE", "starts_at": ["<", get_datetime("2026-11-18")],
+			"ends_at": [">", get_datetime("2026-11-17")],
+		})
+		self.assertEqual(bookings.kwargs["order_by"], "starts_at asc")
+		self.assertEqual(bookings.kwargs["limit_page_length"], 500)
+		self.assertEqual(payments.args, ("Reservation Payment",))
+		self.assertEqual(payments.kwargs["filters"], {"reservation": ["in", names]})
+		self.assertCountEqual(payments.kwargs["fields"], [
+			"reservation.name as booking", "kind", "amount", "mode_of_payment", "creation", "journal_entry", "pos_invoice",
+		])
+		self.assertEqual([row.name for row in result], names)
+		for row, expected in zip(result, [(10.01, 1.01, 0.01, 8.99), (0, 0, 0, 0), (25, 0, 0, 25)]):
+			self.assertEqual(tuple(row.deposit[key] for key in ("received", "refunded", "applied", "balance")), expected)
+			self.assertEqual(row.deposit["transactions"], [
+				{k: v for k, v in payment.items() if k != "booking"}
+				for payment in history if payment.booking == row.name
+			])
+
+	def test_empty_reservation_list_skips_payment_lookup(self):
+		now = now_datetime()
+		with (
+			patch("rms.api.pos.require_pos_action"),
+			patch("rms.api.pos.assert_store_access"),
+			patch.object(api, "now_datetime", return_value=now),
+			patch("frappe.get_all", return_value=[]) as read,
+		):
+			self.assertEqual(api.get_reservations("STORE"), [])
+		self.assertEqual(read.call_count, 1)
+		self.assertEqual(read.call_args.kwargs["filters"], {
+			"store": "STORE", "status": ["in", ["Reserved", "Seated"]], "ends_at": [">", now],
+		})
 
 	def test_remote_store_is_denied_before_loading_reservations(self):
 		with (
