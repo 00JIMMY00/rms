@@ -39,7 +39,66 @@ function createPOS() {
 	return pos;
 }
 
+async function testSearchOnSavedOrder() {
+	const pos = createPOS();
+	pos.state.order_name = "Open order";
+	pos.state.session = { status: "Open" };
+	const handlers = {}, calls = [], timers = new Map();
+	let timerId = 0, orderStatus = "Draft";
+	const root = { addEventListener(type, fn) { handlers[type] = fn; } };
+	pos.page.main.get = () => root;
+	pos.render = () => {};
+	context.document = { addEventListener() {} };
+	context.setTimeout = (fn, delay) => {
+		assert.equal(delay, 220);
+		timers.set(++timerId, fn);
+		return timerId;
+	};
+	context.clearTimeout = id => timers.delete(id);
+	try {
+		pos.bind();
+		pos.call = async (method, args) => {
+			calls.push([method, args]);
+			if (method === "get_order_state") return { status: orderStatus };
+			assert.equal(method, "get_catalog");
+			return [{ name: "Coffee", title: "Coffee", barcode_match: true, price: 10 }];
+		};
+		let closed = 0;
+		pos.recoverClosedOrder = () => { closed++; };
+		const input = { value: "", matches: s => s === "[data-search]", closest: () => null };
+		for (const character of "Coffee") {
+			input.value += character;
+			await handlers.input({ target: input });
+		}
+		assert.equal(calls.length, 0, "read-only typing must not check the saved order");
+		assert.equal(timers.size, 1, "typing schedules one catalog search");
+		const search = [...timers.values()][0];
+		timers.clear();
+		await search();
+		assert.deepEqual(calls.map(([method, args]) => [method, args.search]), [["get_catalog", "Coffee"]]);
+
+		// Scanner Enter can arrive in the same turn as the final input event.
+		calls.length = 0;
+		orderStatus = "Paid";
+		input.value = "101";
+		const lastInput = handlers.input({ target: input });
+		handlers.keydown({ key: "Enter", target: input, preventDefault() {} });
+		await lastInput;
+		await new Promise(resolve => setImmediate(resolve));
+		assert.equal(timers.size, 0, "Enter consumes the pending search");
+		assert.equal(calls[0][1].search, "101", "Enter uses the latest scan");
+		assert.deepEqual(calls.map(([method]) => method), ["get_catalog", "get_order_state"]);
+		assert.equal(closed, 1, "the attempt to add the scan still checks for a closed order");
+		assert.equal(pos.state.cart.length, 0);
+	} finally {
+		delete context.setTimeout;
+		context.clearTimeout = clearTimeout;
+		delete context.document;
+	}
+}
+
 async function run() {
+	await testSearchOnSavedOrder();
 	const pos = createPOS();
 	pos.call = async (method, args) => {
 		assert.equal(method, "get_catalog", "browsing must only request catalog data");

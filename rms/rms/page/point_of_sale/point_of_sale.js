@@ -421,16 +421,17 @@ class RMSPointOfSale {
 			if (key === "dining_table") this.saveDraft();
 		});
 		root.addEventListener("input", async (event) => {
+			if (event.target.matches("[data-search]")) {
+				this.state.search = event.target.value;
+				clearTimeout(this.searchTimer);
+				this.searchTimer = setTimeout(() => this.loadCatalog(), 220);
+				return;
+			}
 			if (!await this.ensureCurrentOrderActive()) return;
 			if (event.target.matches("[data-guest-share]")) {
 				event.target.value = Math.max(0, Math.min(Number(this.paymentTotal || 0), Number(event.target.value || 0))).toFixed(2);
 				event.target.dataset.manualShare = "1";
 				return this.updateGuestSplitAmounts();
-			}
-			if (event.target.matches("[data-search]")) {
-				this.state.search = event.target.value;
-				clearTimeout(this.searchTimer);
-				this.searchTimer = setTimeout(() => this.loadCatalog(), 220);
 			}
 			if (event.target.matches('[data-input="external_reference"]')) this.state.external_reference = event.target.value;
 			if (event.target.matches("[data-open-order-search]")) this.renderOpenOrders(event.target.value);
