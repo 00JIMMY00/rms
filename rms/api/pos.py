@@ -1162,33 +1162,21 @@ def get_kitchen_board(store, preparation_area=None):
 	allowed_areas = get_pos_user_scope_values("preparation_area")
 	if allowed_areas is not None:
 		areas = [row for row in areas if row.name in allowed_areas]
-	if preparation_area:
-		if preparation_area not in {row.name for row in areas}:
-			frappe.throw(_("Choose a KDS Preparation Area in this Store."))
-		ticket_filters = {"store": store, "preparation_area": preparation_area,
+	area_names = {row.name for row in areas}
+	if preparation_area and preparation_area not in area_names:
+		frappe.throw(_("Choose a KDS Preparation Area in this Store."))
+	tickets = []
+	if area_names:
+		tickets = frappe.get_all("Kitchen Ticket", filters={
+			"store": store, "preparation_area": preparation_area or ["in", list(area_names)],
 			"status": ["in", ["Pending", "Started", "Ready", "Cancelled"]],
-			"cancellation_acknowledged_at": ["is", "not set"]}
-	else:
-		ticket_filters = {"store": store, "status": ["in", ["Pending", "Started", "Ready", "Cancelled"]],
-			"cancellation_acknowledged_at": ["is", "not set"]}
-	tickets = frappe.get_all("Kitchen Ticket", filters=ticket_filters,
-		fields=["name", "pos_order", "preparation_area", "status", "sent_at", "started_at", "ready_at",
-			"cancellation_acknowledged_at", "is_item_cancellation_notice", "cancellation_reason"],
-		order_by="sent_at asc", ignore_permissions=True)
-	allowed_area_names = {row.name for row in areas}
-	tickets = [ticket for ticket in tickets if ticket.preparation_area in allowed_area_names]
-	for ticket in tickets:
-		order = frappe.get_doc("POS Order", ticket.pos_order)
-		if not is_pos_scope_allowed("brand", order.restaurant_brand) or not is_pos_scope_allowed("order_type", order.order_type):
-			continue
-		ticket["order_type"] = order.order_type
-		ticket["dining_table"] = order.dining_table
-		ticket["lines"] = []
-		for row in frappe.get_all("Kitchen Ticket Item", filters={"parent": ticket.name, "parenttype": "Kitchen Ticket"},
-			fields=["selling_product", "qty", "cancelled_qty", "modifier_summary", "notes", "status"], order_by="idx asc", ignore_permissions=True):
-			row["title"] = frappe.db.get_value("Selling Product", row.selling_product, "title")
-			row["remaining_qty"] = get_active_order_item_qty(row.qty, row.cancelled_qty)
-			ticket["lines"].append(row)
+			"cancellation_acknowledged_at": ["is", "not set"]},
+			fields=["name", "pos_order", "preparation_area", "status", "sent_at", "started_at", "ready_at",
+				"cancellation_acknowledged_at", "is_item_cancellation_notice", "cancellation_reason",
+				"store", "pos_order.store as order_store", "pos_order.restaurant_brand as restaurant_brand",
+				"pos_order.order_type as order_type", "pos_order.dining_table as dining_table"],
+			order_by="sent_at asc", ignore_permissions=True)
+		tickets = _kitchen_ticket_details(tickets, area_names)
 	permissions = get_pos_capabilities()
 	can_manage_tickets = can_manage_kitchen_tickets()
 	return {"areas": areas, "tickets": tickets, "permissions": {
@@ -1196,6 +1184,39 @@ def get_kitchen_board(store, preparation_area=None):
 		"can_pick_orders": can_manage_tickets and permissions["can_pick_orders"],
 		"can_acknowledge_cancellations": can_manage_tickets and permissions["can_acknowledge_cancellations"],
 	}}
+
+
+def _kitchen_ticket_details(tickets, area_names):
+	if not tickets:
+		return []
+	brands = get_pos_user_scope_values("brand")
+	order_types = get_pos_user_scope_values("order_type")
+	visible = {}
+	for ticket in tickets:
+		brand = ticket.pop("restaurant_brand")
+		order_store = ticket.pop("order_store")
+		ticket_store = ticket.pop("store")
+		# The database may match links case-insensitively. Scope values use exact membership.
+		if (ticket.preparation_area in area_names and order_store and order_store == ticket_store
+			and (brands is None or brand in brands)
+			and (order_types is None or ticket.order_type in order_types)):
+			ticket["lines"] = []
+			visible[ticket.name] = ticket
+	if visible:
+		lines = frappe.db.sql("""
+			select ticket.name as parent, line.selling_product, product.title, line.qty, line.cancelled_qty,
+				line.modifier_summary, line.notes, line.status
+			from `tabKitchen Ticket` ticket
+			join `tabKitchen Ticket Item` line on line.parent = ticket.name and line.parenttype = 'Kitchen Ticket'
+			left join `tabSelling Product` product on product.name = line.selling_product
+			where ticket.name in %(tickets)s
+			order by ticket.name, line.idx
+		""", {"tickets": list(visible)}, as_dict=True)
+		for line in lines:
+			parent = line.pop("parent")
+			line["remaining_qty"] = get_active_order_item_qty(line.qty, line.cancelled_qty)
+			visible[parent].lines.append(line)
+	return list(visible.values())
 
 
 @frappe.whitelist()
