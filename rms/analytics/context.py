@@ -250,7 +250,9 @@ class Context:
 			"dining_area": "Dining Area",
 			"dining_table": "Dining Table",
 		}
-		present = set().union(*(set(r) for r in rows))
+		present = set()
+		for row in rows:
+			present.update(row)
 		columns = [
 			{"fieldname": key, "fieldtype": "Link", "options": dt}
 			for key, dt in links.items()

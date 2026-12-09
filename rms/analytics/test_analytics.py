@@ -266,6 +266,23 @@ class TestPeriodAndStockMath(unittest.TestCase):
 
 
 class TestReportPermissionBoundary(unittest.TestCase):
+	def test_guard_checks_link_fields_from_every_row(self):
+		ctx = Context.__new__(Context)
+		ctx.spec = {"ref_doctype": "POS Invoice"}
+		ctx.user = "report-user"
+		rows = [{"store": "S", "amount": 10}, {"customer": "C", "amount": 20}]
+		with patch("frappe.desk.query_report.get_filtered_data", return_value=rows[:1]) as filtered:
+			self.assertEqual(ctx.guard(rows), rows[:1])
+		filtered.assert_called_once_with(
+			"POS Invoice",
+			[
+				{"fieldname": "store", "fieldtype": "Link", "options": "Store"},
+				{"fieldname": "customer", "fieldtype": "Link", "options": "Customer"},
+			],
+			rows,
+			"report-user",
+		)
+
 	def test_guest_is_rejected_before_metadata_queries(self):
 		with patch("frappe.session", frappe._dict(user="Guest")), patch("frappe.get_roles") as roles:
 			with self.assertRaises(frappe.PermissionError):
