@@ -92,9 +92,10 @@ def get_reservations(store, date=None):
 		order_by="starts_at asc",
 		limit_page_length=500,
 	)
-	from rms.reservation_payments import payment_summary
+	from rms.reservation_payments import payment_summaries
+	summaries = payment_summaries(row.name for row in rows)
 	for row in rows:
-		row.deposit = payment_summary(row.name)
+		row.deposit = summaries[row.name]
 	return rows
 
 

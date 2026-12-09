@@ -11,12 +11,28 @@ from frappe import _
 from frappe.utils import flt, nowdate, get_datetime, now_datetime
 
 DEPOSIT_METHOD = "RMS Reservation Deposit"
+_PAYMENT_FIELDS = ("kind", "amount", "mode_of_payment", "creation", "journal_entry", "pos_invoice")
 writing_payment = ContextVar("rms_writing_reservation_payment", default=False)
 
 
 def payment_summary(reservation):
     rows = frappe.get_all("Reservation Payment", filters={"reservation": reservation},
-                          fields=["kind", "amount", "mode_of_payment", "creation", "journal_entry", "pos_invoice"])
+                          fields=list(_PAYMENT_FIELDS))
+    return _summarize_payments(rows)
+
+
+def payment_summaries(reservation_names):
+    """Read transaction histories for the reservations in an authorized list."""
+    grouped = {name: [] for name in reservation_names}
+    if grouped:
+        # Use the linked name so grouping follows the database's link collation.
+        for row in frappe.get_all("Reservation Payment", filters={"reservation": ["in", list(grouped)]},
+                                  fields=["reservation.name as booking", *_PAYMENT_FIELDS]):
+            grouped[row.pop("booking")].append(row)
+    return {name: _summarize_payments(rows) for name, rows in grouped.items()}
+
+
+def _summarize_payments(rows):
     totals = {kind: flt(sum(flt(r.amount) for r in rows if r.kind == kind), 2)
               for kind in ("Receive", "Refund", "Apply")}
     return {"received": totals["Receive"], "refunded": totals["Refund"], "applied": totals["Apply"],
