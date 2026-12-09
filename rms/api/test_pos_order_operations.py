@@ -922,18 +922,61 @@ class TestPOSOrderOperations(unittest.TestCase):
 	def test_preparation_area_has_ordering_field_used_by_kitchen_board(self):
 		self.assertIsNotNone(frappe.get_meta("Preparation Area").get_field("sequence_id"))
 
-	def test_kitchen_board_uses_store_scoped_internal_reads_for_kitchen_role(self):
-		areas = [frappe._dict(name="HOT", title="Hot Kitchen", sequence_id=1)]
-		tickets = [frappe._dict(name="TICKET-1", pos_order="ORDER-1", preparation_area="HOT", status="Pending")]
-		with patch("rms.api.pos.require_kitchen_capability"), patch("rms.api.pos.assert_store_access"), patch("rms.api.pos.get_pos_user_scope_values", return_value=None), patch("rms.api.pos.is_pos_scope_allowed", return_value=True), \
-				patch("frappe.get_all", side_effect=[areas, tickets, []]) as get_all, \
-				patch("rms.api.pos.get_pos_capabilities", return_value={"can_prepare_orders": True, "can_pick_orders": True, "can_acknowledge_cancellations": True}), \
-				patch("frappe.get_roles", return_value=["Kitchen Operator"]), \
-				patch("frappe.get_doc", return_value=frappe._dict(order_type="Dine In", dining_table="Table 01")), \
-				patch("frappe.db.get_value", return_value="Koshari Classic"):
+	def test_kitchen_board_batches_reads_for_small_and_large_queues(self):
+		for size in (1, 20):
+			with self.subTest(tickets=size):
+				tickets = [frappe._dict(name=f"T-{i}", pos_order=f"O-{i}", preparation_area="HOT",
+					store="STORE-1", order_store="STORE-1", restaurant_brand="BRAND",
+					order_type="Dine In", dining_table="Table 01") for i in range(size)]
+				lines = [frappe._dict(parent=t.name, selling_product=f"P-{i % 2}", qty=4,
+					cancelled_qty=i, title=None if i % 2 else "Soup") for t in reversed(tickets) for i in range(5)]
+				with patch("rms.api.pos.require_kitchen_capability"), patch("rms.api.pos.assert_store_access"), \
+						patch("rms.api.pos.get_pos_user_scope_values", return_value=None) as scopes, \
+						patch("frappe.get_all", side_effect=[[frappe._dict(name="HOT")], tickets]) as get_all, \
+						patch("frappe.get_doc") as get_doc, patch("frappe.db.sql", return_value=lines) as line_query, \
+						patch("rms.api.pos.get_pos_capabilities", return_value={}), \
+						patch("rms.api.pos.can_manage_kitchen_tickets", return_value=False):
+					board = get_kitchen_board("STORE-1")
+				self.assertEqual([c.args[0] for c in get_all.call_args_list],
+					["Preparation Area", "Kitchen Ticket"])
+				self.assertTrue(all(c.kwargs["ignore_permissions"] for c in get_all.call_args_list))
+				self.assertEqual([c.args[0] for c in scopes.call_args_list], ["preparation_area", "brand", "order_type"])
+				get_doc.assert_not_called()
+				line_query.assert_called_once()
+				self.assertEqual(line_query.call_args.args[1], {"tickets": [t.name for t in tickets]})
+				self.assertEqual([t.name for t in board["tickets"]], [f"T-{i}" for i in range(size)])
+				for ticket in board["tickets"]:
+					self.assertEqual(ticket.order_type, "Dine In")
+					self.assertEqual(ticket.dining_table, "Table 01")
+					self.assertFalse({"store", "order_store", "restaurant_brand"} & ticket.keys())
+					self.assertEqual([r.remaining_qty for r in ticket.lines], [4, 3, 2, 1, 0])
+					self.assertEqual([r.title for r in ticket.lines], ["Soup", None, "Soup", None, "Soup"])
+					self.assertTrue(all("parent" not in r for r in ticket.lines))
+
+	def test_kitchen_board_compares_area_brand_and_order_type_scopes_exactly(self):
+		areas = [frappe._dict(name="HOT"), frappe._dict(name="COLD")]
+		tickets = [frappe._dict(name=f"T-{i}", pos_order=f"O-{i}", preparation_area=area,
+			store="STORE-1", order_store=order_store, restaurant_brand=brand, order_type=kind)
+			for i, (area, brand, kind, order_store) in enumerate((
+				("HOT", "BRAND", "Dine In", "STORE-1"), ("hot", "BRAND", "Dine In", "STORE-1"),
+				("HOT", "brand", "Dine In", "STORE-1"), ("HOT", "BRAND", "dine in", "STORE-1"),
+				("HOT", "BRAND", "Dine In", "STORE-2"), ("HOT", None, None, None),
+			))]
+		scopes = {"preparation_area": {"HOT"}, "brand": {"BRAND"}, "order_type": {"Dine In"}}
+		with patch("rms.api.pos.require_kitchen_capability"), patch("rms.api.pos.assert_store_access"), \
+				patch("rms.api.pos.get_pos_user_scope_values", side_effect=scopes.get), \
+				patch("frappe.get_all", side_effect=[areas, tickets]) as get_all, \
+				patch("frappe.db.sql", return_value=[]) as line_query, \
+				patch("rms.api.pos.get_pos_capabilities", return_value={}), \
+				patch("rms.api.pos.can_manage_kitchen_tickets", return_value=False):
 			board = get_kitchen_board("STORE-1")
-		self.assertEqual(len(board["tickets"]), 1)
-		self.assertTrue(all(call.kwargs.get("ignore_permissions") for call in get_all.call_args_list))
+		ticket_query = get_all.call_args_list[-1]
+		self.assertEqual(ticket_query.kwargs["filters"]["preparation_area"], ["in", ["HOT"]])
+		self.assertEqual(ticket_query.kwargs["filters"]["store"], "STORE-1")
+		self.assertEqual(line_query.call_args.args[1], {"tickets": ["T-0"]})
+		self.assertEqual([t.name for t in board["tickets"]], ["T-0"])
+		self.assertEqual(board["tickets"][0].lines, [])
+		self.assertEqual([a.name for a in board["areas"]], ["HOT"])
 
 	def test_kitchen_board_hides_mutation_capabilities_from_cashier_without_kitchen_role(self):
 		areas = [frappe._dict(name="BEV", title="Beverage Counter", sequence_id=1)]
@@ -963,12 +1006,12 @@ class TestPOSOrderOperations(unittest.TestCase):
 
 	def test_kitchen_board_includes_unacknowledged_cancellation_notices(self):
 		areas = [frappe._dict(name="HOT", title="Hot Kitchen", sequence_id=1)]
-		tickets = [frappe._dict(name="TICKET-1", pos_order="ORDER-1", preparation_area="HOT", status="Cancelled")]
-		with patch("rms.api.pos.require_kitchen_capability"), patch("rms.api.pos.assert_store_access"), patch("rms.api.pos.get_pos_user_scope_values", return_value=None), patch("rms.api.pos.is_pos_scope_allowed", return_value=True), \
-				patch("frappe.get_all", side_effect=[areas, tickets, []]) as get_all, \
+		tickets = [frappe._dict(name="TICKET-1", pos_order="ORDER-1", preparation_area="HOT", status="Cancelled",
+			store="STORE-1", order_store="STORE-1", restaurant_brand="BRAND", order_type="Dine In")]
+		with patch("rms.api.pos.require_kitchen_capability"), patch("rms.api.pos.assert_store_access"), patch("rms.api.pos.get_pos_user_scope_values", return_value=None), \
+				patch("frappe.get_all", side_effect=[areas, tickets]) as get_all, patch("frappe.db.sql", return_value=[]), \
 				patch("rms.api.pos.get_pos_capabilities", return_value={"can_prepare_orders": True, "can_pick_orders": True, "can_acknowledge_cancellations": True}), \
-				patch("frappe.get_roles", return_value=["Kitchen Operator"]), \
-				patch("frappe.get_doc", return_value=frappe._dict(order_type="Dine In", dining_table="Table 01")):
+				patch("frappe.get_roles", return_value=["Kitchen Operator"]):
 			board = get_kitchen_board("STORE-1")
 		ticket_query = get_all.call_args_list[1].kwargs
 		self.assertIn("Cancelled", ticket_query["filters"]["status"][1])
