@@ -131,17 +131,23 @@ def margin_rows(facts, group, currency):
 
 
 def engineer(rows):
-	eligible = [r for r in rows if r.get("gross_profit") is not None and r["quantity"] > 0]
-	total_qty = sum(r["quantity"] for r in eligible)
-	average_qty = total_qty / len(eligible) if eligible else 0
-	weighted_profit = sum(r["gross_profit"] for r in eligible) / total_qty if total_qty else 0
+	eligible = []
 	for r in rows:
-		r["sales_mix"] = r["quantity"] / total_qty * 100 if total_qty and r in eligible else None
-		if r not in eligible:
+		if r.get("gross_profit") is not None and r["quantity"] > 0:
+			eligible.append(r)
+		else:
+			r["sales_mix"] = None
 			r["classification"] = (
 				"Pending Valuation" if r.get("gross_profit") is None else "No Positive Sales"
 			)
-			continue
+	if not eligible:
+		return rows
+
+	total_qty = sum(r["quantity"] for r in eligible)
+	average_qty = total_qty / len(eligible)
+	weighted_profit = sum(r["gross_profit"] for r in eligible) / total_qty
+	for r in eligible:
+		r["sales_mix"] = r["quantity"] / total_qty * 100
 		high_volume = r["quantity"] >= average_qty
 		high_margin = r["gross_profit"] / r["quantity"] >= weighted_profit
 		r["classification"] = (

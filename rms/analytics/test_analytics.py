@@ -230,6 +230,52 @@ class TestPostedCostAttribution(unittest.TestCase):
 		self.assertEqual(out[0]["classification"], "Volume Driver")
 		self.assertEqual(out[1]["classification"], "Opportunity")
 
+	def test_engineering_excludes_unvalued_and_nonpositive_rows_from_sales_mix(self):
+		rows = [
+			dict(quantity=6, gross_profit=18),
+			dict(quantity=4, gross_profit=4),
+			dict(quantity=2, gross_profit=10),
+			dict(quantity=2, gross_profit=0),
+			dict(quantity=100, gross_profit=None),
+			dict(quantity=0, gross_profit=5),
+			dict(quantity=-3, gross_profit=-6),
+		]
+		engineer(rows)
+		self.assertEqual(
+			[r["classification"] for r in rows],
+			[
+				"Star", "Volume Driver", "Opportunity", "Review",
+				"Pending Valuation", "No Positive Sales", "No Positive Sales",
+			],
+		)
+		self.assertEqual([r["sales_mix"] for r in rows[:4]], [qty / 14 * 100 for qty in (6, 4, 2, 2)])
+		self.assertEqual([r["sales_mix"] for r in rows[4:]], [None, None, None])
+
+	def test_engineering_thresholds_include_equal_quantity_and_unit_profit(self):
+		rows = [dict(quantity=2, gross_profit=0), dict(quantity=2, gross_profit=0)]
+		self.assertEqual(
+			[(r["classification"], r["sales_mix"]) for r in engineer(rows)], [("Star", 50)] * 2
+		)
+
+	def test_engineering_handles_an_entirely_ineligible_portfolio(self):
+		rows = [dict(quantity=0, gross_profit=None), dict(quantity=-1, gross_profit=12)]
+		self.assertEqual(
+			[(r["classification"], r["sales_mix"]) for r in engineer(rows)],
+			[("Pending Valuation", None), ("No Positive Sales", None)],
+		)
+
+	def test_engineering_does_not_compare_every_product_to_its_peers(self):
+		class ProductRow(dict):
+			comparisons = 0
+
+			def __eq__(self, other):
+				ProductRow.comparisons += 1
+				return super().__eq__(other)
+
+		rows = [ProductRow(product=i, quantity=1, gross_profit=1) for i in range(100)]
+		engineer(rows)
+		self.assertLessEqual(ProductRow.comparisons, 2 * len(rows))
+
 
 class TestPeriodAndStockMath(unittest.TestCase):
 	def test_price_change_uses_stock_units_and_weighted_rates(self):
