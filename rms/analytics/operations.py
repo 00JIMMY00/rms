@@ -264,11 +264,25 @@ def union_windows(windows):
 
 
 def overlap_minutes(left, right):
-	return sum(
-		max(0, (min(a_end, b_end) - max(a_start, b_start)).total_seconds() / 60)
-		for a_start, a_end in union_windows(left)
-		for b_start, b_end in union_windows(right)
-	)
+	if not left or not right:
+		return 0
+	return sum(_overlap_durations(union_windows(left), union_windows(right)))
+
+
+def _overlap_durations(left, right):
+	"""Yield minutes shared by two sorted lists of disjoint intervals."""
+	i = j = 0
+	while i < len(left) and j < len(right):
+		a_start, a_end = left[i]
+		b_start, b_end = right[j]
+		start, end = max(a_start, b_start), min(a_end, b_end)
+		if end > start:
+			yield (end - start).total_seconds() / 60
+		# The interval that ends first cannot intersect a later one on the other side.
+		if a_end <= b_end:
+			i += 1
+		if b_end <= a_end:
+			j += 1
 
 
 def _time(value):
@@ -325,7 +339,8 @@ def occupancy(ctx):
 	tables = ctx.query("""SELECT t.name AS dining_table,t.title,t.store,t.dining_area FROM `tabDining Table` t
 	 JOIN `tabStore` s ON s.name=t.store WHERE s.company=%(company)s AND t.store IN %(stores)s""")
 	schedules = defaultdict(list)
-	if cint(ctx.filters.working_hours_only):
+	working_hours_only = cint(ctx.filters.working_hours_only)
+	if working_hours_only:
 		for row in ctx.query("""SELECT parent,weekday,from_time,to_time,order_type,enabled FROM `tabStore Working Hour`
 		 WHERE parenttype='Store' AND parent IN %(stores)s"""):
 			if not ctx.filters.order_type or row.order_type in (None, "", ctx.filters.order_type):
@@ -353,18 +368,21 @@ def occupancy(ctx):
 			busy[r.dining_table].append((start, finish))
 			turnovers[r.dining_table].add(r.table_check_group or r.order_name)
 	result = []
+	store_hours = {}
 	for t in tables:
 		if names(ctx.filters.dining_table) and t.dining_table not in names(ctx.filters.dining_table):
 			continue
 		if names(ctx.filters.dining_area) and t.dining_area not in names(ctx.filters.dining_area):
 			continue
-		windows = (
-			working_windows(schedules[t.store], ctx.start, end)
-			if cint(ctx.filters.working_hours_only)
-			else [(ctx.start, end)]
-		)
-		available = sum((e - s).total_seconds() / 60 for s, e in windows if e > s)
-		occupied = overlap_minutes(busy[t.dining_table], windows)
+		if t.store not in store_hours:
+			if working_hours_only:
+				windows = working_windows(schedules[t.store], ctx.start, end)
+			else:
+				windows = [(ctx.start, end)] if ctx.start < end else []
+			available = sum((e - s).total_seconds() / 60 for s, e in windows)
+			store_hours[t.store] = (windows, available)
+		windows, available = store_hours[t.store]
+		occupied = sum(_overlap_durations(union_windows(busy[t.dining_table]), windows)) if windows else 0
 		result.append(
 			{
 				**t,
