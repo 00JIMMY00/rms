@@ -76,7 +76,7 @@ website_route_rules = [
 
 scheduler_events = {"cron": {"* * * * *": ["rms.print_queue.recover", "rms.checkout_queue.recover"]}}
 
-after_migrate = ["rms.receipt_format.install", "rms.api.retail_inventory.install_fields", "rms.onboarding.install_defaults", "rms.setup.ensure_streaming_reference_roles", "rms.setup.ensure_stock_type_translation", "rms.setup.ensure_pos_roles", "rms.branding.apply_branding", "rms.analytics.install.ensure_analytics", "rms.streaming_policy.ensure_defaults", "rms.streaming_targets.install", "rms.onboarding.preserve_pending_slave_setup"]
+after_migrate = ["rms.receipt_format.install", "rms.api.retail_inventory.install_fields", "rms.onboarding.install_defaults", "rms.setup.ensure_streaming_reference_roles", "rms.setup.ensure_stock_type_translation", "rms.setup.ensure_pos_roles", "rms.branding.apply_branding", "rms.analytics.install.ensure_analytics", "rms.streaming_policy.ensure_defaults", "rms.streaming_targets.install"]
 after_install = ["rms.receipt_format.install", "rms.api.retail_documents.install", "rms.api.retail_inventory.install_fields", "rms.setup.ensure_retail_invoice_fields", "rms.onboarding.install_defaults", "rms.setup.ensure_streaming_reference_roles", "rms.setup.ensure_stock_type_translation", "rms.branding.apply_branding", "rms.streaming_policy.ensure_defaults", "rms.streaming_targets.install"]
 
 # Native controllers generate prices, audit journals and print jobs locally.
@@ -120,6 +120,7 @@ doc_events = {**rms_sync_doc_events, "POS Closing Entry": {
 	"validate": "rms.api.retail_credit.preserve_receivable_terms",
 	"before_validate": ["rms.pos_rounding.preserve_consolidated_pos_no_rounding", "rms.api.retail_loyalty.preserve_consolidated_loyalty", "rms.stock.prevent_duplicate_return_stock"],
 }}
+doc_events["Master Instance"] = {"onload": "rms.onboarding.load_branch_sync"}
 for _dt in ("Material Request", "Quotation", "Sales Order", "Delivery Note", "Sales Invoice", "Purchase Order", "Purchase Receipt", "Purchase Invoice", "Payment Entry"):
 	_events = doc_events.setdefault(_dt, {})
 	_existing = _events.get("validate", [])
@@ -190,6 +191,7 @@ company_data_to_be_ignored = [
 doctype_list_js = {"Network Printer Settings": "public/js/network_printer_settings_list.js"}
 
 doctype_js = {
+	"Master Instance": "public/js/master_instance.js",
 	"Network Printer Settings": "public/js/network_printer_settings.js",
 	"Store": "public/js/store_streaming.js",
 	"Approval Challenge": "public/js/approval_challenge.js",

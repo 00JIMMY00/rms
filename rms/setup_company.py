@@ -30,7 +30,8 @@ def receiving_setup_company():
 		source
 		and state.get("connection")
 		and frappe.conf.get("arab_streaming_site_role") == "Slave"
-		and not frappe.is_setup_complete()
+		and frappe.db.get_value("Master Instance", state["connection"], "syncing_status")
+		== "In Progress"
 		and frappe.db.exists(
 			"Streaming Peer State",
 			{

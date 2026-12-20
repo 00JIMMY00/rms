@@ -39,7 +39,7 @@
 			$("<h1 class='slide-title text-center'></h1>")
 				.text(__("Connect this Slave")).appendTo(this.slave_panel);
 			$("<p class='text-muted text-center'></p>")
-				.text(__("Company and Store settings will be copied from the Master. You do not need to create a company here."))
+				.text(__("Connect an available Store branch now. Start data synchronization later from Master Instance."))
 				.appendTo(this.slave_panel);
 			const body = $("<div class='form'></div>").appendTo(this.slave_panel);
 			this.slave_form = new frappe.ui.FieldGroup({ body: body[0], fields: [
@@ -71,12 +71,12 @@
 					this.setup_keyboard_nav();
 				});
 			this.slave_start = $("<button class='btn btn-primary'></button>")
-				.text(__("Connect and synchronize")).prop("disabled", true)
+				.text(__("Connect")).prop("disabled", true)
 				.appendTo(footer).on("click", () => this.start_slave());
 			this.slave_progress = $("<div role='status' aria-live='polite' class='my-4'></div>")
 				.appendTo(this.slave_panel);
 			this.slave_resume = $("<button class='btn btn-primary'></button>")
-				.text(__("Resume synchronization")).hide().appendTo(this.slave_panel)
+				.text(__("Resume connection")).hide().appendTo(this.slave_panel)
 				.on("click", () => this.resume_slave());
 		}
 
@@ -115,7 +115,7 @@
 			const values = this.slave_form.get_values();
 			if (!values || !this.slave_stores.some(s => s.name === values.store)) return;
 			this.lock_slave_form();
-			this.slave_progress.text(__("Connecting to the Master and preparing the initial copy…"));
+			this.slave_progress.text(__("Connecting to the Master…"));
 			try {
 				await call("start_slave", {
 					master_url: values.master_url, access_key: values.access_key,
@@ -171,26 +171,21 @@
 					this.slave_form.get_field(name).$wrapper.hide();
 				}
 				if (status.setup_complete) {
-					this.slave_progress.text(__("Synchronization complete. Opening RMS…"));
-					window.location.assign("/app"); return status;
+					this.slave_progress.text(__("Connected. Opening Master Instance…"));
+					window.location.assign(`/app/master-instance/${encodeURIComponent(status.connection)}`); return status;
 				}
-				this.slave_progress.text(status.error || (status.status === "Not Started"
-					? __("Connection saved. Use Resume synchronization to finish setup.")
-					: __("Synchronizing {0}: {1}%", [status.store, Math.round(status.progress)])));
-				this.slave_resume.toggle(status.status !== "In Progress");
-				if (status.status === "In Progress") {
-					this.slave_timer = setTimeout(() => this.poll_slave(), 3000);
-				}
+				this.slave_progress.text(status.error || __("Use Resume connection to finish setup."));
+				this.slave_resume.show();
 				return status;
 			} catch (_) {
-				this.slave_progress?.text(__("Connection interrupted. Checking synchronization again…"));
+				this.slave_progress?.text(__("Connection interrupted. Checking the connection again…"));
 				this.slave_timer = setTimeout(() => this.poll_slave(), 5000);
 			}
 		}
 	};
 
 	frappe.setup.on("after_load", () => {
-		// A refresh during an initial copy must return to its progress, not company setup.
+		// Recover a saved pairing after a refresh.
 		frappe.wizard.poll_slave();
 	});
 })();

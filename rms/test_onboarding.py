@@ -23,9 +23,7 @@ class TestOnboarding(unittest.TestCase):
 		).start()
 		self.db = patch.object(frappe, "db", Mock()).start()
 		self.db.exists.return_value = False
-		self.fresh = patch.object(
-			frappe, "is_setup_complete", return_value=False
-		).start()
+		self.fresh = patch.object(frappe, "is_setup_complete", return_value=False).start()
 		patch.object(
 			frappe.utils, "get_url", return_value="https://slave.example.com"
 		).start()
@@ -60,7 +58,6 @@ class TestOnboarding(unittest.TestCase):
 			"branch": "B1",
 			"company": "Company One",
 			"master_url": "https://master.example.com",
-			"companies": self.companies,
 		}
 		frappe.conf.arab_streaming_site_role = "Slave"
 
@@ -72,6 +69,7 @@ class TestOnboarding(unittest.TestCase):
 			(setup.complete_master, ({},)),
 			(setup.slave_status, ()),
 			(setup.resume_slave, ()),
+			(setup.sync_branch, ("C1",)),
 		):
 			with (
 				self.subTest(method=method.__name__),
@@ -116,19 +114,49 @@ class TestOnboarding(unittest.TestCase):
 				{
 					"branches": ["B1"],
 					"rms_stores": [self.store],
-					"rms_companies": self.companies,
 				},
 			],
 		) as remote:
-			result = setup.test_master(
-				"https://master.example.com", self.key, self.secret
-			)
+			result = setup.test_master("https://master.example.com", self.key, self.secret)
 			self.assertEqual(result["stores"], [self.store])
 			self.assertNotIn(self.secret, str(result))
 			self.assertEqual(remote.call_count, 2)
+			self.assertEqual(remote.call_args.args[0].get_password("secret"), self.secret)
+
+	def test_discovery_excludes_disabled_and_assigned_branches_without_company_query(self):
+		frappe.conf.arab_streaming_enabled = 1
+		self.fresh.return_value = True
+		rows = [frappe._dict(streaming_branch=b) for b in ("B1", "B2", "B3")]
+		with (
+			patch("arab_streaming.api.connection.authorize"),
+			patch("frappe.get_all", side_effect=[["B2"], ["B1", "B2"]]),
+			patch("frappe.get_list", return_value=rows) as query,
+		):
 			self.assertEqual(
-				remote.call_args.args[0].get_password("secret"), self.secret
+				setup.master_choices("p", "v"), {"branches": ["B1"], "rms_stores": [rows[0]]}
 			)
+			self.assertEqual(query.call_count, 1)
+			self.assertEqual(query.call_args.args[0], "Store")
+
+	def test_company_metadata_requires_the_bound_peer(self):
+		frappe.conf.arab_streaming_enabled = 1
+		self.fresh.return_value = True
+		with (
+			patch("arab_streaming.api.connection.authorize", return_value="key"),
+			patch(
+				"arab_streaming.streaming.connections.bound_peer",
+				return_value=(frappe._dict(restaurant_branch="B1"), None),
+			) as bound,
+			patch(
+				"rms.streaming_targets._store_for_branch",
+				return_value=frappe._dict(self.store),
+			) as store,
+			patch("frappe.get_list", return_value=self.companies),
+		):
+			result = setup.master_choices("p", "v", "pair", "source", "1")
+			bound.assert_called_once_with("key", "pair", "source", "1")
+			store.assert_called_once_with("B1")
+			self.assertEqual(result["rms_companies"], self.companies)
 
 	def test_invalid_credentials_and_self_url_never_reach_network(self):
 		with patch("arab_streaming.streaming.client.remote_call") as remote:
@@ -150,7 +178,6 @@ class TestOnboarding(unittest.TestCase):
 				return_value=(
 					"https://master.example.com",
 					[self.store],
-					self.companies,
 				),
 			),
 			patch.object(setup, "_configure") as configure,
@@ -189,15 +216,12 @@ class TestOnboarding(unittest.TestCase):
 				return_value=(
 					"https://master.example.com",
 					[self.store],
-					self.companies,
 				),
 			),
 			patch.object(setup, "_configure") as configure,
-			patch.object(
-				setup, "_integration_user", return_value="integration@rms.invalid"
-			),
+			patch.object(setup, "_integration_user", return_value="integration@rms.invalid"),
 			patch("frappe.get_doc", return_value=doc) as get_doc,
-			patch.object(setup, "_resume", return_value={"status": "In Progress"}),
+			patch.object(setup, "_resume", return_value={"status": "Connected"}),
 		):
 			setup.start_slave(
 				"https://master.example.com",
@@ -208,9 +232,7 @@ class TestOnboarding(unittest.TestCase):
 			)
 			self.assertEqual(get_doc.call_args.args[0]["secret"], self.secret)
 			self.assertNotIn(self.secret, str(configure.call_args_list))
-			self.assertEqual(
-				configure.call_args.kwargs[setup.STATE_KEY]["branch"], "B1"
-			)
+			self.assertEqual(configure.call_args.kwargs[setup.STATE_KEY]["branch"], "B1")
 			self.db.commit.assert_called_once()
 
 	def test_duplicate_start_does_not_replace_saved_connection(self):
@@ -227,9 +249,7 @@ class TestOnboarding(unittest.TestCase):
 
 	def test_initial_copy_excludes_financial_history_and_outbound_rules(self):
 		rules = [
-			frappe._dict(
-				name=dt, doctype_name=dt, enabled=1, direction=direction, priority=i
-			)
+			frappe._dict(name=dt, doctype_name=dt, enabled=1, direction=direction, priority=i)
 			for i, (dt, direction) in enumerate(
 				(
 					("Company", "Master to Slave"),
@@ -259,35 +279,94 @@ class TestOnboarding(unittest.TestCase):
 			)
 			self.assertEqual(rows[0]["skip_if_exists"], 0)
 
-	def test_failed_copy_is_continued_without_new_link_or_new_configuration(self):
+	def paired_doc(self, status):
 		self.state()
-		doc = frappe._dict(
-			name="C1", syncing_status="Failed", connection_status="Connected"
+		return frappe._dict(
+			doctype="Master Instance",
+			name="C1",
+			syncing_status=status,
+			enabled=1,
+			connection_status="Connected",
+			restaurant_branch="B1",
+			domain="https://master.example.com",
 		)
-		with (
-			patch("frappe.get_doc", return_value=doc),
-			patch(
-				"arab_streaming.streaming.initial_sync.start",
-				return_value={"queued": True},
-			) as start,
-			patch.object(setup, "_prepare_copy") as prepare,
-			patch.object(setup, "_configure"),
-		):
-			setup._resume()
-			start.assert_called_once_with("C1", continuing=True, paired_peer=doc)
-			prepare.assert_not_called()
 
-	def test_in_progress_copy_is_not_queued_twice(self):
-		self.state()
+	def test_connection_completes_wizard_without_copy_even_after_legacy_failure(self):
+		for status in ("Not Started", "Failed"):
+			doc = self.paired_doc(status)
+			with (
+				patch("frappe.get_doc", return_value=doc),
+				patch("frappe.get_all", return_value=["frappe", "erpnext"]),
+				patch("frappe.clear_cache"),
+				patch("arab_streaming.streaming.initial_sync.start") as start,
+				patch.object(setup, "_prepare_copy") as prepare,
+				patch.object(setup, "_configure") as configure,
+			):
+				self.assertEqual(setup._resume()["connection"], "C1")
+				configure.assert_called_once_with(arab_streaming_enabled=0)
+				self.db.set_single_value.assert_any_call(
+					"System Settings", "setup_complete", 1
+				)
+				start.assert_not_called()
+				prepare.assert_not_called()
+
+	def test_manual_sync_uses_rules_once_and_continues_failed_snapshot(self):
+		self.fresh.return_value = True
+		for status in ("Not Started", "Failed", "In Progress", "Complete"):
+			doc = self.paired_doc(status)
+			with (
+				patch("frappe.utils.synchronization.filelock", return_value=nullcontext()),
+				patch(
+					"arab_streaming.streaming.connections.master_connection", return_value=doc
+				),
+				patch("arab_streaming.streaming.connections.peer_state"),
+				patch(
+					"arab_streaming.streaming.initial_sync.start",
+					return_value={"queued": True},
+				) as start,
+				patch.object(setup, "_prepare_copy") as prepare,
+				patch.object(setup, "_configure") as configure,
+			):
+				setup.sync_branch("C1")
+				if status in ("In Progress", "Complete"):
+					start.assert_not_called()
+					configure.assert_not_called()
+				else:
+					start.assert_called_once_with(
+						"C1", continuing=status == "Failed", paired_peer=doc
+					)
+					configure.assert_called_once_with(arab_streaming_enabled=1)
+				self.assertEqual(prepare.call_count, int(status == "Not Started"))
+
+	def test_manual_sync_rejects_another_connection_or_branch(self):
+		doc = self.paired_doc("Not Started")
+		doc.restaurant_branch = "B2"
+		self.fresh.return_value = True
 		with (
-			patch(
-				"frappe.get_doc",
-				return_value=frappe._dict(syncing_status="In Progress"),
-			),
+			patch("frappe.utils.synchronization.filelock", return_value=nullcontext()),
+			patch("arab_streaming.streaming.connections.master_connection", return_value=doc),
 			patch("arab_streaming.streaming.initial_sync.start") as start,
 		):
-			self.assertEqual(setup._resume(), {"status": "In Progress"})
+			for name in ("C1", "OTHER"):
+				with self.assertRaises(frappe.ValidationError):
+					setup.sync_branch(name)
 			start.assert_not_called()
+
+	def test_user_retry_is_bounded_to_the_failed_dependency_and_pair(self):
+		doc = self.paired_doc("Failed")
+		doc.exceptions = "Dependency has an unapplied Capture Event: User key@example.com. Resolve that event first."
+		self.db.get_value.return_value = 8
+		with patch("arab_streaming.streaming.executor.execute_captures") as execute:
+			setup._retry_user_dependency(doc)
+			execute.assert_called_once_with(
+				only_peer="C1", bootstrap=True, maximum_sequence=8
+			)
+			self.assertEqual(
+				self.db.get_value.call_args.args[1]["reference_name"], "key@example.com"
+			)
+			self.db.exists.return_value = True
+			with self.assertRaises(frappe.ValidationError):
+				setup._retry_user_dependency(doc)
 
 	def test_store_from_another_branch_does_not_complete_setup(self):
 		self.state()
@@ -309,9 +388,7 @@ class TestOnboarding(unittest.TestCase):
 			patch(
 				"frappe.get_doc",
 				side_effect=[
-					frappe._dict(
-						enabled=1, streaming_branch="B1", company="Company One"
-					),
+					frappe._dict(enabled=1, streaming_branch="B1", company="Company One"),
 					frappe._dict(name="Company One"),
 				],
 			),
@@ -322,9 +399,7 @@ class TestOnboarding(unittest.TestCase):
 			self.assertRaises(frappe.ValidationError),
 		):
 			setup.finish_slave(
-				frappe._dict(
-					name="C1", doctype="Master Instance", restaurant_branch="B1"
-				),
+				frappe._dict(name="C1", doctype="Master Instance", restaurant_branch="B1"),
 				None,
 			)
 		self.db.set_single_value.assert_not_called()
@@ -336,12 +411,8 @@ class TestOnboarding(unittest.TestCase):
 			patch(
 				"frappe.get_doc",
 				side_effect=[
-					frappe._dict(
-						enabled=1, streaming_branch="B1", company="Company One"
-					),
-					frappe._dict(
-						name="Company One", country="Egypt", default_currency="EGP"
-					),
+					frappe._dict(enabled=1, streaming_branch="B1", company="Company One"),
+					frappe._dict(name="Company One", country="Egypt", default_currency="EGP"),
 				],
 			),
 			patch(
@@ -353,22 +424,17 @@ class TestOnboarding(unittest.TestCase):
 			patch("frappe.clear_cache"),
 		):
 			setup.finish_slave(
-				frappe._dict(
-					name="C1", doctype="Master Instance", restaurant_branch="B1"
-				),
+				frappe._dict(name="C1", doctype="Master Instance", restaurant_branch="B1"),
 				None,
 			)
 			defaults.assert_any_call("company", "Company One")
-			self.db.set_single_value.assert_any_call(
-				"System Settings", "setup_complete", 1
-			)
+			self.db.set_default.assert_not_called()
 			self.db.commit.assert_not_called()
 
-	def test_complete_status_requires_both_copy_and_setup_completion(self):
+	def test_wizard_status_is_independent_of_copy(self):
 		self.state()
 		doc = frappe._dict(
-			syncing_status="Complete",
-			progress=100,
+			syncing_status="Not Started",
 			connection_status="Connected",
 			exceptions=None,
 		)
@@ -381,22 +447,16 @@ class TestOnboarding(unittest.TestCase):
 		self.state()
 		with patch.object(setup_company, "receiving_setup_company", return_value=False):
 			self.assertEqual(
-				setup.defer_initial_links(
-					frappe._dict(name="C1"), {"doctype": "Store"}
-				),
+				setup.defer_initial_links(frappe._dict(name="C1"), {"doctype": "Store"}),
 				[],
 			)
 		with patch.object(setup_company, "receiving_setup_company", return_value=True):
 			self.assertEqual(
-				setup.defer_initial_links(
-					frappe._dict(name="OTHER"), {"doctype": "Store"}
-				),
+				setup.defer_initial_links(frappe._dict(name="OTHER"), {"doctype": "Store"}),
 				[],
 			)
 			self.assertEqual(
-				setup.defer_initial_links(
-					frappe._dict(name="C1"), {"doctype": "Store"}
-				),
+				setup.defer_initial_links(frappe._dict(name="C1"), {"doctype": "Store"}),
 				["default_preparation_area", "pos_profile"],
 			)
 
@@ -409,37 +469,17 @@ class TestOnboarding(unittest.TestCase):
 		self.db.set_single_value.assert_any_call("System Settings", "language", "en")
 		self.db.set_single_value.assert_any_call("System Settings", "time_zone", "UTC")
 
-	def test_migration_does_not_complete_a_failed_slave_with_company_scaffolds(self):
-		self.state()
-		self.db.get_value.return_value = "Failed"
-		with patch("frappe.clear_cache"):
-			setup.preserve_pending_slave_setup()
-		self.db.set_value.assert_any_call(
-			"Installed Application", {"app_name": "erpnext"}, "is_setup_complete", 0
-		)
-		self.db.set_single_value.assert_called_once_with(
-			"System Settings", "setup_complete", 0
-		)
-
-	def test_migration_keeps_a_completed_slave_complete(self):
-		self.state()
-		self.db.get_value.return_value = "Complete"
-		setup.preserve_pending_slave_setup()
-		self.db.set_value.assert_not_called()
-		self.db.set_single_value.assert_not_called()
-
 	def test_setup_receiver_authority_requires_replay_and_the_paired_identity(self):
 		self.state()
 		with patch("arab_streaming.streaming.context.replay_source", return_value=None):
 			self.assertFalse(setup_company.receiving_setup_company())
-		with patch(
-			"arab_streaming.streaming.context.replay_source", return_value="pairing"
-		):
+		with patch("arab_streaming.streaming.context.replay_source", return_value="pairing"):
+			self.db.get_value.return_value = "In Progress"
 			self.db.exists.return_value = False
 			self.assertFalse(setup_company.receiving_setup_company())
 			self.db.exists.return_value = True
 			self.assertTrue(setup_company.receiving_setup_company())
-			self.fresh.return_value = True
+			self.db.get_value.return_value = "Complete"
 			self.assertFalse(setup_company.receiving_setup_company())
 
 	def test_company_generation_is_suppressed_only_inside_trusted_setup(self):
@@ -471,9 +511,7 @@ class TestOnboarding(unittest.TestCase):
 			),
 			patch.object(setup_company, "receiving_setup_company", return_value=True),
 		):
-			self.assertEqual(
-				doc._get_missing_mandatory_fields(), [("company", "company")]
-			)
+			self.assertEqual(doc._get_missing_mandatory_fields(), [("company", "company")])
 			doc.is_group = 0
 			self.assertEqual(doc._get_missing_mandatory_fields(), missing)
 			doc.is_group = 1
