@@ -17,6 +17,24 @@ def install_defaults():
 			frappe.db.set_single_value("System Settings", field, default)
 
 
+def preserve_pending_slave_setup():
+	"""Company scaffolds must not make a migration finish an incomplete copy."""
+	state = _state()
+	if frappe.conf.get("arab_streaming_site_role") != "Slave" or not state.connection:
+		return
+	if (
+		frappe.db.get_value("Master Instance", state.connection, "syncing_status")
+		== "Complete"
+	):
+		return
+	for app in ("frappe", "erpnext"):
+		frappe.db.set_value(
+			"Installed Application", {"app_name": app}, "is_setup_complete", 0
+		)
+	frappe.db.set_single_value("System Settings", "setup_complete", 0)
+	frappe.clear_cache()
+
+
 def _administrator():
 	if frappe.session.user != "Administrator":
 		frappe.throw(
@@ -58,13 +76,18 @@ def complete_master(args):
 	if frappe.is_setup_complete():
 		return {"status": "ok"}
 	values = frappe.parse_json(args) if isinstance(args, str) else args
-	if not isinstance(values, dict) or values.get("rms_site_type", "Master") != "Master":
+	if (
+		not isinstance(values, dict)
+		or values.get("rms_site_type", "Master") != "Master"
+	):
 		frappe.throw(_("Use the Slave connection screen to set up a slave."))
 	if _state() or (
 		frappe.conf.get("arab_streaming_site_role") == "Slave"
 		and frappe.db.exists("Master Instance")
 	):
-		frappe.throw(_("Resume the existing Slave setup instead of creating a company."))
+		frappe.throw(
+			_("Resume the existing Slave setup instead of creating a company.")
+		)
 	_configure(arab_streaming_site_role="Master")
 	return setup_complete(values)
 
@@ -75,24 +98,24 @@ def master_setup_success(args):
 
 
 @frappe.whitelist(methods=["POST"])
-def master_choices(
-	protocol, version, pairing_id=None, source_installation_id=None, pairing_generation=None
-):
-	"""Discovery returns available Stores only. Company data requires a linked peer."""
+def master_choices(protocol, version):
+	"""Use Store permissions for the existing authenticated setup endpoint."""
 	from arab_streaming.api.connection import authorize
-	from arab_streaming.streaming.connections import bound_peer
 
-	key = authorize(protocol, version)
+	authorize(protocol, version)
 	if not frappe.conf.get("arab_streaming_enabled") or not frappe.is_setup_complete():
 		frappe.throw(_("Complete the master setup and enable streaming first."))
-	if pairing_id:
-		peer, _peer_state = bound_peer(
-			key, pairing_id, source_installation_id, pairing_generation
-		)
-		from rms.streaming_targets import _store_for_branch
-
-		store = _store_for_branch(peer.restaurant_branch)
-		companies = frappe.get_list(
+	assigned = set(frappe.get_all("Streaming Peer State", filters={"active_branch": ["is", "set"]}, pluck="active_branch"))
+	stores = [row for row in frappe.get_list(
+			"Store",
+			filters={"enabled": 1},
+			fields=["name", "title", "streaming_branch", "company"],
+			order_by="title",
+			limit_page_length=100,
+		) if row.streaming_branch and row.streaming_branch not in assigned]
+	result = {"branches": [row.streaming_branch for row in stores]}
+	companies = (
+		frappe.get_list(
 			"Company",
 			fields=[
 				"name",
@@ -103,32 +126,12 @@ def master_choices(
 				"parent_company",
 				"is_group",
 			],
-			limit_page_length=101,
+			limit_page_length=100,
 		)
-		return {"store": store.name, "company": store.company, "rms_companies": companies}
-
-	assigned = set(
-		frappe.get_all(
-			"Streaming Peer State",
-			filters={"active_branch": ["is", "set"]},
-			pluck="active_branch",
-		)
+		if stores
+		else []
 	)
-	enabled = set(
-		frappe.get_all("Branch", filters={"custom_streaming_enabled": 1}, pluck="name")
-	)
-	stores = [
-		row
-		for row in frappe.get_list(
-			"Store",
-			filters={"enabled": 1},
-			fields=["name", "title", "streaming_branch", "company"],
-			order_by="title",
-			limit_page_length=0,
-		)
-		if row.streaming_branch in enabled and row.streaming_branch not in assigned
-	]
-	return {"branches": [row.streaming_branch for row in stores], "rms_stores": stores}
+	return {**result, "rms_stores": stores, "rms_companies": companies}
 
 
 def _choices(master_url, access_key, secret):
@@ -175,14 +178,21 @@ def _choices(master_url, access_key, secret):
 				"No available Store was found. Choose an enabled, unpaired Store and grant the key user Store access."
 			)
 		)
-	return url, stores
+	companies = result.get("rms_companies")
+	if not isinstance(companies, list) or not companies or len(companies) > 100:
+		frappe.throw(
+			_(
+				"The master did not supply Company setup details. Update RMS on the master."
+			)
+		)
+	return url, stores, companies
 
 
 @frappe.whitelist(methods=["POST"])
 def test_master(master_url, access_key, secret):
 	_fresh()
 	frappe.flags.disable_traceback = True
-	url, stores = _choices(master_url, access_key, secret)
+	url, stores, _companies = _choices(master_url, access_key, secret)
 	return {"master_url": url, "stores": stores}
 
 
@@ -213,7 +223,7 @@ def start_slave(master_url, access_key, secret, store, site_url):
 
 	with filelock("rms_slave_setup"):
 		if _state():
-			frappe.throw(_("A Slave setup already exists. Use Resume connection."))
+			frappe.throw(_("A Slave setup already exists. Use Resume synchronization."))
 		if (
 			frappe.db.exists("Company")
 			or frappe.db.exists("Master Instance")
@@ -224,7 +234,7 @@ def start_slave(master_url, access_key, secret, store, site_url):
 					"Slave setup requires a fresh installation without a company or existing connections."
 				)
 			)
-		url, stores = _choices(master_url, access_key, secret)
+		url, stores, companies = _choices(master_url, access_key, secret)
 		selected = next((s for s in stores if s["name"] == store), None)
 		if not selected:
 			frappe.throw(_("Select an available Store returned by the master."))
@@ -253,6 +263,7 @@ def start_slave(master_url, access_key, secret, store, site_url):
 					"branch": selected["streaming_branch"],
 					"company": selected["company"],
 					"master_url": url,
+					"companies": companies,
 				},
 				"arab_streaming_public_url": public_url,
 			}
@@ -270,9 +281,7 @@ def _prepare_copy(doc):
 	state = peer_state(doc.doctype, doc.name)
 	if state.policy_errors:
 		frappe.throw(
-			_(
-				"The master's streaming rules need attention before synchronization can continue."
-			)
+			_("The master's streaming rules need attention before setup can continue.")
 		)
 	# Only approved inbound definitions; never include transaction history in first-run setup.
 	from rms.streaming_policy import BOTH_DATA, MASTER_DATA
@@ -290,9 +299,7 @@ def _prepare_copy(doc):
 	)
 	if not {"Company", "Store", "Branch"}.issubset({r.doctype_name for r in rows}):
 		frappe.throw(
-			_(
-				"The master must publish Company, Store and Branch for initial synchronization."
-			)
+			_("The master must publish Company, Store and Branch for initial setup.")
 		)
 	if len(rows) > 50:
 		frappe.throw(_("The initial setup exceeds the supported copy size."))
@@ -319,25 +326,13 @@ def _prepare_copy(doc):
 
 def _scaffold_companies(doc):
 	"""Break Company/Account cycles without generating a local chart of accounts."""
-	from arab_streaming.streaming.client import remote_call
-	from arab_streaming.streaming.connections import peer_state, wire_identity
+	from arab_streaming.streaming.connections import peer_state
 	from arab_streaming.streaming.context import replay
 
 	from rms.setup_company import scaffolding
 
 	state = peer_state(doc.doctype, doc.name)
-
-	setup = _state()
-	result = remote_call(doc, "arab_streaming.api.connection.branches", **wire_identity(doc))
-	pending = result.get("rms_companies")
-	if (
-		result.get("store") != setup.store
-		or result.get("company") != setup.company
-		or not isinstance(pending, list)
-		or len(pending) > 100
-		or not any(isinstance(c, dict) and c.get("name") == setup.company for c in pending)
-	):
-		frappe.throw(_("Check the paired Store and Company access on the master."))
+	pending = list(_state().companies or [])
 	with replay(state.pairing_id, state.execution_user), scaffolding():
 		while pending:
 			ready = [
@@ -374,102 +369,30 @@ def _scaffold_companies(doc):
 
 
 def _resume():
-	"""Finish Desk setup as soon as the selected branch is linked."""
-	from arab_streaming.streaming.connections import link_connection
+	from arab_streaming.streaming.connections import link_connection, peer_state
+	from arab_streaming.streaming.context import replay
+	from arab_streaming.streaming.initial_sync import start
 
 	state = _state()
 	if not state.connection or frappe.conf.get("arab_streaming_site_role") != "Slave":
 		frappe.throw(_("No Slave setup is available to resume."))
 	doc = frappe.get_doc("Master Instance", state.connection)
+	if doc.syncing_status in ("Complete", "In Progress"):
+		return {"status": doc.syncing_status}
 	if doc.connection_status != "Connected":
 		link_connection(doc.name, state.branch)
 		doc.reload()
-	_validate_pair(doc, state)
-	if doc.syncing_status not in ("Complete", "In Progress"):
-		_configure(arab_streaming_enabled=0)
-	_complete_wizard()
-	return {"status": "Connected", "connection": doc.name}
-
-
-def _validate_pair(doc, state):
-	if (
-		not doc.enabled
-		or doc.connection_status != "Connected"
-		or doc.restaurant_branch != state.branch
-		or doc.domain != state.master_url
-	):
-		frappe.throw(_("Check the connection to the selected master and Store."))
-
-
-def load_branch_sync(doc, method=None):
-	state = _state()
-	if (
-		state.connection
-		and state.connection == doc.name
-		and frappe.session.user == "Administrator"
-	):
-		doc.set_onload("rms_sync_store", state.store)
-
-
-def _retry_user_dependency(doc):
-	"""A User update can arrive after the snapshot's history checkpoint."""
-	from arab_streaming.streaming.executor import execute_captures
-
-	match = re.fullmatch(
-		r"Dependency has an unapplied Capture Event: User (.+)\. Resolve that event first\.",
-		doc.exceptions or "",
-	)
-	if not match:
-		return
-	filters = {
-		"instance_type": "Master Instance",
-		"instance_name": doc.name,
-		"reference_doctype": "User",
-		"reference_name": match.group(1),
-		"status": ["in", ["Pending", "Failed"]],
-		"ignore": 0,
-	}
-	sequence = frappe.db.get_value(
-		"Capture Event", filters, "event_sequence", order_by="event_sequence desc"
-	)
-	if sequence is not None:
-		execute_captures(only_peer=doc.name, bootstrap=True, maximum_sequence=sequence)
-		if frappe.db.exists("Capture Event", filters):
-			frappe.throw(
-				_("Resolve the pending User Capture Event before retrying branch sync.")
-			)
-
-
-@frappe.whitelist(methods=["POST"])
-def sync_branch(name):
-	"""Start or continue the paired Store's copy only on an explicit Desk action."""
-	_administrator()
-	from arab_streaming.streaming.connections import master_connection, peer_state
-	from arab_streaming.streaming.context import replay
-	from arab_streaming.streaming.initial_sync import start
-	from frappe.utils.synchronization import filelock
-
-	with filelock("rms_slave_setup"):
-		state = _state()
-		if not frappe.is_setup_complete() or not state.connection or state.connection != name:
-			frappe.throw(_("Complete Slave setup for this Master Instance first."))
-		doc = master_connection(name)
-		_validate_pair(doc, state)
-		if doc.syncing_status in ("Complete", "In Progress"):
-			return {"status": doc.syncing_status}
-		continuing = doc.syncing_status == "Failed"
-		if continuing:
-			_retry_user_dependency(doc)
-		paired = peer_state(doc.doctype, doc.name)
-		# Keep background delivery off until the manual copy is ready to queue.
-		frappe.conf.arab_streaming_enabled = 1
-		with replay(paired.pairing_id, paired.execution_user):
-			if not continuing:
-				_prepare_copy(doc)
-			result = start(doc.name, continuing=continuing, paired_peer=doc)
-		_configure(arab_streaming_enabled=1)
-		frappe.db.commit()
-		return {"status": "In Progress", **result}
+	_configure(arab_streaming_enabled=1)
+	# Provision the local receiver identity under its authenticated pairing. Its
+	# app-managed roles must not be treated as an operator editing master-owned Users.
+	paired = peer_state(doc.doctype, doc.name)
+	with replay(paired.pairing_id, paired.execution_user):
+		if doc.syncing_status != "Failed":
+			_prepare_copy(doc)
+		result = start(
+			doc.name, continuing=doc.syncing_status == "Failed", paired_peer=doc
+		)
+	return {"status": "In Progress", **result}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -524,16 +447,14 @@ def finish_slave(doc, run):
 		{
 			"country": company.country,
 			"currency": company.default_currency,
-			"language": frappe.db.get_single_value("System Settings", "language") or "en",
-			"time_zone": frappe.db.get_single_value("System Settings", "time_zone") or "UTC",
+			"language": frappe.db.get_single_value("System Settings", "language")
+			or "en",
+			"time_zone": frappe.db.get_single_value("System Settings", "time_zone")
+			or "UTC",
 		},
 	)
 	frappe.defaults.set_global_default("company", company.name)
 	frappe.defaults.set_global_default("currency", company.default_currency)
-	frappe.clear_cache()
-
-
-def _complete_wizard():
 	for app in frappe.get_all(
 		"Installed Application", filters={"has_setup_wizard": 1}, pluck="app_name"
 	):
@@ -563,14 +484,14 @@ def slave_status():
 	if not state:
 		return {"status": "Not Started"}
 	doc = frappe.get_doc("Master Instance", state.connection)
-	complete = bool(frappe.is_setup_complete())
+	complete = doc.syncing_status == "Complete" and bool(frappe.is_setup_complete())
 	return {
-		"status": doc.connection_status,
-		"connection": doc.name,
+		"status": "Complete" if complete else doc.syncing_status,
+		"progress": doc.progress or 0,
 		"store": state.store,
 		"branch": state.branch,
 		"master_url": state.master_url,
-		"error": doc.last_connection_exception,
+		"error": doc.exceptions or doc.last_connection_exception,
 		"connection_status": doc.connection_status,
 		"setup_complete": complete,
 	}

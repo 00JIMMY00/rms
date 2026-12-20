@@ -4,10 +4,9 @@
 
 1. Deploy matching RMS code on both sites. On the Master, choose **Master** in the first-run wizard and complete native ERPNext company setup. Successful setup enables the Master streaming engine.
 2. Create or select an enabled Store on the Master and issue an enabled Instance Key whose user can see it. RMS prepares the Store’s Branch routing identity automatically. A Store already paired to another Slave is excluded from discovery.
-3. As Administrator on a fresh Slave with no company or peer connection, choose **Slave**. Enter the Master’s HTTPS URL and the Instance Key’s Access Key and Secret. Select **Test connection and load Stores**, choose the Store, enter the Slave’s public HTTPS URL and click **Connect**. The wizard opens the paired **Master Instance** with automatic streaming off. Use **Resume connection** if linking was interrupted.
-4. Review the Master’s Streaming Rules for this branch. Enable inbound Company, Store and Branch. Shared rules can include records from other Stores. The initial snapshot includes eligible reference and customer records and excludes transaction history.
-5. As Administrator on the Slave, open **Master Instance** and click **Sync Branch**. This starts the initial copy and enables ongoing rule-based streaming. Company defaults are set after the full Company arrives and the Store matches its company and branch.
-6. After an interrupted copy, use **Resume Branch Sync** to continue the saved snapshot. A pending User dependency is retried through the streaming executor. Check Capture Events for unresolved errors before retrying.
+3. As Administrator on a fresh Slave with no company or peer connection, choose **Slave**. Enter the Master’s HTTPS URL and the Instance Key’s Access Key and Secret. Select **Test connection and load Stores**, choose the Store, enter the Slave’s public HTTPS URL and start synchronization.
+4. The Master’s published policy must allow inbound Company, Store and Branch. The initial copy selects setup and reference data and excludes financial history. The wizard completes after the full Company arrives and the Store matches its company and branch.
+5. After an interrupted copy, use **Resume synchronization**. RMS keeps the resume identity in site configuration and the encrypted Secret in Master Instance. If the schema changed, start a new snapshot because resuming reuses the original payload.
 
 [Wizard implementation](../rms/onboarding.py) · [Store discovery and pairing](../rms/streaming_targets.py)
 
