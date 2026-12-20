@@ -11,6 +11,8 @@ frappe.ui.form.on("Master Instance", {
 			: __("Copy reference and customer data for {0} and enable ongoing synchronization? Shared rules can include other Stores.", [frappe.utils.escape_html(store)]);
 		frm.remove_custom_button(__("Continue"), __("Previous Master Copy"));
 		frm.remove_custom_button(__("Copy Existing Records"));
+		// Frappe appends headlines. Replace the default automatic-sync instructions.
+		frm.dashboard.clear_headline();
 		frm.dashboard.set_headline(failed
 			? __("Use Resume Branch Sync to continue the interrupted copy.")
 			: __("Connected. Review Streaming Rules on the master, then choose Sync Branch to start synchronization."));
