@@ -137,6 +137,25 @@ def defaults():
 				conditions="",
 			)
 		)
+	rows.append(
+		dict(
+			base,
+			doctype_name="System Settings",
+			direction="Master to Slave",
+			scope="Shared",
+			priority=9,
+			lock_documents=0,
+			allow_creation=0,
+			allow_amend=0,
+			include_files=0,
+			event_create=0,
+			event_submit=0,
+			event_cancel=0,
+			event_rename=0,
+			allow_local_rename=0,
+			conditions="",
+		)
+	)
 	# User definitions are centrally owned; credentials/session data stay local.
 	rows.append(
 		dict(

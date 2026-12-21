@@ -131,6 +131,16 @@ class TestRMSStreamingIsolation(unittest.TestCase):
 			{f.fieldname for f in transferable_fields(frappe.get_meta("POS Return"))},
 		)
 
+	def test_system_settings_default_streams_only_from_master(self):
+		rule = next(row for row in profile.defaults() if row["doctype_name"] == "System Settings")
+		self.assertTrue(is_business_doctype("System Settings"))
+		self.assertEqual((rule["direction"], rule["scope"]), ("Master to Slave", "Shared"))
+		self.assertTrue(rule["event_update"])
+		self.assertFalse(rule["include_passwords"])
+		fields = {field.fieldname for field in transferable_fields(frappe.get_meta("System Settings"))}
+		self.assertIn("number_format", fields)
+		self.assertTrue({"time_zone", "setup_complete", "enable_scheduler"}.isdisjoint(fields))
+
 	def test_unregistered_and_non_branch_paths_fail(self):
 		for path in (
 			"app:unregistered",
