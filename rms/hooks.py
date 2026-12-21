@@ -179,6 +179,7 @@ doctype_js = {
 	"Store": "public/js/store_streaming.js",
 	"Approval Challenge": "public/js/approval_challenge.js",
 	"POS User": "public/js/pos_user.js",
+	"POS Closing Entry": "public/js/pos_closing_entry.js",
 	"Selling Product": "public/js/selling_product.js",
 	"POS Return": "public/js/pos_return.js",
 	"Shift Expense": "public/js/shift_expense.js",

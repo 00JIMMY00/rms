@@ -8,6 +8,18 @@ from rms.rms.doctype.pos_return.pos_return import POSReturn
 
 
 class TestCashierSessionReturns(unittest.TestCase):
+	def test_draft_closing_link_stays_local_until_closed(self):
+		from arab_streaming.protocol.codec import snapshot
+
+		session = frappe.new_doc("Cashier Session")
+		session.name = "SESSION-1"
+		session.status = "Closing"
+		before = snapshot(session)
+		session.pos_closing_entry = "CLOSE-1"
+		self.assertEqual(snapshot(session), before)
+		session.status = "Closed"
+		self.assertEqual(snapshot(session)["pos_closing_entry"], "CLOSE-1")
+
 	def test_session_close_transitions_save_with_internal_permissions(self):
 		session = frappe.new_doc("Cashier Session")
 		session.name = "SESSION-1"
@@ -71,6 +83,8 @@ class TestCashierSessionReturns(unittest.TestCase):
 		session.append("payments", {"mode_of_payment": "Cash", "opening_amount": 500, "actual_amount": 0})
 
 		def get_all(doctype, **kwargs):
+			if doctype in ("POS Invoice", "Reservation Payment"):
+				return []
 			if doctype in ("POS Order", "POS Return"):
 				return []
 			if doctype in ("POS Order Payment", "POS Return Payment", "Shift Expense"):
@@ -91,6 +105,8 @@ class TestCashierSessionReturns(unittest.TestCase):
 		session.append("payments", {"mode_of_payment": "Card", "opening_amount": 0, "actual_amount": 55})
 
 		def get_all(doctype, **kwargs):
+			if doctype in ("POS Invoice", "Reservation Payment"):
+				return []
 			if doctype == "POS Order":
 				return ["ORDER-1"]
 			if doctype == "POS Order Payment":
@@ -119,6 +135,8 @@ class TestCashierSessionReturns(unittest.TestCase):
 		session.append("payments", {"mode_of_payment": "Card", "opening_amount": 0})
 
 		def get_all(doctype, **kwargs):
+			if doctype in ("POS Invoice", "Reservation Payment"):
+				return []
 			if doctype == "POS Order":
 				return ["ORDER-1"]
 			if doctype == "POS Order Payment":

@@ -10,6 +10,10 @@ from rms.utils import get_business_date
 
 
 class CashierSession(Document):
+	def streaming_local_links(self):
+		# The branch saves its draft for recovery before consolidation runs.
+		return ("pos_closing_entry",) if self.status == "Closing" else ()
+
 	def before_insert(self):
 		if upstream(self):
 			return

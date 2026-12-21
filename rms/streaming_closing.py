@@ -1,6 +1,7 @@
 """Receive a completed POS closing without consolidating its invoices twice."""
 
 import frappe
+from frappe import _
 from erpnext.accounts.doctype.pos_closing_entry.pos_closing_entry import POSClosingEntry
 
 from rms.streaming_replica import linked, same, require
@@ -17,6 +18,23 @@ def upstream_closing(doc):
 
 
 class RMSPOSClosingEntry(POSClosingEntry):
+	def _submit(self):
+		try:
+			return super()._submit()
+		except frappe.PermissionError:
+			raise
+		except Exception as exc:
+			previous = self.get_doc_before_save()
+			if previous and self._action == "submit" and not upstream_closing(self):
+				message = str(exc) if isinstance(exc, frappe.ValidationError) else ""
+				message = message or _("An unexpected error prevented POS closing. Check the Error Log.")
+				# Synchronous consolidation rolls back to Draft. ERPNext only
+				# saves its failure message when a submitted closing survives.
+				frappe.db.after_rollback.add(
+					lambda: record_draft_closing_error(previous.name, previous.modified, message)
+				)
+			raise
+
 	def before_update_after_submit(self):
 		if upstream_closing(self):
 			self.validate_replica()
@@ -51,6 +69,11 @@ class RMSPOSClosingEntry(POSClosingEntry):
 			self.validate_replica()
 		else:
 			super().validate()
+			previous = self.get_doc_before_save()
+			if self.docstatus == 0:
+				self.error_message = previous.error_message if previous else None
+			elif getattr(self, "_action", None) == "submit":
+				self.error_message = None
 
 	def on_submit(self):
 		if upstream_closing(self):
@@ -63,6 +86,19 @@ class RMSPOSClosingEntry(POSClosingEntry):
 			self.validate_replica()
 		else:
 			super().on_cancel()
+
+
+def record_draft_closing_error(name, modified, message):
+	try:
+		current = frappe.db.get_value("POS Closing Entry", name, ["docstatus", "modified"],
+			as_dict=True, for_update=True)
+		if current and current.docstatus == 0 and current.modified == modified:
+			frappe.db.set_value("POS Closing Entry", name, "error_message", message, update_modified=False)
+			frappe.publish_realtime("rms_pos_closing_failed", {"name": name},
+				doctype="POS Closing Entry", docname=name, after_commit=True)
+		frappe.db.commit()
+	except Exception:
+		frappe.logger().exception("Could not record POS Closing Entry failure for %s", name)
 
 
 def capture_native_change(doc, method=None):
