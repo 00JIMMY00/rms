@@ -92,6 +92,7 @@ def defaults():
 		enabled=1,
 		all_branches=1,
 		on_duplicated_insert="Update",
+		update_changed_fields_only=0,
 		include_files=1,
 		include_passwords=0,
 		event_create=1,

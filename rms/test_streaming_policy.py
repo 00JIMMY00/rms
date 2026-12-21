@@ -131,6 +131,10 @@ class TestRMSStreamingIsolation(unittest.TestCase):
 			{f.fieldname for f in transferable_fields(frappe.get_meta("POS Return"))},
 		)
 
+	def test_rules_default_to_full_document_updates(self):
+		for rule in profile.defaults():
+			self.assertEqual(rule["update_changed_fields_only"], 0, rule["doctype_name"])
+
 	def test_system_settings_default_streams_only_from_master(self):
 		rule = next(row for row in profile.defaults() if row["doctype_name"] == "System Settings")
 		self.assertTrue(is_business_doctype("System Settings"))
