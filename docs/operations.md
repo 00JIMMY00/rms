@@ -52,6 +52,14 @@ Select an enabled POS Invoice HTML/Jinja format in **POS Profile → Print Forma
 
 If CUPS is unreachable before submission, RMS reconnects once and schedules up to two further attempts. The oldest job keeps its place until it succeeds or exhausts those attempts. Once CUPS accepts a job, its job number appears in the dispatch history.
 
+### Locate a delay after submission
+
+On the computer hosting the queue, run `lpstat -v` to confirm the queue name and connection. For workstation USB, use the cashier computer. For server CUPS, use the branch print server. Run `sh tools/cups-timings.sh QUEUE` with `ipptool` installed. This reads up to 20 finished jobs. Times have one-second resolution. A dash means the timestamp was unavailable. Processing ends when CUPS finishes the job, which can precede paper output.
+
+If processing consistently takes four seconds on a socket queue, check for two unanswered two-second SNMP supply queries before the connection to port 9100. On a PPD-based queue with this symptom, a CUPS administrator can disable supply polling with `sudo lpadmin -p QUEUE -o cupsSNMPSupplies=false`. This affects every application using that queue. Send two test slips and check processing times and both cuts. To re-enable polling, use `sudo lpadmin -p QUEUE -o cupsSNMPSupplies=true`.
+
+If jobs spend minutes in RMS before reaching CUPS, check `logs/rms_print.log` and `logs/rms_checkout.log` for queue validation errors. Confirm that the web processes and workers loaded the custom queues above. Check existing jobs before retrying because scheduled recovery can submit them.
+
 ### Resume a stopped network queue
 
 For raw POS network queues, configure the queue on its CUPS server with `lpadmin -p QUEUE -o printer-error-policy=abort-job`. A failed transfer then ends that individual CUPS job and subsequent jobs can continue when the printer comes back. [CUPS error policies](https://openprinting.github.io/cups/doc/man-lpadmin.html)

@@ -75,6 +75,7 @@ type PreparedReceipt = BrowserReceipt | { checkout: QueuedCheckout };
 type PendingSale = {
   cart: OrderDraft;
   tender: string;
+  queuedAt?: number;
   expectedQuote?: string;
   expectedTotal?: number;
   error?: string;
@@ -232,6 +233,10 @@ function App() {
   const store = ws?.boot.store?.name || "";
   const currency = ws?.profile?.currency || ws?.boot.currency || "";
   const localUSB = !!ws?.profile?.workstation_usb || window.rmsLocalPrint?.enabled();
+  // Let QZ connect and verify the queue while the cashier fills the cart.
+  useEffect(() => {
+    if (open && localUSB && draft?.lines.length) void window.rmsLocalPrint?.warm();
+  }, [open, localUSB, draft?.client_id, draft?.lines.length]);
   useEffect(() => {
     if (!store || !open || !localUSB) return;
     let active = true;
@@ -817,6 +822,7 @@ function App() {
   }
   async function saveAndPrint(sale: PendingSale, onServerQueued: () => void): Promise<CheckoutResult> {
     const {cart, tender, expectedQuote, expectedTotal} = sale;
+    const started = Date.now();
     if (localUSB) void window.rmsLocalPrint?.warm();
     // An earlier USB submission for the same cart must stay on that transport.
     const priorUSB = cart.client_id
@@ -828,6 +834,11 @@ function App() {
     const prepared = await rpc<PreparedReceipt>(invoiceApi + "prepare_checkout_receipt", {
       cart, payment_method: tender, expected_quote: expectedQuote, expected_total: expectedTotal, parallel: true,
     }, priorUSB ? true : undefined);
+    console.info("RMS F4 receipt", {
+      route: "checkout" in prepared ? "server" : prepared.local_receipt ? "workstation" : "browser or saved",
+      waitingMs: sale.queuedAt ? started - sale.queuedAt : undefined,
+      preparationMs: Date.now() - started,
+    });
     if ("checkout" in prepared) {
       onServerQueued();
       return waitForInvoice(prepared.checkout);
@@ -956,7 +967,7 @@ function App() {
           return;
         }
         if (saleQueue.current.some(sale => sale.cart.client_id === cart.client_id)) return;
-        const sale = {cart, tender, expectedQuote: prices?.quote_hash,
+        const sale = {cart, tender, queuedAt: Date.now(), expectedQuote: prices?.quote_hash,
           expectedTotal: prices ? roundPayable(prices.total, rounding) : undefined};
         if (!changeSaleQueue(newDraft(workstation, cart), [...saleQueue.current, sale])) return;
         showError("");

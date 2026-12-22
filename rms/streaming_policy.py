@@ -53,7 +53,6 @@ MASTER_DATA = (
 	"Dining Table",
 	"Expense Category",
 	"POS Action Reason",
-	"Network Printer Settings",
 )
 BOTH_DATA = ("Customer", "Contact", "Address", "Customer Group", "Industry Type")
 ERP_TRANSACTIONS = (
@@ -122,6 +121,20 @@ def defaults():
 				conditions="",
 			)
 		)
+	rows.append(
+		dict(
+			base,
+			doctype_name="Network Printer Settings",
+			direction="Slave to Master",
+			scope="Shared",
+			priority=10 + len(MASTER_DATA),
+			lock_documents=1,
+			lock_documents_after_submit=1,
+			allow_creation=0,
+			allow_amend=0,
+			conditions="",
+		)
+	)
 	for index, dt in enumerate(BOTH_DATA):
 		rows.append(
 			dict(
@@ -239,7 +252,7 @@ def connection_defaults(kind, role):
 	]
 
 
-def ensure_defaults():
+def ensure_defaults(doctype=None):
 	"""Fill absent defaults only; never reset an operator's edits or a slave's publication."""
 	if not frappe.db.exists("DocType", "Streaming Rule"):
 		return
@@ -250,6 +263,8 @@ def ensure_defaults():
 
 	for values in defaults():
 		dt = values["doctype_name"]
+		if doctype and dt != doctype:
+			continue
 		if not is_business_doctype(dt) or frappe.db.exists(
 			"Streaming Rule", {"doctype_name": dt}
 		):

@@ -294,7 +294,12 @@
 		try {
 			const config = await read();
 			if (!config?.queue || !config.key) return;
-			await preflight(config).socket;
+			const ready = preflight(config);
+			try { await ready.socket; }
+			catch {
+				// A failed speculative lookup must not poison the next checkout.
+				if (preparedConnection === ready) preparedConnection = undefined;
+			}
 		} catch { /* Dispatch reports setup errors on the print job. */ }
 	}
 	async function printConnection(config) {
@@ -306,6 +311,7 @@
 	}
 	async function dispatch(job, config) {
 		let sending = false;
+		let sendingAt;
 		job.attempts++;
 		job.started = new Date().toISOString();
 		job.status = "Printing";
@@ -321,6 +327,7 @@
 			job.phase = "Sending";
 			await write(job);
 			sending = true;
+			sendingAt = Date.now();
 			await deadline(socket.print(destination, [{type: "raw", format: "command", flavor: "base64", data: job.data}]),
 				"QZ did not confirm submission. Check the paper and local spooler.");
 			job.status = "Sent to printer";
@@ -329,6 +336,12 @@
 			job.error = error.message || String(error);
 		}
 		job.finished = new Date().toISOString();
+		console.info("RMS workstation print", {
+			status: job.status,
+			queueMs: Date.parse(job.started) - Date.parse(job.queuedAt),
+			setupMs: (sendingAt ?? Date.parse(job.finished)) - Date.parse(job.started),
+			submissionMs: sendingAt == null ? undefined : Date.parse(job.finished) - sendingAt,
+		});
 		job.history.push({at: job.finished, status: job.status, error: job.error});
 		await write(job);
 		changed();

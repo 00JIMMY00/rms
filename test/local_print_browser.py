@@ -139,6 +139,9 @@ def test_local_queue():
 		assert first.evaluate("checkout('A').then(j => j.attempts)") == 2
 		assert first.evaluate("checkout('B').then(() => false, () => true)")
 		assert first.evaluate("submissions") == before
+		# A transient failure while building the cart must not block a recovered printer.
+		first.evaluate("async () => { unplugged = true; await rmsLocalPrint.warm(); unplugged = false; }")
+		assert first.evaluate("s => rmsLocalPrint.test(s).then(j => j.status)", SCOPE) == "Sent to printer"
 		browser.close()
 
 
