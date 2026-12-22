@@ -1,0 +1,12 @@
+[
+  {
+    "doctype": "Streaming Deletion Template",
+    "template_name": "RMS Print Dispatch Jobs - 7 Days",
+    "enabled": 1,
+    "delete_after_days": 7,
+    "local_only": 1,
+    "local_doctype": "Print Dispatch Job",
+    "all_branches": 1,
+    "conditions": "doc.status in ['Submitted', 'Print dialog requested', 'Printed', 'Cancelled', 'Ignored']"
+  }
+]

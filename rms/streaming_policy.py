@@ -430,3 +430,18 @@ def resolve_operation_branch(document, config, peer=None, incoming=False):
 		frappe.throw(_("This resolver is reserved for RMS operational documents."))
 	store = document.get("store")
 	return _store_branches({store}) if store else set()
+
+
+def ensure_deletion_defaults(args=None):
+	"""Load the master-only fixture once, preserving operator edits on migration."""
+	import json
+	from pathlib import Path
+
+	if frappe.conf.get("arab_streaming_site_role") != "Master":
+		return
+	if not frappe.db.exists("DocType", "Streaming Deletion Template"):
+		return
+	fixture = Path(__file__).parent / "fixtures" / "master" / "streaming_deletion_template.json"
+	for row in json.loads(fixture.read_text()):
+		if not frappe.db.exists(row["doctype"], row["template_name"]):
+			frappe.get_doc(row).insert()

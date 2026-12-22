@@ -609,3 +609,28 @@ class TestRMSIncomingOwnership(unittest.TestCase):
 		):
 			with self.assertRaises(frappe.ValidationError):
 				validate_action(doc, "before_validate")
+
+
+class TestPrintDeletionFixture(unittest.TestCase):
+	def test_master_only_insert_once(self):
+		from arab_streaming.streaming import conditions
+
+		with (
+			patch.object(frappe, "conf", frappe._dict(arab_streaming_site_role="Slave")),
+			patch.object(frappe.db, "exists", side_effect=[True, True, True, False]),
+			patch.object(frappe, "get_doc") as create,
+		):
+			profile.ensure_deletion_defaults()
+			frappe.conf.arab_streaming_site_role = "Master"
+			profile.ensure_deletion_defaults()
+			create.assert_not_called()
+			profile.ensure_deletion_defaults()
+			create.return_value.insert.assert_called_once()
+			row = create.call_args.args[0]
+		self.assertEqual(row["local_doctype"], "Print Dispatch Job")
+		self.assertEqual(row["delete_after_days"], 7)
+		self.assertTrue(row["all_branches"] and row["enabled"] and row["local_only"])
+		parsed = conditions.parse(row["conditions"], {"status"})
+		for status in ("Queued", "Printing", "Check printer", "Failed"):
+			self.assertFalse(conditions.matches(parsed, {"status": status}))
+		self.assertTrue(conditions.matches(parsed, {"status": "Submitted"}))

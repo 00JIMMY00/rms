@@ -67,3 +67,9 @@ Open **Purchasing** during a shift to request items or record a supplier invoice
 Enter the invoice date, supplier invoice number and supplier above the cart. Open **Invoices** or **Material requests** in the toolbar to browse documents while keeping the current entry open. Use the column selector to choose which fields to display. Scan a barcode, type the item code or select an item from the purchasing catalog. Check quantities and unit costs, then press **F9** to choose a payment method and enter the amount paid. Add another method to split the payment. **Post purchase** receives stock, posts the invoice and records the supplier payments together. The balance stays outstanding on the invoice. Payment posting requires payout access and ERPNext Payment Entry permissions. The cashier can use eligible methods from the open shift. To restrict a cashier to a subset, select those methods under **POS User → Purchase Payment Methods**. **Save draft** defers posting.
 
 If Buying Settings require a purchase order, enable **Allow Purchase Invoice Creation Without Purchase Order** on suppliers approved for direct invoicing.
+
+### Slave print history
+
+RMS 0.1.1 requires Arab Streaming 0.2.23 or later in the 0.2 series. Master setup and migration load the master-only fixture in `rms/fixtures/master` once. Edit or disable **RMS Print Dispatch Jobs - 7 Days** on the master to change retention. Deleting the template allows a later migration to recreate it.
+
+Each connected slave checks daily for jobs last modified more than seven days ago. Submitted, Print dialog requested, Printed, Cancelled and Ignored jobs expire. Queued, Printing, Failed and Check printer jobs remain available for follow-up. Expired jobs lose local reprint history. Print Dispatch Job stays outside synchronization. POS Invoice expiry requires an explicit template on its Streaming Rule.
