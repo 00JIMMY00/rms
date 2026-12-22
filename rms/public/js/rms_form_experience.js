@@ -176,8 +176,16 @@
       );
     });
   }
+  // A section without a title has no tab of its own: it belongs to the titled one above.
+  function paneOf(frm, section) {
+    const sections = frm.layout?.sections || [];
+    for (let index = sections.indexOf(section); index >= 0; index--)
+      if (sections[index].df?.label) return sections[index];
+    return section;
+  }
   function selectSection(frm, section, { scroll = false, focus = false } = {}) {
     const ui = frm.__rmsExperience;
+    section = section && paneOf(frm, section);
     if (!ui || !section || !availableSections(frm).includes(section)) return;
     const changed = ui.active !== section.df.fieldname;
     ui.active = section.df.fieldname;
@@ -185,7 +193,10 @@
       const wrapper = element(candidate.wrapper);
       if (!wrapper) continue;
       wrapper.classList.add("rms-form-pane");
-      wrapper.classList.toggle("rms-form-pane-hidden", candidate !== section);
+      wrapper.classList.toggle(
+        "rms-form-pane-hidden",
+        paneOf(frm, candidate) !== section
+      );
       if (candidate === section && candidate.is_collapsed?.())
         candidate.collapse?.(false);
     }

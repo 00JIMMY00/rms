@@ -16,6 +16,7 @@
     "title",
     "product_category",
     "uom",
+    "selling_price",
     "item",
     "rms_column_identity_section_1",
     "enabled",
@@ -25,12 +26,12 @@
     "can_be_sold_separately",
     "maintain_stock",
     "allow_negative_stock",
+    "barcodes_section",
+    "barcodes",
     "options_section",
     "has_options",
     "option_attribute",
     "option_products",
-    "pricing_section",
-    "selling_price",
     "rms_price_rules_section",
     "selling_prices",
     "recipe_section",
@@ -87,6 +88,12 @@
       "columns": 1,
       "read_only_depends_on": "eval:!doc.__islocal",
       "reqd": 1
+    },
+    {
+      "fieldname": "selling_price",
+      "fieldtype": "Currency",
+      "label": "Selling Price",
+      "depends_on": "eval:!doc.has_options && (!doc.is_modifier || doc.can_be_sold_separately)"
     },
     {
       "fieldname": "item",
@@ -158,6 +165,18 @@
       "depends_on": "eval:doc.maintain_stock"
     },
     {
+      "fieldname": "barcodes_section",
+      "fieldtype": "Section Break"
+    },
+    {
+      "fieldname": "barcodes",
+      "fieldtype": "Table",
+      "label": "Barcodes",
+      "options": "Selling Product Barcode",
+      "depends_on": "eval:!doc.has_options || (doc.barcodes && doc.barcodes.length)",
+      "description": "One row per barcode. Leave UOM empty to use the product's Unit of Measure. For another UOM, such as a box, enter how many units it contains."
+    },
+    {
       "fieldname": "options_section",
       "fieldtype": "Section Break",
       "label": "Sizes and variations"
@@ -187,18 +206,6 @@
       "depends_on": "eval:doc.has_options",
       "mandatory_depends_on": "eval:doc.has_options",
       "description": "Add rows here. Open a row to see all its settings."
-    },
-    {
-      "fieldname": "pricing_section",
-      "fieldtype": "Section Break",
-      "label": "Selling prices",
-      "depends_on": "eval:!doc.has_options && (!doc.is_modifier || doc.can_be_sold_separately)"
-    },
-    {
-      "fieldname": "selling_price",
-      "fieldtype": "Currency",
-      "label": "Selling Price",
-      "depends_on": "eval:!doc.has_options && (!doc.is_modifier || doc.can_be_sold_separately)"
     },
     {
       "fieldname": "rms_price_rules_section",

@@ -35,6 +35,7 @@ SYNC_SCHEMA = {
 	"Selling Product": {
 		"fields": ["title", "item", "product_category", "uom", "maintain_stock", "enabled", "sequence_id", "is_modifier", "can_be_sold_separately", "has_options", "selling_price", "with_recipe", "default_store"],
 		"children": {
+			"barcodes": ("Selling Product Barcode", ["barcode", "barcode_type", "uom", "conversion_factor"]),
 			"option_products": ("Selling Product Option", ["option_product", "sequence_id"]),
 			"selling_prices": ("Selling Product Price Rule", ["store", "order_type", "restaurant_brand", "selling_price", "priority"]),
 			"recipe": ("Selling Product Recipe Line", ["item", "qty", "sub_recipe", "multi_level"]),

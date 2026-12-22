@@ -7,6 +7,7 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 from frappe.model.naming import make_autoname
+from frappe.utils import flt
 
 from rms.recipe import get_additional_recipe_order_types
 from rms.rms.doctype.selling_product_modifier_group.selling_product_modifier_group import (
@@ -19,11 +20,20 @@ class SellingProduct(Document):
 	def before_insert(self):
 		self.create_erpnext_item()
 
+	def before_validate(self):
+		# The site's default warehouse is prefilled by field name, without a store.
+		if (
+			self.is_new() and not self.default_store and self.default_warehouse
+			and self.default_warehouse == frappe.defaults.get_user_default("default_warehouse")
+		):
+			self.default_warehouse = None
+
 	def validate(self):
 		self.validate_category()
 		self.validate_item_ownership()
 		self.validate_default_warehouse()
 		self.validate_options_and_prices()
+		self.validate_barcodes()
 		self.validate_option_attribute()
 		self.validate_recipe()
 		self.validate_store_rows()
@@ -42,6 +52,7 @@ class SellingProduct(Document):
 				values,
 				update_modified=False,
 			)
+			self.sync_item_barcodes()
 			self.sync_erpnext_prices()
 
 	def get_effective_defaults(self, store):
@@ -151,6 +162,76 @@ class SellingProduct(Document):
 			)
 			if not warehouse or warehouse.company != store_company or warehouse.is_group or warehouse.disabled:
 				frappe.throw(_("Default Warehouse must be an enabled leaf Warehouse belonging to the selected Store's Company."))
+
+	def validate_barcodes(self):
+		if not self.barcodes:
+			return
+		if self.has_options:
+			frappe.throw(_("Add barcodes on the option products, not on the options parent."))
+
+		from erpnext.stock.doctype.item.item import get_uom_conv_factor
+
+		known = {}
+		if self.item:
+			known = dict(frappe.get_all(
+				"UOM Conversion Detail", filters={"parenttype": "Item", "parent": self.item},
+				fields=["uom", "conversion_factor"], as_list=True,
+			))
+		seen, factors = set(), {}
+		for row in self.barcodes:
+			row.barcode = (row.barcode or "").strip()
+			if row.barcode in seen:
+				frappe.throw(_("Barcode {0} is entered twice.").format(row.barcode))
+			seen.add(row.barcode)
+			row.uom = row.uom or self.uom
+			if row.uom == self.uom:
+				row.conversion_factor = 1
+				continue
+			row.conversion_factor = flt(row.conversion_factor) or flt(
+				factors.get(row.uom) or known.get(row.uom) or get_uom_conv_factor(row.uom, self.uom)
+			)
+			if row.conversion_factor <= 0:
+				frappe.throw(_("Barcode row {0}: enter how many {1} are in one {2}.").format(row.idx, self.uom, row.uom))
+			if factors.setdefault(row.uom, row.conversion_factor) != row.conversion_factor:
+				frappe.throw(_("All {0} barcodes must contain the same number of units.").format(row.uom))
+
+	def sync_item_barcodes(self):
+		"""Write changed barcodes to the linked Item, which the POS scans against."""
+		from arab_streaming.streaming.context import replay_source
+
+		if replay_source():
+			# The Item arrives through its own stream event.
+			return
+
+		def signature(doc):
+			return [
+				(row.barcode, row.barcode_type or "", row.uom, flt(row.conversion_factor))
+				for row in (doc.barcodes if doc else [])
+			]
+
+		if signature(self) == signature(self.get_doc_before_save()):
+			return
+
+		item = frappe.get_doc("Item", self.item)
+		existing = {row.barcode: row for row in item.barcodes}
+		rows = []
+		for row in self.barcodes:
+			target = existing.get(row.barcode) or {"barcode": row.barcode}
+			target.update({"barcode_type": row.barcode_type, "uom": row.uom})
+			rows.append(target)
+		item.set("barcodes", rows)
+
+		units = {row.uom: row for row in item.uoms}
+		for uom, factor in {row.uom: row.conversion_factor for row in self.barcodes}.items():
+			if uom == self.uom:
+				continue
+			if uom in units:
+				units[uom].conversion_factor = factor
+			else:
+				item.append("uoms", {"uom": uom, "conversion_factor": factor})
+
+		item.flags.from_selling_product = True
+		item.save(ignore_permissions=True)
 
 	def sync_erpnext_prices(self):
 		"""Compile product rates into standard ERPNext Price Lists and Item Prices."""
@@ -548,3 +629,40 @@ class SellingProduct(Document):
 		for row in self.modifier_groups:
 			if get_minimum_selections(row) > len(choices.get(row.modifier_group, set())):
 				frappe.throw(_("Minimum Selections cannot exceed the available choices on this product."))
+
+
+def mirror_item_barcodes(item, method=None, touch=True):
+	"""Keep the product's barcode table equal to its Item when the Item is edited."""
+	if item.flags.from_selling_product:
+		return
+	product = frappe.db.get_value("Selling Product", {"item": item.name}, ["name", "uom"], as_dict=True)
+	if not product:
+		return
+
+	factors = {row.uom: flt(row.conversion_factor) for row in item.uoms}
+	wanted = [
+		(row.barcode, row.barcode_type or "", row.uom or product.uom,
+			1.0 if (row.uom or product.uom) == product.uom else factors.get(row.uom, 0.0))
+		for row in item.barcodes
+	]
+	filters = {"parenttype": "Selling Product", "parent": product.name}
+	current = [
+		(row.barcode, row.barcode_type or "", row.uom, flt(row.conversion_factor))
+		for row in frappe.get_all(
+			"Selling Product Barcode", filters=filters,
+			fields=["barcode", "barcode_type", "uom", "conversion_factor"], order_by="idx",
+		)
+	]
+	if wanted == current:
+		return
+
+	frappe.db.delete("Selling Product Barcode", filters)
+	for idx, (barcode, barcode_type, uom, factor) in enumerate(wanted, 1):
+		frappe.get_doc({
+			"doctype": "Selling Product Barcode", **filters, "parentfield": "barcodes", "idx": idx,
+			"barcode": barcode, "barcode_type": barcode_type, "uom": uom, "conversion_factor": factor,
+		}).db_insert()
+	if touch:
+		# Make an already open product form reload instead of restoring old barcodes.
+		frappe.db.set_value("Selling Product", product.name, "modified", frappe.utils.now())
+	frappe.clear_document_cache("Selling Product", product.name)

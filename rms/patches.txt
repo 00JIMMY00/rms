@@ -23,3 +23,4 @@ execute:frappe.get_attr("rms.rms.doctype.print_dispatch_job.print_dispatch_job.o
 rms.migrations.print_dispatch_diagnostics
 rms.migrations.rename_print_submission_status
 execute:frappe.get_attr("rms.rms.doctype.cashier_session.cashier_session.on_doctype_update")() # index shift checkout requests
+execute:frappe.get_attr("rms.patches.copy_item_barcodes_to_selling_products")()

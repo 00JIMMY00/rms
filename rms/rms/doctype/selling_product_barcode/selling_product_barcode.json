@@ -1,0 +1,50 @@
+{
+  "doctype": "DocType",
+  "name": "Selling Product Barcode",
+  "module": "RMS",
+  "istable": 1,
+  "engine": "InnoDB",
+  "field_order": [
+    "barcode",
+    "barcode_type",
+    "uom",
+    "conversion_factor"
+  ],
+  "fields": [
+    {
+      "fieldname": "barcode",
+      "fieldtype": "Data",
+      "label": "Barcode",
+      "reqd": 1,
+      "no_copy": 1,
+      "columns": 4,
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "barcode_type",
+      "fieldtype": "Select",
+      "label": "Barcode Type",
+      "options": "\nEAN\nUPC-A\nCODE-39\nEAN-12\nEAN-8\nGS1\nGTIN\nISBN\nISBN-10\nISBN-13\nISSN\nJAN\nPZN\nUPC",
+      "columns": 2,
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "uom",
+      "fieldtype": "Link",
+      "label": "UOM",
+      "options": "UOM",
+      "columns": 2,
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "conversion_factor",
+      "fieldtype": "Float",
+      "label": "Units in UOM",
+      "columns": 2,
+      "non_negative": 1,
+      "in_list_view": 1
+    }
+  ],
+  "permissions": [],
+  "editable_grid": 1
+}

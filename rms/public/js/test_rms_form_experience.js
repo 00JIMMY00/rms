@@ -199,3 +199,33 @@ assert.equal(
 console.log(
   "PASS: one section at a time, selected-state accessibility, native validation reveal and required guidance across hidden panes."
 );
+
+{
+  const pane = (fieldname, label) => {
+    const classes = new Set();
+    return {
+      df: { fieldname, label },
+      classes,
+      wrapper: {
+        classList: {
+          add: (name) => classes.add(name),
+          contains: (name) => classes.has(name),
+          toggle: (name, on) => (on ? classes.add(name) : classes.delete(name)),
+        },
+      },
+    };
+  };
+  const sections = [pane("essentials", "Product essentials"), pane("barcodes"), pane("prices", "Prices")];
+  const form = {
+    layout: { sections },
+    __rmsExperience: { nav: { querySelectorAll: () => [] } },
+  };
+  const shown = () => sections.map((s) => !s.classes.has("rms-form-pane-hidden"));
+  UX.selectSection(form, sections[0]);
+  assert.deepEqual(shown(), [true, true, false], "untitled section shows with the titled one above");
+  UX.selectSection(form, sections[2]);
+  assert.deepEqual(shown(), [false, false, true]);
+  UX.selectSection(form, sections[1]);
+  assert.deepEqual(shown(), [true, true, false], "a field in an untitled section opens its tab");
+  console.log("PASS: untitled sections");
+}

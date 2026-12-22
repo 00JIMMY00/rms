@@ -134,3 +134,11 @@ def migrate_print_dispatch_job_sources():
 		"Print Device",
 		update_modified=False,
 	)
+
+
+def copy_item_barcodes_to_selling_products():
+	from rms.rms.doctype.selling_product.selling_product import mirror_item_barcodes
+
+	for item in frappe.get_all("Selling Product", filters={"item": ["is", "set"]}, pluck="item"):
+		if frappe.db.exists("Item", item):
+			mirror_item_barcodes(frappe.get_doc("Item", item), touch=False)
