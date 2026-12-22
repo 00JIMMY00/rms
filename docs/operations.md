@@ -29,6 +29,22 @@ RMS seeds defaults during installation and migration. A connected site can have 
 - **Approvals.** Discount, void, return and expense workflows depend on the operation and the operator’s permissions. Check the server-side approval flow when changing cashier controls. [Approval logic](../rms/pos_operation_approval.py) · [POS API](../rms/api/pos.py)
 - **Management and reporting.** Use the shipped workspace and report definitions for current navigation and calculations. Demo menus and prices come from an explicitly invoked seed that takes an image manifest. [Management workspace](../rms/rms/workspace/management/management.json) · [Reports](../rms/rms/report) · [Demo seed](../rms/demo.py)
 
+## Retail POS design rules
+
+Every Retail POS screen follows **Go, See, Do**. A cashier who knows one screen can use the others.
+
+| Zone | Purpose | Rule for new work |
+| --- | --- | --- |
+| **Go** · sidebar | Reach any page, held orders, settings and the shift. | Add a page to one group in `Rail.tsx`. Keep pages one level deep. Phones show Sell, Invoices and Payments, with the rest under **More**. |
+| **See** · middle | Products, a list or a form. | Start the page with `TransactionHeading`. Put search and filters directly above the content. |
+| **Do** · bottom end | The one main action, in the same place as **Charge**. | Pass `action` to `TransactionHeading`. Give a page one main action at most. Secondary actions stay in the heading. |
+
+Red is for removing or refunding. Green is for the main action. Use lime for the current page, counts and change due. Touch controls are at least 44 pixels high. Text is available in English and Arabic.
+
+To add a setting, add one entry to a section's `items` in `Settings` (`RegisterTools.tsx`) with a title, a short explanation, search keywords and a control. Use `Segments` for a choice and `Switch` for on or off. The page and the settings search read the same list. Display preferences apply immediately and are saved per cashier in the browser.
+
+[Sidebar](../retail_pos/src/pos/Rail.tsx) · [Page heading and main action](../retail_pos/src/TransactionLayout.tsx) · [Settings](../retail_pos/src/RegisterTools.tsx) · [Colors and sizes](../retail_pos/src/pos/pos.css)
+
 ## Thermal printing
 
 Register each receipt or kitchen queue in **Network Printer Settings**. Enter the CUPS server address in **Server IP**, enter its **Port** (normally 631), then select the queue from **Printer Name**. Configure the physical printer’s IP when adding its queue on the CUPS server. Install the CUPS development headers (on Ubuntu, `libcups2-dev`) before installing the bench dependencies. RMS submits rendered ESC/POS receipts through PyCUPS to a queue configured for raw data.

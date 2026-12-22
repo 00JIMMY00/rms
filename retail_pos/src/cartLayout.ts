@@ -158,7 +158,7 @@ export function layoutFor(p: Preferences) {
   return layout;
 }
 export function heightFor(p: Preferences) {
-  return Math.min(48, Math.max(24, Math.round(p.rowHeight || (p.density === "comfortable" ? 44 : 32))));
+  return Math.min(48, Math.max(24, Math.round(p.rowHeight || (p.density === "comfortable" ? 48 : 42))));
 }
 export function withLayout(p: Preferences, layout: CartLayout): Preferences {
   return {

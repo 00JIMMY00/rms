@@ -289,16 +289,16 @@ export function PaymentActivity({
     <section class="pi-screen payment-screen">
       <div class="pi-inner">
       <TransactionHeading heading={heading} title={reference || (entry ? t("New payment", "دفعة جديدة") : t("Payments", "المدفوعات"))}
-        context={[store, sessionName].filter(Boolean).join(" · ")} icon="wallet">
+        context={[store, sessionName].filter(Boolean).join(" · ")} icon="wallet"
+        action={!entry && !reference && sessionName
+          ? { label: t("New payment", "دفعة جديدة"), run: () => setMode(canReceive ? "receive" : "pay") } : undefined}>
         {openSession && <button type="button" class="button secondary" disabled={busy} onClick={openSession}>
           {t("Cashier session", "وردية الكاشير")}
         </button>}
         {entry || reference ? <button type="button" disabled={busy} class="button secondary"
           onClick={() => route.go(paymentPath(reference ? requestedMode : "", filter), { up: true })}>
           {reference && entry ? t("Back to entry", "العودة للإدخال") : t("Payment history", "سجل المدفوعات")}
-        </button> : sessionName && <button type="button" class="button primary" onClick={() => setMode(canReceive ? "receive" : "pay")}>
-          <Icon name="plus" size={16} />{t("New payment", "دفعة جديدة")}
-        </button>}
+        </button> : null}
       </TransactionHeading>
       {ledger.error && <Problem t={t} message={ledger.error} retry={ledger.reload} />}
       <details class="payment-summary" hidden={entry || !!reference || !sessionName}>

@@ -1,0 +1,383 @@
+/* Dialogs, checkout, alerts and the loading and lock screens. */
+.app-shell.future-register .modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  place-items: center;
+  padding: 20px;
+  background: #0b1712a6;
+  backdrop-filter: none;
+  animation: rx-fade .14s ease-out;
+}
+.app-shell.future-register .modal {
+  display: flex;
+  flex-direction: column;
+  width: min(540px, 100%);
+  max-width: 100%;
+  max-height: calc(100dvh - 40px);
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 18px;
+  outline: 0;
+  background: var(--fx-panel);
+  color: var(--fx-text);
+  box-shadow: var(--rx-float);
+  animation: rx-rise .22s var(--rx-ease);
+}
+.app-shell.future-register .modal-heading {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  padding: 18px 18px 14px 24px;
+  border: 0;
+  background: transparent;
+  & h2 { margin: 0; font-size: 20px; line-height: 1.3; }
+  & p { margin: 2px 0 0; color: var(--fx-muted); font-size: 14px; }
+}
+[dir="rtl"] .app-shell.future-register .modal-heading { padding: 18px 24px 14px 18px; }
+.app-shell.future-register .modal .icon-button {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--fx-elevated);
+  color: var(--fx-text);
+  &:hover:not(:disabled) { background: var(--fx-hover); }
+}
+.app-shell.future-register .modal-body { min-height: 0; margin: 0; padding: 6px 24px 24px; overflow: auto; border: 0; }
+.app-shell.future-register .button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 1px solid var(--rx-line-strong);
+  border-radius: var(--rx-radius);
+  background: var(--fx-panel);
+  color: var(--fx-text);
+  font-size: 15px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  &:hover:not(:disabled) { background: var(--fx-hover); }
+  &:disabled { opacity: .5; cursor: default; }
+  &.primary { border-color: transparent; background: var(--fx-accent); color: var(--fx-accent-ink); }
+  &.primary:hover:not(:disabled) { background: var(--rx-charge-hover); }
+  &.danger { border-color: transparent; background: var(--fx-danger); color: var(--fx-panel); }
+}
+.app-shell.future-register .modal :is(.order-fields, .activity-form) .button { min-height: 48px; }
+.app-shell.future-register :is(.input, .order-fields input:not([type="checkbox"], [type="radio"]), .order-fields select) {
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 1px solid var(--rx-line-strong);
+  border-radius: var(--rx-radius);
+  background-color: var(--fx-input);
+  color: var(--fx-text);
+  font-size: 16px;
+  &:focus { border-color: var(--fx-accent); outline: 0; box-shadow: 0 0 0 4px var(--fx-focus); }
+}
+.app-shell.future-register select.input { appearance: auto; }
+.app-shell.future-register .order-fields { gap: 14px; }
+.app-shell.future-register .order-fields label { color: var(--fx-text); font-size: 14px; gap: 6px; }
+.app-shell.future-register .order-fields label small { color: var(--fx-muted); font-size: 13px; }
+.app-shell.future-register .order-choice {
+  min-height: 48px;
+  padding: 8px 14px;
+  border: 1px solid var(--fx-line);
+  border-radius: var(--rx-radius);
+  &:has(input:checked) { border-color: var(--fx-accent); background: var(--fx-accent-soft); }
+}
+.app-shell.future-register input:is([type="checkbox"], [type="radio"]) { accent-color: var(--fx-accent); }
+.app-shell.future-register .modal-actions { display: flex; gap: 10px; & > * { flex: 1; } }
+.app-shell.future-register .order-error { margin: 0; padding: 12px 14px; border: 0; border-radius: var(--rx-radius); background: var(--fx-danger-soft); color: var(--fx-danger); }
+.app-shell.future-register .discount-options {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+  & button { min-height: 52px; border: 1px solid var(--fx-line); border-radius: var(--rx-radius); background: var(--fx-panel); color: var(--fx-text); font-size: 16px; font-weight: 700; cursor: pointer; }
+  & button.selected { border-color: var(--fx-accent); background: var(--fx-accent-soft); color: var(--fx-accent); }
+}
+.rx-segments {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--rx-radius-lg);
+  background: color-mix(in srgb, var(--fx-text) 7%, transparent);
+  & button { min-height: 44px; border: 0; border-radius: var(--rx-radius); background: transparent; color: var(--fx-muted); font-size: 15px; cursor: pointer; }
+  & button[aria-pressed="true"] { background: var(--fx-panel); color: var(--fx-text); font-weight: 700; box-shadow: var(--rx-lift); }
+}
+.app-shell.future-register .retail-choices { gap: 0; max-height: 46dvh; overflow: auto; border: 1px solid var(--fx-line); border-radius: var(--rx-radius-lg); & > p { padding: 16px; margin: 0; color: var(--fx-muted); } }
+.app-shell.future-register .customer-choice {
+  display: flex;
+  align-items: stretch;
+  border: 0;
+  border-bottom: 1px solid var(--fx-line);
+  border-radius: 0;
+  background: transparent;
+  &:last-child { border-bottom: 0; }
+  & button { min-height: 60px; padding: 8px 16px; border: 0; background: transparent; color: var(--fx-text); font-size: 15px; text-align: start; cursor: pointer; }
+  & button:hover { background: var(--fx-hover); }
+  & button:first-child { flex: 1; min-width: 0; & small { display: block; color: var(--fx-muted); font-size: 13px; } }
+  & button:last-child { color: var(--fx-accent); font-size: 14px; }
+}
+
+/* Checkout: order on one side, payment on the other */
+.app-shell.future-register .checkout-modal { width: min(960px, 100%); }
+.checkout-columns { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); grid-template-rows: minmax(0, 1fr); min-height: 0; border-top: 1px solid var(--fx-line); }
+.checkout-order {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--fx-elevated);
+  border-inline-end: 1px solid var(--fx-line);
+  & ul { flex: 1; min-height: 0; margin: 0; padding: 8px 24px; overflow: auto; list-style: none; }
+  & li { display: grid; grid-template-columns: minmax(26px, auto) 1fr auto; gap: 10px; padding: 9px 0; font-size: 15px; line-height: 1.35; }
+  & li + li { border-top: 1px solid var(--fx-line); }
+  & li > span:first-child { color: var(--fx-muted); font-weight: 700; }
+  & dl { margin: 0; padding: 14px 24px 18px; border-top: 1px solid var(--fx-line); }
+  & dl > div { display: flex; justify-content: space-between; padding: 2px 0; color: var(--fx-muted); font-size: 14px; }
+  & dd { margin: 0; color: var(--fx-text); }
+}
+.checkout-pay { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.app-shell.future-register .checkout-form { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.app-shell.future-register .checkout-form-body { display: grid; flex: 1; align-content: start; gap: 14px; min-height: 0; padding: 16px 24px; overflow: auto; }
+.app-shell.future-register .checkout-form-body > *, .app-shell.future-register .checkout-cash-entry > * { margin: 0; }
+.app-shell.future-register .checkout-due {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0;
+  border: 0;
+  background: none;
+  & span { color: var(--fx-muted); font-size: 14px; letter-spacing: 0; }
+  & strong { display: block; color: var(--fx-text); font-size: 42px; line-height: 1.1; letter-spacing: -.03em; }
+  & strong small { color: var(--fx-muted); font-size: 16px; font-weight: 400; letter-spacing: 0; }
+}
+.app-shell.future-register .checkout-customer { display: flex; align-items: center; gap: 8px; padding-bottom: 5px; & span { color: var(--fx-text); text-align: start; } & small { display: block; color: var(--fx-muted); font-size: 12px; } }
+.app-shell.future-register .checkout-method-switch {
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  & button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    min-width: 0;
+    height: 60px;
+    padding: 4px;
+    border: 1.5px solid var(--fx-line);
+    border-radius: var(--rx-radius-lg);
+    background: var(--fx-panel);
+    color: var(--fx-text);
+    font-size: 14px;
+    cursor: pointer;
+  }
+  & button:hover:not(:disabled) { background: var(--fx-hover); }
+  & button.is-selected { border-color: var(--fx-accent); background: var(--fx-accent-soft); color: var(--fx-accent); font-weight: 700; }
+  & button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+.app-shell.future-register .checkout-cash-entry { display: grid; gap: 10px; padding: 0; border: 0; background: none; }
+.app-shell.future-register .checkout-field-label { margin: 0; color: var(--fx-muted); font-size: 14px; }
+.app-shell.future-register .checkout-cash-input {
+  display: flex;
+  align-items: center;
+  height: 60px;
+  padding: 0 16px;
+  border: 1.5px solid var(--rx-line-strong);
+  border-radius: var(--rx-radius-lg);
+  background: var(--fx-input);
+  &:focus-within { border-color: var(--fx-accent); box-shadow: 0 0 0 4px var(--fx-focus); }
+  &.has-error { border-color: var(--fx-danger); }
+  & input { flex: 1; min-width: 0; width: 100%; height: 100%; padding: 0; border: 0; outline: 0; background: transparent; box-shadow: none; color: var(--fx-text); font-size: 28px; font-weight: 700; text-align: start; }
+  & span { color: var(--fx-muted); }
+}
+.app-shell.future-register .checkout-quick-amounts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  & button { flex: 1; min-width: 76px; min-height: 46px; padding: 0 10px; border: 0; border-radius: var(--rx-radius); background: var(--fx-accent-soft); color: var(--fx-accent); font-size: 15px; font-weight: 700; white-space: nowrap; cursor: pointer; }
+  & button:hover:not(:disabled) { filter: brightness(.96); }
+}
+.checkout-keypad {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  & button { display: grid; place-items: center; height: 46px; border: 0; border-radius: var(--rx-radius); background: var(--fx-elevated); color: var(--fx-text); font-size: 20px; font-weight: 700; cursor: pointer; touch-action: manipulation; }
+  & button:hover:not(:disabled) { background: var(--fx-hover); }
+  & button:active:not(:disabled) { background: var(--fx-line); }
+}
+.app-shell.future-register .checkout-method-note { display: flex; align-items: center; gap: 16px; padding: 20px; border: 0; border-radius: var(--rx-radius-lg); background: var(--fx-elevated); & svg { flex: none; color: var(--fx-accent); } & strong { font-size: 16px; } & p { margin: 4px 0 0; color: var(--fx-muted); font-size: 14px; } }
+.app-shell.future-register .checkout-settlement {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0;
+  padding: 0;
+  border: 0;
+  border-block: 1px solid var(--fx-line);
+  border-radius: 0;
+  background: var(--fx-panel);
+  position: sticky;
+  bottom: -16px;
+  z-index: 1;
+  & > div { padding: 10px 12px; border: 0; border-radius: 0; background: none; }
+  & > div:first-child { padding-inline-start: 0; }
+  & span { color: var(--fx-muted); font-size: 13px; }
+  & strong { display: block; color: var(--fx-text); font-size: 20px; }
+  & .is-outstanding strong { color: var(--fx-danger); }
+  & .has-change { background: var(--rx-lime); & span, & strong { color: var(--rx-lime-ink); } & strong { font-size: 24px; } }
+}
+.app-shell.future-register .checkout-validation { min-height: 0; padding: 0; border: 0; background: none; color: var(--fx-muted); font-size: 14px; &.has-error { padding: 10px 14px; border-radius: var(--rx-radius); background: var(--fx-danger-soft); color: var(--fx-danger); } }
+.app-shell.future-register .checkout-confirm-area { flex: none; padding: 14px 24px 20px; border-top: 1px solid var(--fx-line); background: var(--fx-panel); }
+.app-shell.future-register .checkout-confirm {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 64px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: var(--rx-radius-lg);
+  background: var(--rx-charge);
+  color: var(--rx-charge-ink);
+  font-size: 18px;
+  font-weight: 700;
+  cursor: pointer;
+  & strong { margin-inline-start: auto; font-size: 20px; }
+  & kbd { border-color: transparent; background: color-mix(in srgb, currentColor 18%, transparent); color: inherit; }
+  &:hover:not(:disabled) { background: var(--rx-charge-hover); }
+  &:disabled { background: var(--fx-hover); color: var(--fx-muted); cursor: default; }
+}
+.app-shell.future-register :is(.checkout-tender-method, .checkout-tender-money) { min-height: 48px; border-radius: var(--rx-radius); border-color: var(--rx-line-strong); background: var(--fx-input); }
+.app-shell.future-register .checkout-tender :is(input, select) { outline: 0; font-size: 16px; }
+.app-shell.future-register .checkout-tender-money:focus-within { border-color: var(--fx-accent); box-shadow: 0 0 0 4px var(--fx-focus); }
+.app-shell.future-register :is(.checkout-split-heading, .checkout-tender-head, .checkout-split-help) :is(span, small), .app-shell.future-register .checkout-split-help { color: var(--fx-muted); font-size: 13px; letter-spacing: 0; }
+.app-shell.future-register .checkout-split-editor { display: grid; gap: 8px; padding: 0; border: 0; background: none; & > * { margin: 0; } & .checkout-keypad button { height: 42px; } }
+.app-shell.future-register :is(.checkout-fill-remaining, .checkout-remove-tender, .checkout-add-tender) { min-height: 44px; border-radius: var(--rx-radius); font-size: 14px; }
+.app-shell.future-register .loyalty-checkout { margin: 16px 24px 0; border-radius: var(--rx-radius); }
+
+/* Receipt */
+.app-shell.future-register .receipt-modal { width: min(460px, 100%); }
+.app-shell.future-register .receipt-modal .success-mark { flex: none; width: 56px; height: 56px; margin: 0 auto 10px; border-radius: 50%; background: var(--rx-lime); color: var(--rx-lime-ink); animation: rx-pop .3s var(--rx-ease); }
+.receipt-change { flex: none; display: flex; align-items: baseline; justify-content: space-between; margin: 0 24px 12px; padding: 12px 16px; border-radius: var(--rx-radius-lg); background: var(--rx-lime); color: var(--rx-lime-ink); & strong { font-size: 26px; } }
+.app-shell.future-register .receipt-paper { min-height: 0; overflow: auto; margin: 0 24px; border-radius: var(--rx-radius); }
+.app-shell.future-register .receipt-actions { flex: none; display: flex; gap: 10px; padding: 16px 24px 20px; & > * { flex: 1; min-height: 52px; } }
+
+/* Command palette */
+.app-shell.future-register .command-modal { align-self: start; width: min(620px, 100%); margin-top: 8dvh; }
+
+/* Alerts, undo and progress */
+.app-shell.future-register .retail-alerts, .retail-alerts {
+  position: fixed;
+  inset: auto auto 16px;
+  inset-inline-start: 84px;
+  z-index: 1100;
+  display: grid;
+  gap: 8px;
+  width: max-content;
+  max-width: min(620px, calc(100vw - 130px));
+}
+.retail-overlays .retail-alert {
+  padding: 10px 10px 10px 16px;
+  border: 1px solid color-mix(in srgb, var(--fx-warning) 40%, transparent);
+  border-radius: var(--rx-radius-lg);
+  background: var(--fx-warning-soft);
+  color: var(--fx-text);
+  font-size: 14px;
+  box-shadow: var(--rx-float);
+  animation: rx-rise .2s var(--rx-ease);
+  & button { min-height: 38px; padding: 0 12px; border: 1px solid color-mix(in srgb, var(--fx-warning) 45%, transparent); border-radius: 8px; background: var(--fx-panel); color: var(--fx-text); font-weight: 700; }
+  & .retail-alert-dismiss { width: 38px; padding: 0; border-color: transparent; background: transparent; }
+}
+.app-shell.future-register .toast, .app-shell.future-register .undo-toast {
+  position: fixed;
+  inset: auto auto 16px;
+  inset-inline-start: 84px;
+  z-index: 1090;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: max-content;
+  max-width: min(560px, calc(100vw - 130px));
+  min-height: 50px;
+  padding: 8px 18px;
+  transform: none;
+  border: 0;
+  border-radius: var(--rx-radius-lg);
+  background: #11291f;
+  color: #fff;
+  font-size: 14px;
+  box-shadow: var(--rx-float);
+  animation: rx-rise .2s var(--rx-ease);
+}
+.app-shell.future-register .toast > span { display: grid; background: none; color: var(--rx-lime); }
+.app-shell.future-register .undo-toast {
+  padding-inline-end: 8px;
+  & b { color: #fff; }
+  & svg { color: inherit; }
+  & button { min-height: 38px; padding: 0 12px; border: 0; border-radius: 8px; background: #ffffff1f; color: var(--rx-lime); font-weight: 700; cursor: pointer; }
+  & kbd { border-color: #ffffff30; background: none; color: #cfdcd4; }
+}
+.app-shell.future-register:has(.toast) .undo-toast { bottom: 76px; }
+body:has(.rx-rail.is-full:not(.is-floating)) .retail-overlays:not(:has(.retail-alert)) :is(.toast, .undo-toast) { inset-inline-start: 242px; }
+.retail-overlays:has(.retail-alert) :is(.toast, .undo-toast) { inset: 16px auto auto 50%; translate: -50%; }
+
+/* Loading and lock screens */
+.retail-loading {
+  background: #11291f;
+  color: #fff;
+  & svg { color: var(--rx-lime); }
+  & h1 { margin: 12px 0 6px; font-size: 30px; }
+  & p { margin: 0 0 18px; color: #b4c8bc; }
+  & .button { min-height: 48px; padding: 0 24px; border: 0; border-radius: var(--rx-radius); background: var(--rx-lime); color: var(--rx-lime-ink); font-weight: 700; }
+}
+@keyframes rx-fade { from { opacity: 0; } }
+
+@media (max-width: 860px) {
+  .checkout-columns { grid-template-columns: minmax(0, 1fr); }
+  .checkout-order { display: none; }
+}
+@media (max-width: 719px) {
+  .app-shell.future-register .modal-overlay { padding: 0; place-items: end stretch; }
+  .app-shell.future-register .modal { width: 100%; max-height: 94dvh; border-radius: 20px 20px 0 0; }
+  .app-shell.future-register .command-modal { align-self: end; margin: 0; }
+  .app-shell.future-register .retail-alerts, .app-shell.future-register .toast, .app-shell.future-register .undo-toast { inset: 12px 12px auto; width: auto; max-width: none; translate: none; }
+  .app-shell.future-register:has(.toast) .undo-toast { inset-block: 72px auto; }
+  .app-shell.future-register .checkout-form-body { padding: 14px 18px; }
+  .app-shell.future-register .checkout-confirm-area { padding: 12px 18px 18px; }
+  .app-shell.future-register .checkout-due strong { font-size: 34px; }
+}
+@media (max-height: 760px) {
+  .app-shell.future-register .checkout-form-body { gap: 10px; padding-block: 12px; }
+  .checkout-keypad button { height: 42px; }
+  .app-shell.future-register .checkout-method-switch button { height: 54px; }
+  .app-shell.future-register .checkout-cash-input { height: 52px; }
+}
+@media (max-width: 719px) {
+  .app-shell.future-register .checkout-quick-amounts { flex-wrap: nowrap; gap: 6px; & button { min-width: 0; padding: 0 4px; } }
+}
+/* Short landscape screens put the keypad beside the amount. */
+@media (max-height: 760px) and (min-width: 861px) {
+  .checkout-columns { grid-template-columns: minmax(0, 3fr) minmax(0, 7fr); }
+  .app-shell.future-register .checkout-cash-entry {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr;
+    column-gap: 14px;
+    & > .checkout-keypad { grid-area: 1 / 2 / 4 / 3; }
+  }
+  .app-shell.future-register .checkout-quick-amounts { align-content: start; }
+}

@@ -125,6 +125,7 @@ export function newDraft({ boot, profile }: Workstation, previous?: OrderDraft):
   };
 }
 export const defaults: Preferences = {
+  theme: "day",
   density: "compact",
   columns: { barcode: true, discount: false },
   showCatalog: true,

@@ -1,13 +1,13 @@
 import type { ComponentChildren } from "preact";
 import { registerId, registerPath, type RegisterRoute } from "./routes";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { OrderModal } from "./OrderDialogs";
-import { Icon } from "./Icon";
+import { Icon, type IconName } from "./Icon";
 import { printScope, rpc } from "./api";
 import { defaults, translate, type Lang, type Profile, type Workstation } from "./register";
 import { RowHeight } from "./LayoutStudio";
 import { heightFor, layoutFor, withLayout, patchColumn } from "./cartLayout";
-import type { Preferences } from "./Shell";
+import { LayoutStudioContext, type Preferences } from "./Shell";
 import { checkoutShortcuts, keyChoices, type ShortcutId, type CheckoutShortcuts } from "./shortcuts";
 
 export function Shortcuts({ lang, shortcuts, setShortcuts, saved, tender }: {
@@ -71,8 +71,9 @@ export function Settings({
   ws,
   context,
   session,
-  route, children, onProfile,
+  route, children, onProfile, onLanguage,
 }: {
+  onLanguage: () => void;
   lang: Lang;
   prefs: Preferences;
   setPrefs: (p: Preferences) => void;
@@ -85,114 +86,143 @@ export function Settings({
 }) {
   const t = translate(lang);
   const layout = layoutFor(prefs);
-  const toggles = [
-    {
-      name: t("Night appearance", "المظهر الليلي"),
-      value: prefs.theme !== "day",
-      set: () => setPrefs({ ...prefs, theme: prefs.theme === "day" ? "night" : "day" }),
-    },
-    {
-      name: t("Show product catalog", "إظهار كاتالوج الأصناف"),
-      value: prefs.showCatalog,
-      set: () => setPrefs({ ...prefs, showCatalog: !prefs.showCatalog }),
-    },
-    ...(["barcode", "discount"] as const).map((key) => ({
-      name:
-        key === "barcode" ? t("Barcode column", "عمود الباركود") : t("Discount column", "عمود الخصم"),
-      value: !!layout.columns.find((c) => c.id === key)?.visible,
-      disabled:
-        layout.locked || (layout.columns.filter((c) => c.visible).length === 1 && prefs.columns[key]),
-      set: () => setPrefs(withLayout(prefs, patchColumn(layout, key, { visible: !prefs.columns[key] }))),
-    })),
+  const openStudio = useContext(LayoutStudioContext);
+  const [query, setQuery] = useState("");
+  const column = (key: "barcode" | "discount") => ({
+    value: !!layout.columns.find(c => c.id === key)?.visible,
+    disabled: layout.locked || (layout.columns.filter(c => c.visible).length === 1 && prefs.columns[key]),
+    set: (visible: boolean) => setPrefs(withLayout(prefs, patchColumn(layout, key, { visible }))),
+  });
+  const unlock = layout.locked ? t("Unlock the cart layout to change this.", "افتح قفل تخطيط السلة لتغيير هذا الخيار.") : "";
+  // To add an option, add one entry to a section's items. The page and the search both read this list.
+  const sections: SettingSection[] = [
+    { id: "appearance", icon: "sun", title: t("Appearance", "المظهر"), help: t("Saved for this cashier on this browser.", "تُحفظ لهذا الكاشير على هذا المتصفح."), items: [
+      { id: "theme", title: t("Theme", "المظهر"), help: t("Dark is easier on the eyes in low light.", "الداكن أريح للعين في الإضاءة الخافتة."), keywords: "dark light night day داكن فاتح",
+        control: name => <Segments name={name} value={prefs.theme === "night" ? "night" : "day"} onChange={theme => setPrefs({ ...prefs, theme })}
+          options={[["day", t("Light", "فاتح")], ["night", t("Dark", "داكن")]]} /> },
+      { id: "language", title: t("Language", "اللغة"), help: t("Changes the register and its direction.", "تغيّر لغة نقطة البيع واتجاهها."), keywords: "arabic english عربي إنجليزي",
+        control: name => <Segments name={name} value={lang} onChange={next => { if (next !== lang) onLanguage(); }}
+          options={[["en", "English"], ["ar", "العربية"]]} /> },
+      { id: "sidebar", title: t("Sidebar", "القائمة الجانبية"), help: t("Icons leave more room for products. Small screens always use icons.", "الأيقونات تترك مساحة أكبر للأصناف. الشاشات الصغيرة تعرض الأيقونات دائمًا."), keywords: "navigation menu تنقل قائمة",
+        control: name => <Segments name={name} value={prefs.sidebar || "open"} onChange={sidebar => setPrefs({ ...prefs, sidebar })}
+          options={[["open", t("Full", "كاملة")], ["closed", t("Icons", "أيقونات")]]} /> },
+      { id: "restore", title: t("Restore display defaults", "استعادة إعدادات العرض الافتراضية"), help: t("Resets appearance, selling mode and cart table. Keeps your language and shortcuts.", "يعيد ضبط المظهر ووضع البيع وجدول السلة، مع الاحتفاظ باللغة والاختصارات."), keywords: "reset إعادة",
+        control: () => <button type="button" class="button secondary" onClick={() => setPrefs(defaults)}><Icon name="refresh" size={16} />{t("Restore", "استعادة")}</button> },
+    ] },
+    { id: "selling", icon: "store", title: t("Selling", "البيع"), help: t("How the Sell screen works. Phones always use Browse.", "طريقة عمل شاشة البيع. تستخدم الهواتف وضع التصفح دائمًا."), items: [
+      { id: "mode", title: t("Selling mode", "وضع البيع"), help: t("Browse shows product tiles. Scan shows a wide cart table for barcodes.", "التصفح يعرض بطاقات الأصناف. المسح يعرض جدول سلة واسعًا للباركود."), keywords: "catalog tiles كتالوج",
+        control: name => <Segments name={name} value={prefs.showCatalog ? "browse" : "scan"} onChange={mode => setPrefs({ ...prefs, showCatalog: mode === "browse" })}
+          options={[["browse", t("Browse", "تصفح")], ["scan", t("Scan", "مسح")]]} /> },
+    ] },
+    { id: "cart", icon: "columns", title: t("Cart table", "جدول السلة"), help: t("The table used in Scan mode.", "الجدول المستخدم في وضع المسح."), items: [
+      ...([["barcode", t("Barcode column", "عمود الباركود")], ["discount", t("Discount column", "عمود الخصم")]] as const).map(([key, title]) => ({
+        id: key, title, help: unlock || t("Show this column in the cart.", "إظهار هذا العمود في السلة."),
+        control: (name: string) => <Switch name={name} {...column(key)} /> })),
+      { id: "columns", title: t("All columns", "كل الأعمدة"), help: t("Choose, reorder, resize and save column layouts.", "اختر الأعمدة ورتبها وغيّر عرضها واحفظ التخطيط."), keywords: "layout studio تخطيط",
+        control: () => <button type="button" class="button secondary" onClick={openStudio}>{t("Customize", "تخصيص")}</button> },
+      { id: "rows", title: t("Row height", "ارتفاع الصف"), help: unlock, keywords: "touch dense size لمس حجم", block: true,
+        control: () => <RowHeight lang={lang} value={heightFor(prefs)} disabled={layout.locked}
+          onChange={rowHeight => setPrefs({ ...prefs, rowHeight })} preview /> },
+    ] },
+    { id: "devices", icon: "printer", title: t("Devices & printing", "الأجهزة والطباعة"), help: t("Receipt printer for this register.", "طابعة الإيصالات لنقطة البيع هذه."),
+      keywords: "printer usb qz cups receipt test طابعة إيصال",
+      panel: <ReceiptPrinterSettings key={ws.boot.store?.name} ws={ws} onProfile={onProfile} t={t}/> },
+    { id: "shortcuts", icon: "keyboard", title: t("Keyboard shortcuts", "اختصارات لوحة المفاتيح"), help: t("Choose the key for each action.", "اختر المفتاح لكل إجراء."),
+      keywords: "keys f1 f2 f3 f4 f8 f9 hotkeys مفاتيح", panel: children },
+    { id: "register", icon: "terminal", title: t("Register details", "تفاصيل نقطة البيع"), help: t("Set by your manager in the POS Profile.", "يحددها المدير في ملف نقطة البيع."), items: [
+      ...[
+        ["store", t("Store", "الفرع"), ws.boot.store?.title],
+        ["profile", t("POS profile", "ملف نقطة البيع"), ws.profile?.pos_profile],
+        ["prices", t("Price list", "قائمة الأسعار"), ws.profile?.selling_price_list],
+        ["currency", t("Currency", "العملة"), ws.profile?.currency],
+      ].map(([id, title, value]) => ({ id: id!, title: title!, control: () => <bdi class="set-value">{value || "—"}</bdi> })),
+      { id: "order", title: t("Order details", "بيانات الطلب"), help: t("Order type and price list for the current sale.", "نوع الطلب وقائمة أسعار البيع الحالي."),
+        control: () => <button type="button" class="button secondary" onClick={context}>{t("Change", "تغيير")}</button> },
+      { id: "session", title: t("Cashier session", "وردية الكاشير"), help: t("Open, count or close your shift.", "افتح ورديتك أو اجردها أو أغلقها."), keywords: "shift till وردية",
+        control: () => <button type="button" class="button secondary" onClick={session}>{t("Manage", "إدارة")}</button> },
+    ] },
   ];
-  const groups = [
-    { title: t("Preferences", "التفضيلات"), pages: [
-      { id: "display", title: t("Display & layout", "الشاشة والتخطيط"), icon: "sliders" },
-      { id: "shortcuts", title: t("Keyboard shortcuts", "اختصارات لوحة المفاتيح"), icon: "keyboard" },
-    ] },
-    { title: t("Workstation", "محطة العمل"), pages: [
-      { id: "register", title: t("Register details", "تفاصيل نقطة البيع"), icon: "store" },
-      { id: "devices", title: t("Devices & printing", "الأجهزة والطباعة"), icon: "printer" },
-    ] },
-  ] as const;
-  const current = groups.flatMap(group => [...group.pages]).find(page => page.id === route.section) || groups[0].pages[0];
-  const sectionUrl = (id: string) => registerPath("settings", id);
+  const current = sections.find(section => section.id === route.section) || sections[0];
+  const words = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
+  const hit = (...text: (string | undefined)[]) => {
+    const value = text.join(" ").toLocaleLowerCase();
+    return words.every(word => value.includes(word));
+  };
+  const shown = !words.length ? [current] : sections.flatMap(section => {
+    if (hit(section.title, section.keywords)) return [section];
+    const items = section.items?.filter(item => hit(section.title, item.title, item.help, item.keywords));
+    return items?.length ? [{ ...section, items }] : [];
+  });
+  function open(event: MouseEvent, id: string) {
+    if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    setQuery("");
+    route.go(registerPath("settings", id));
+  }
   return (
-    <section class="secondary-view settings-view">
-      <div class="settings-workspace">
-        <nav class="settings-subnav" aria-label={t("Settings sections", "أقسام الإعدادات")}>
-          {groups.map(group => <div class="settings-nav-group" key={group.title}>
-            <h2>{group.title}</h2>
-            {group.pages.map(page => <a key={page.id} href={sectionUrl(page.id)}
-              aria-current={current.id === page.id ? "page" : undefined}
-              onClick={event => {
-                if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-                event.preventDefault();
-                route.go(sectionUrl(page.id));
-              }}><Icon name={page.icon} size={18} /><span>{page.title}</span></a>)}
-          </div>)}
+    <section class="secondary-view settings-view set-page">
+      <header class="set-head">
+        <h1>{t("Settings", "الإعدادات")}</h1>
+        <label class="set-search"><Icon name="search" size={18} />
+          <input type="search" value={query} aria-label={t("Search settings", "بحث في الإعدادات")}
+            placeholder={t("Search settings", "ابحث في الإعدادات")} onInput={event => setQuery(event.currentTarget.value)} />
+        </label>
+      </header>
+      <div class="set-body">
+        <nav class="set-nav" aria-label={t("Settings sections", "أقسام الإعدادات")}>
+          {sections.map(section => <a key={section.id} href={registerPath("settings", section.id)}
+            aria-current={!words.length && current === section ? "page" : undefined} onClick={event => open(event, section.id)}>
+            <Icon name={section.icon} size={19} /><span>{section.title}</span></a>)}
         </nav>
-        <section class="settings-content" aria-labelledby="settings-section-title">
-          <header class="settings-page-heading">
-            <h2 id="settings-section-title">{current.title}</h2>
-          </header>
-          {current.id === "display" && <div class="secondary-panel">
-            <div class="settings-group">
-              <RowHeight
-                lang={lang}
-                value={heightFor(prefs)}
-                disabled={layout.locked}
-                onChange={(rowHeight) => setPrefs({ ...prefs, rowHeight })}
-                preview
-              />
-            </div>
-            <div class="settings-group">
-              {toggles.map((item) => (
-                <label class="settings-toggle-row">
-                  <b>{item.name}</b>
-                  <input
-                    type="checkbox"
-                    checked={item.value}
-                    disabled={"disabled" in item && !!item.disabled}
-                    onChange={item.set}
-                  />
-                </label>
-              ))}
-            </div>
-            <div class="settings-restore"><button class="button secondary" onClick={() => setPrefs(defaults)}>
-              <Icon name="refresh" size={15} />{t("Restore display defaults", "استعادة إعدادات العرض الافتراضية")}
-            </button></div>
-          </div>}
-          {current.id === "shortcuts" && <div class="secondary-panel">{children}</div>}
-          {current.id === "register" &&
-            <div class="secondary-panel settings-group">
-              {[
-                [t("Store", "الفرع"), ws.boot.store?.title],
-                [t("POS profile", "ملف نقطة البيع"), ws.profile?.pos_profile],
-                [t("Price list", "قائمة الأسعار"), ws.profile?.selling_price_list],
-                [t("Currency", "العملة"), ws.profile?.currency],
-              ].map(([label, value]) => (
-                <div class="settings-toggle-row">
-                  <b>{label}</b>
-                  <span>{value || "—"}</span>
-                </div>
-              ))}
-              <div class="modal-actions">
-                <button class="button secondary" onClick={context}>
-                  {t("Order details", "بيانات الطلب")}
-                </button>
-                <button class="button primary" onClick={session}>
-                  {t("Cashier session", "وردية الكاشير")}
-                </button>
-              </div>
-            </div>
-          }
-          {current.id === "devices" &&
-            <ReceiptPrinterSettings key={ws.boot.store?.name} ws={ws} onProfile={onProfile} t={t}/>}
-        </section>
+        <div class="set-content">
+          {shown.map(section => <section key={section.id} aria-labelledby={"set-" + section.id}>
+            <h2 id={"set-" + section.id}>{section.title}</h2>
+            <p class="set-help">{section.help}</p>
+            {!section.items ? (words.length
+              ? <div class="set-card"><div class="set-row"><div><b>{section.title}</b><small>{section.help}</small></div>
+                <a class="button secondary" href={registerPath("settings", section.id)} onClick={event => open(event, section.id)}>{t("Open", "فتح")}</a></div></div>
+              : <div class="set-panel">{section.panel}</div>)
+            : <div class="set-card">{section.items.map(item => <div key={item.id} class={"set-row" + (item.block ? " is-block" : "")}>
+              {!item.block && <div><b>{item.title}</b>{item.help && <small>{item.help}</small>}</div>}
+              {item.control(item.title)}
+              {item.block && item.help && <small>{item.help}</small>}
+            </div>)}</div>}
+          </section>)}
+          {!shown.length && <div class="set-empty" role="status"><Icon name="search" size={28} />
+            <b>{t("No matching settings", "لا توجد إعدادات مطابقة")}</b>
+            <button type="button" class="button secondary" onClick={() => setQuery("")}>{t("Clear search", "مسح البحث")}</button></div>}
+        </div>
       </div>
     </section>
   );
+}
+
+type SettingItem = {
+  id: string;
+  title: string;
+  help?: string;
+  /** Extra search words, in both languages. */
+  keywords?: string;
+  /** The control brings its own label and takes the full width. */
+  block?: boolean;
+  control(name: string): ComponentChildren;
+};
+type SettingSection = {
+  id: string; icon: IconName; title: string; help: string; keywords?: string;
+  items?: SettingItem[];
+  /** For a section with its own editor instead of rows. */
+  panel?: ComponentChildren;
+};
+function Segments<Value extends string>({ name, value, options, onChange }: {
+  name: string; value: Value; options: [Value, string][]; onChange(value: Value): void;
+}) {
+  return <div class="rx-segments" role="group" aria-label={name}>
+    {options.map(([id, label]) => <button key={id} type="button" aria-pressed={id === value} onClick={() => onChange(id)}>{label}</button>)}
+  </div>;
+}
+function Switch({ name, value, disabled, set }: { name: string; value: boolean; disabled?: boolean; set(value: boolean): void }) {
+  return <input class="set-switch" type="checkbox" role="switch" aria-label={name} checked={value} disabled={disabled}
+    onChange={event => set(event.currentTarget.checked)} />;
 }
 
 function ReceiptPrinterSettings({ws, onProfile, t}: {

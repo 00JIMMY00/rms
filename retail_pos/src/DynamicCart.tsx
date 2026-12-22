@@ -15,7 +15,7 @@ import type { ShellLine, ShellProps } from "./Shell";
 
 type Cursor = { line: string; column: string };
 type Resize = { id: string; start: number; original: number; width: number };
-function CellInput({
+export function CellInput({
   value,
   numeric = false,
   whole = false,
@@ -72,6 +72,18 @@ function CellInput({
   );
 }
 
+// A preset drops its least useful columns on a narrow screen. Columns the cashier arranged stay put.
+function fitColumns(columns: Column[], layout: CartLayout, viewport: number) {
+  if (!viewport || layout.preset === "custom") return columns;
+  const fitted = columns.slice();
+  for (const id of ["barcode", "category", "code", "stock", "line"]) {
+    if (fitted.reduce((sum, column) => sum + column.width, 96) <= viewport) break;
+    const index = fitted.findIndex((column) => column.id === id);
+    if (index >= 0) fitted.splice(index, 1);
+  }
+  return fitted;
+}
+
 export function DynamicCart({
   p,
   format,
@@ -85,7 +97,9 @@ export function DynamicCart({
 }) {
   const t = (en: string, ar: string) => (p.lang === "ar" ? ar : en);
   const layout = layoutFor(p.preferences),
-    cols = ordered(layout).filter((c) => c.visible);
+    chosen = ordered(layout).filter((c) => c.visible);
+  const [viewport, setViewport] = useState(0);
+  const cols = fitColumns(chosen, layout, viewport);
   const showItemQuantity = cols.some(column => column.id === "quantity");
   const showItemPrice = cols.some(column => column.id === "price");
   const change = (l: CartLayout) => p.onPreferences(withLayout(p.preferences, l));
@@ -96,8 +110,7 @@ export function DynamicCart({
   const scroll = useRef<HTMLDivElement>(null),
     selectAll = useRef<HTMLInputElement>(null),
     anchor = useRef("");
-  const [viewport, setViewport] = useState(0),
-    [resize, setResize] = useState<Resize | null>(null),
+  const [resize, setResize] = useState<Resize | null>(null),
     [drag, setDrag] = useState("");
   const [menu, setMenu] = useState<{ id: string; left: number; top: number } | null>(null);
   const menuEl = useRef<HTMLDivElement>(null),

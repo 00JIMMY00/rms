@@ -732,17 +732,11 @@ function PurchasingRecords({
     <>
       <section class="pi-screen pi-history" aria-labelledby="purchase-history-title" hidden={!!viewing}>
         <div class="pi-inner">
-          <TransactionHeading title={title} context={store} icon={buying ? "receipt" : "list"} id="purchase-history-title" heading={heading}>
-            {open && (access.create.includes(kind) || resume) && (
-              <>
-                {resume && <button type="button" class="button secondary" onClick={resume}>
-                  {t("Resume entry", "متابعة الإدخال")}
-                </button>}
-                {access.create.includes(kind) && <button type="button" class="button primary" onClick={() => start(kind)}>
-                  <Icon name="plus" size={16} />{addLabel}
-                </button>}
-              </>
-            )}
+          <TransactionHeading title={title} context={store} icon={buying ? "receipt" : "list"} id="purchase-history-title" heading={heading}
+            action={open && !viewing && access.create.includes(kind) ? { label: addLabel, run: () => start(kind) } : undefined}>
+            {open && resume && <button type="button" class="button secondary" onClick={resume}>
+              {t("Resume entry", "متابعة الإدخال")}
+            </button>}
           </TransactionHeading>
           {list}
         </div>

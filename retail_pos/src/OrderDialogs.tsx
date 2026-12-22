@@ -1,5 +1,4 @@
 import { ShortcutContext, shortcutKey } from "./shortcuts";
-import "./order-dialogs.css";
 import type { ComponentChildren } from "preact";
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { rpc } from "./api";
@@ -41,6 +40,13 @@ export function OrderModal(props: {
       if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
     };
   }, []);
+  useLayoutEffect(() => {
+    // Fields disabled while saving cannot hold focus, so bring it back for typing, Escape and shortcuts.
+    if (props.busy || !panel.current || panel.current.contains(document.activeElement)) return;
+    const field = panel.current.querySelector<HTMLElement>("[data-autofocus]");
+    field?.focus();
+    if (!field || document.activeElement !== field) panel.current.focus();
+  }, [props.busy]);
   return (
     <div
       class="modal-overlay"
@@ -427,17 +433,12 @@ function DiscountFields({
         onApply({ ...discount, reason: discount.reason.trim() });
       }}
     >
-      <label>
-        {t("Discount type", "نوع الخصم")}
-        <select
-          class="input"
-          value={discount.type}
-          onChange={(e) => setDiscount({ ...discount, type: e.currentTarget.value as Discount["type"] })}
-        >
-          <option value="Percentage">{t("Percentage", "نسبة مئوية")}</option>
-          <option value="Amount">{t("Amount", "مبلغ")}</option>
-        </select>
-      </label>
+      <div class="rx-segments" role="group" aria-label={t("Discount type", "نوع الخصم")}>
+        {([["Percentage", t("Percentage", "نسبة مئوية")], ["Amount", t("Amount", "مبلغ")]] as const).map(([type, label]) => (
+          <button key={type} type="button" aria-pressed={discount.type === type}
+            onClick={() => setDiscount({ ...discount, type })}>{label}</button>
+        ))}
+      </div>
       {discount.type === "Percentage" && (
         <div class="discount-options">
           {[0, 5, 10, 15, 20].map((n) => (
@@ -468,7 +469,7 @@ function DiscountFields({
       {discount.value > 0 && (
         <label>
           {t("Reason", "السبب")}
-          <input
+          <input placeholder={t("Required", "مطلوب")}
             class="input"
             value={discount.reason}
             required

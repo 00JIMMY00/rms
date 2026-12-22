@@ -1,3 +1,4 @@
+import { TransactionHeading } from "./TransactionLayout";
 import { useEffect, useState } from "preact/hooks";
 import { Icon, type IconName } from "./Icon";
 import { registerPath } from "./routes";
@@ -112,19 +113,10 @@ function Invoices({ store, currency, sessionName, lang, permissions, page, start
   ];
   return (
     <section class="secondary-view">
-      <div class="secondary-page-heading">
-        <div>
-          <h1>{t("Invoices", "الفواتير")}</h1>
-          <p>{t("Search, print, and return invoices.", "بحث وطباعة وإرجاع الفواتير.")}</p>
-        </div>
-        {startReturn && <button class="secondary-invoice-link" onClick={startReturn}>
-          <Icon name="return" size={16}/>{t("Return without invoice", "إرجاع بدون فاتورة")}
-        </button>}
-        <span class="secondary-subtle-label">
-          <Icon name="receipt" size={17} />
-          {t("Recent invoices", "الفواتير الأخيرة")} · {list.length}
-        </span>
-      </div>
+      <TransactionHeading title={t("Invoices", "الفواتير")} icon="receipt"
+        context={[store, `${t("Recent invoices", "الفواتير الأخيرة")} ${list.length}`].join(" · ")}
+        action={startReturn && !receiptName
+          ? { label: t("Return without invoice", "إرجاع بدون فاتورة"), icon: "return", run: startReturn } : undefined} />
       <div class="secondary-metrics">
         {metrics.map(([icon, label, value, foot], i) => (
           <Metric

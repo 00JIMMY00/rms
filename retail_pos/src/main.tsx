@@ -45,7 +45,10 @@ import { Icon } from "./Icon";
 import { ReceiptDialog } from "./ReceiptDialog";
 import { ShortcutContext, restoreShortcuts, type CheckoutAction, type CheckoutShortcuts } from "./shortcuts";
 import { BatchActions, ItemInspector, RemovalToast, restoreLines, type RemovedLines } from "./CartInspector";
-import "./register.css";
+import "./legacy.css";
+import "./pos/pos.css";
+import "./pos/dialogs.css";
+import "./pos/screens.css";
 
 const CameraScan = lazy(()=>import("./CameraScan"));
 const InvoiceDetails = lazy(() => import("./InvoiceDetails"));
@@ -520,10 +523,13 @@ function App() {
       show("product");
     });
   }
-  function scanCode(code: string, fallback?: ShellProduct) {
+  function scanCode(code: string, fallback?: ShellProduct, times = 1) {
     if (!localCatalog || !draft || !open || guard.current || !permitted.can_checkout) return;
     try {
-      const config = localCatalog.scan(code, t, fallback?.name);
+      const scanned = localCatalog.scan(code, t, fallback?.name);
+      if (times !== 1 && (scanned.serial || scanned.priceLabel))
+        throw new Error(t("Scan this item once for each unit.", "امسح هذا الصنف مرة لكل قطعة."));
+      const config = {...scanned, scanQty: Number(((scanned.scanQty ?? 1) * times).toFixed(6))};
       if (config.serial && draft.lines.some(row => row.serial === config.serial))
         throw new Error(t("Serial already in cart.", "الرقم المسلسل موجود في السلة."));
       setEditingKey("");
@@ -541,25 +547,26 @@ function App() {
       showError(previous => previous ? previous + " · " + message : message);
     }
   }
-  function useProduct(product: ShellProduct) {
+  function useProduct(product: ShellProduct, qty = 1) {
     if (!draft || !open || !ws?.profile) {
       show("session");
       return;
     }
     if (guard.current || catalogReady !== catalogKey || !permitted.can_checkout) return;
-    void run(async () => { await addCatalogProduct(product, draft); });
+    void run(async () => { await addCatalogProduct(product, draft, qty); });
   }
-  async function addCatalogProduct(product: ShellProduct, cart: OrderDraft) {
+  async function addCatalogProduct(product: ShellProduct, cart: OrderDraft, qty: number) {
     setEditingKey("");
     const row = product as Product;
     if (row.price == null && !row.has_options) {
       throw new Error(t("This item has no selling price.", "لم يُحدد سعر بيع لهذا الصنف."));
     }
     if (row.has_options || row.has_modifiers || row.has_serial || row.has_batch) {
-      configure(localCatalog ? localCatalog.config(row.name) : await getConfig(row.name, cart));
+      const config = localCatalog ? localCatalog.config(row.name) : await getConfig(row.name, cart);
+      configure({...config, scanQty: qty});
       show("product");
     } else {
-      const line = makeLine({ ...row, uom: row.uom || "", has_options: false, options: [], modifier_groups: [] });
+      const line = makeLine({ ...row, uom: row.uom || "", has_options: false, options: [], modifier_groups: [] }, undefined, [], qty);
       setLines((lines) => addLine(lines, line));
       return row.title;
     }
@@ -1029,7 +1036,7 @@ function App() {
         currency={saleCurrency}
         catalogCurrency={currency}
         orders={ws.held.filter(row => !pendingSales.some(sale => sale.cart.name === row.name))
-          .map(row => ({name: row.name, title: row.name + " · " + row.status}))}
+          .map(row => ({name: row.name, title: row.name + " · " + row.status, status: row.status, total: row.grand_total}))}
         order={code}
         onOrder={(name) => {
           if (name === code || !name || saleQueue.current.some(sale => sale.cart.name === name)) return;
@@ -1075,6 +1082,9 @@ function App() {
             ? t("Close shift", "إغلاق الوردية")
             : t("Open shift", "فتح الوردية")
         }
+        shiftOpen={open}
+        quickPay={open && fastTender && permitted.can_checkout
+          ? {method: fastTender, action: permitted.can_reprint_receipts ? "saveAndPrint" : "save"} : undefined}
         busy={busy}
         preferences={prefs}
         onPreferences={preferences}
@@ -1133,6 +1143,7 @@ function App() {
             context={() => action("context")}
             session={() => action("session")}
             route={route}
+            onLanguage={() => language(lang === "en" ? "ar" : "en")}
             onProfile={profile => station(current => current && current.boot.store?.name === store ? {...current, profile} : current)}
           >
             <Shortcuts lang={lang} shortcuts={shortcuts} setShortcuts={changeShortcuts}
@@ -1178,7 +1189,7 @@ function App() {
           <p class="secondary-view">{storeProblem}</p>
         ) : null}
       </Shell>
-      <div class="app-shell dense-register future-register retail-overlays" data-theme={prefs.theme || "night"}>
+      <div class="app-shell dense-register future-register retail-overlays" data-theme={prefs.theme || "day"}>
       <div class="retail-alerts">
         {failedSale && (
           <div class="retail-alert">
@@ -1290,6 +1301,18 @@ function App() {
       }}/>}
       {dialog === "pay" && (
         <div hidden={!!reviewInvoice}><OrderModal title={t("Complete the sale","إتمام البيع")} busy={busy} onClose={close} className="checkout-modal split-checkout">
+          <div class="checkout-columns">
+          <aside class="checkout-order" aria-label={t("Order summary", "ملخص الطلب")}>
+            <ul>{draft.lines.map(row => <li key={row.key}>
+              <span dir="ltr">{row.qty}×</span><span dir="auto">{row.invoice_title || row.title}</span>
+              <b dir="ltr">{(row.qty * (quotedLines.get(row.key)?.rate ?? row.price)).toLocaleString("en-EG", {minimumFractionDigits: 2, maximumFractionDigits: 2})}</b>
+            </li>)}</ul>
+            <dl>{([[t("Subtotal", "المجموع"), subtotal], [t("Discount", "الخصم"), -(prices?.discount ?? draft.discount_amount ?? 0)],
+              [t("Tax", "الضريبة"), prices?.tax ?? draft.tax_total ?? 0], [t("Rounding", "التقريب"), Number((payable - total).toFixed(2))]] as const)
+              .filter(([, value], index) => !index || value).map(([label, value]) => <div key={label}><dt>{label}</dt>
+                <dd dir="ltr">{value.toLocaleString("en-EG", {minimumFractionDigits: 2, maximumFractionDigits: 2})}</dd></div>)}</dl>
+          </aside>
+          <div class="checkout-pay">
           <LoyaltyCheckout offer={prices?.loyalty} due={roundPayable(draft.grand_total || 0,rounding)} customer={draft.customer}
             subtitle={prices && saleCurrency!==prices.base_currency ? `${(payable*prices.conversion_rate).toFixed(2)} ${prices.base_currency} · 1 ${saleCurrency} = ${prices.conversion_rate} ${prices.base_currency}` : t("Retail sale","بيع تجزئة")} currency={saleCurrency} methods={ws.profile?.payments || []}
             t={t} disabled={false} busy={busy} error={error}
@@ -1320,15 +1343,19 @@ function App() {
               ]);
             })}>
             {registerError instanceof SavedInvoiceConflict &&
-              <button type="button" onClick={() => setReviewInvoice({invoice: registerError.invoice, message: error})}>{t("View saved invoice", "عرض الفاتورة المحفوظة")}</button>}
-            {ws.profile?.allow_partial_payment && draft.customer===ws.profile.customer && <button type="button" onClick={()=>show("customer")}>{t("Choose customer for partial payment","اختيار عميل للدفع الجزئي")}</button>}
+              <button type="button" class="button secondary" onClick={() => setReviewInvoice({invoice: registerError.invoice, message: error})}>{t("View saved invoice", "عرض الفاتورة المحفوظة")}</button>}
+            {ws.profile?.allow_partial_payment && draft.customer===ws.profile.customer && <button type="button" class="rx-link" onClick={()=>show("customer")}>{t("Choose customer for partial payment","اختيار عميل للدفع الجزئي")}</button>}
           </LoyaltyCheckout>
+          </div></div>
         </OrderModal></div>
       )}
       {reviewInvoice && <ReceiptDialog invoice={reviewInvoice.invoice} order={reviewInvoice.invoice} conflict={reviewInvoice.message}
         printable={false} onClose={() => setReviewInvoice(undefined)} t={t}/>}
       {dialog === "receipt" && receipt && <ReceiptDialog invoice={receipt.invoice} order={receipt.order} initialSlip={receipt.slip}
-        success printable={!!permitted.can_reprint_receipts} onClose={close} t={t}/>}
+        success printable={!!permitted.can_reprint_receipts} onClose={() => {
+          close();
+          requestAnimationFrame(() => document.querySelector<HTMLInputElement>(".register-search input")?.focus());
+        }} t={t}/>}
       {dialog === "customer" && (
         <CustomerDialog
           store={store}

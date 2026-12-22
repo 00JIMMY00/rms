@@ -1,0 +1,6 @@
+/* Earlier styles sit in a layer, so the design system in pos/pos.css wins without specificity contests. */
+@import "./reference.css" layer(legacy);
+@import "./future.css" layer(legacy);
+@import "./workstation.css" layer(legacy);
+@import "./register.css" layer(legacy);
+@import "./order-dialogs.css" layer(legacy);

@@ -105,6 +105,10 @@ export function ReceiptDialog({
           <Icon name="check" size={28} />
         </div>
       )}
+      {success && details && details.change > 0 && <div class="receipt-change">
+        <span>{details.cash_change ? t("Change due in cash", "الباقي للعميل نقدًا") : t("Change due", "الباقي للعميل")}</span>
+        <strong dir="ltr">{format(details.change)} {details.currency}</strong>
+      </div>}
       {details ? (
         <div class="receipt-paper" id="printable-receipt">
           <div class="receipt-brand">
@@ -263,7 +267,7 @@ export function ReceiptDialog({
         </div>
       )}
       <ReceiptPrintControls order={order} invoice={invoice} printable={printable} t={t} details={details} initialSlip={initialSlip}>
-        <button class="button primary" onClick={onClose}>
+        <button class="button primary" data-autofocus={success || undefined} onClick={onClose}>
           {success ? t("Next sale", "البيع التالي") : t("Done", "تم")}
         </button>
       </ReceiptPrintControls>

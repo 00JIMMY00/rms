@@ -2,6 +2,7 @@ import { Icon } from "./Icon";
 import { rpc } from "./api";
 import { registerPath, type RegisterRoute } from "./routes";
 import { Problem, useResource, type Translate } from "./SecondaryShared";
+import { TransactionHeading } from "./TransactionLayout";
 import "./purchasing-overview.css";
 
 type Metrics = {
@@ -53,16 +54,8 @@ export default function PurchasingOverview({ store, t, route, revision }: {
   return (
     <section class="pi-screen purchasing-overview" aria-labelledby="purchasing-overview-title">
       <div class="pi-inner">
-        <header class="pi-heading">
-          <div class="pi-title">
-            <div class="pi-heading-icon"><Icon name="package" size={24} /></div>
-            <div>
-              <h1 id="purchasing-overview-title">{t("Purchasing overview", "نظرة عامة على المشتريات")}</h1>
-              <small dir="auto">{store}</small>
-            </div>
-          </div>
-          {data && <small class="purchasing-scope">{t("All records", "كل السجلات")}</small>}
-        </header>
+        <TransactionHeading title={t("Purchasing overview", "نظرة عامة على المشتريات")} icon="package" id="purchasing-overview-title"
+          context={data ? [store, t("All records", "كل السجلات")].join(" · ") : store} />
         {summary.error ? <Problem message={summary.error} retry={summary.reload} t={t} />
           : !data ? <p role="status">{t("Loading purchasing metrics…", "جارٍ تحميل مؤشرات المشتريات…")}</p>
           : !data.invoices && !data.requests

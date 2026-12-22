@@ -3,8 +3,8 @@
     "file": "assets/TransactionLayout-BJTk8D4_.css",
     "src": "_TransactionLayout-BJTk8D4_.css"
   },
-  "_TransactionLayout-CZx2UI-b.js": {
-    "file": "assets/TransactionLayout-CZx2UI-b.js",
+  "_TransactionLayout-CEIBeXD2.js": {
+    "file": "assets/TransactionLayout-CEIBeXD2.js",
     "name": "TransactionLayout",
     "imports": [
       "src/main.tsx"
@@ -14,7 +14,7 @@
     ]
   },
   "src/CameraScan.tsx": {
-    "file": "assets/CameraScan-Cn9bP32d.js",
+    "file": "assets/CameraScan-BRPd4FWi.js",
     "name": "CameraScan",
     "src": "src/CameraScan.tsx",
     "isDynamicEntry": true,
@@ -23,37 +23,37 @@
     ]
   },
   "src/InvoiceDetails.tsx": {
-    "file": "assets/InvoiceDetails-D1Yei_Mt.js",
+    "file": "assets/InvoiceDetails-47MawCqG.js",
     "name": "InvoiceDetails",
     "src": "src/InvoiceDetails.tsx",
     "isDynamicEntry": true,
     "imports": [
       "src/main.tsx",
       "src/RetailDocuments.tsx",
-      "_TransactionLayout-CZx2UI-b.js"
+      "_TransactionLayout-CEIBeXD2.js"
     ]
   },
   "src/RetailDocuments.tsx": {
-    "file": "assets/RetailDocuments-Cli85Pp6.js",
+    "file": "assets/RetailDocuments-i3_HP63a.js",
     "name": "RetailDocuments",
     "src": "src/RetailDocuments.tsx",
     "isDynamicEntry": true,
     "imports": [
       "src/main.tsx",
-      "_TransactionLayout-CZx2UI-b.js"
+      "_TransactionLayout-CEIBeXD2.js"
     ],
     "css": [
       "assets/RetailDocuments-BeQ55W3Q.css"
     ]
   },
   "src/Secondary.tsx": {
-    "file": "assets/Secondary-iEcGG0_U.js",
+    "file": "assets/Secondary-CnbhFXp8.js",
     "name": "Secondary",
     "src": "src/Secondary.tsx",
     "isDynamicEntry": true,
     "imports": [
       "src/main.tsx",
-      "_TransactionLayout-CZx2UI-b.js"
+      "_TransactionLayout-CEIBeXD2.js"
     ]
   },
   "src/assets/arabic-bold.woff": {
@@ -73,7 +73,7 @@
     "src": "src/assets/sans-regular.woff"
   },
   "src/main.tsx": {
-    "file": "assets/main-DHGlNR45.js",
+    "file": "assets/main-B8QZTH3R.js",
     "name": "main",
     "src": "src/main.tsx",
     "isEntry": true,
@@ -84,7 +84,7 @@
       "src/Secondary.tsx"
     ],
     "css": [
-      "assets/main-4oSBRgIS.css"
+      "assets/main-CYAm-c6n.css"
     ],
     "assets": [
       "assets/sans-regular-CwZzCAmu.woff",

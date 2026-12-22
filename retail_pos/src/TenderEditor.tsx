@@ -1,6 +1,7 @@
 import type { ComponentChildren } from "preact";
-import { useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useContext, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { Icon } from "./Icon";
+import { ShortcutContext, shortcutKey } from "./shortcuts";
 
 export interface PaymentMethod {
   mode_of_payment: string;
@@ -13,6 +14,9 @@ export interface TenderAmount {
 }
 type SplitRow = { id: number; method: string; amount: string };
 type Translate = (en: string, ar: string) => string;
+const keypad = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "⌫"];
+// Notes the customer is likely to hand over, rounded up from the amount due.
+const noteSteps = [500, 1000, 5000, 10000, 20000, 50000, 100000];
 
 const money = new Intl.NumberFormat("en-EG", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const display = (cents: number) => money.format(cents / 100);
@@ -75,6 +79,7 @@ export function TenderEditor({
   useLayoutEffect(() => {
     if (previousDue.current === cents) return;
     previousDue.current = cents;
+    typed.current = false;
     setCash(inputValue(cents));
     setRows([
       { id: 1, method: first, amount: inputValue(Math.floor(cents / 2)) },
@@ -85,6 +90,21 @@ export function TenderEditor({
       setSplit(false);
     }
   }, [cents, first, second]);
+  const shortcuts = useContext(ShortcutContext);
+  // Touch registers type on the built-in keypad, so keep the system keyboard closed.
+  const [keyboard] = useState<"none" | "decimal">(() => matchMedia("(hover: none) and (pointer: coarse)").matches ? "none" : "decimal");
+  const [splitRow, setSplitRow] = useState(1);
+  // The first key replaces the suggested amount. Later keys extend it.
+  const typed = useRef(false);
+  const target = rows.find((row) => row.id === splitRow) || rows[0];
+  function pressKey(key: string) {
+    const current = typed.current ? (isSplit ? target.amount : cash) : "";
+    let next = key === "⌫" ? current.slice(0, -1) : key === "." && current.includes(".") ? current : current + key;
+    if (/\.\d{3,}$/.test(next)) next = current;
+    typed.current = true;
+    if (isSplit) patch(target.id, { amount: next });
+    else setCash(next);
+  }
   const nextId = useRef(3);
   const input = useRef<HTMLInputElement>(null);
   const inputs = useRef<Record<number, HTMLInputElement | null>>({});
@@ -141,10 +161,18 @@ export function TenderEditor({
     setRows((previous) => previous.map((row) => (row.id === id ? { ...row, ...changes } : row)));
   }
   useLayoutEffect(() => {
+    typed.current = false;
     const element = isSplit ? inputs.current[rows[0].id] : input.current;
     element?.focus();
     element?.select();
   }, [single, isSplit]);
+  useLayoutEffect(() => {
+    // Checkout opens while the quote is still settling, when the field is disabled and cannot take focus.
+    if (busy || (document.activeElement && document.activeElement !== document.body)) return;
+    const element = isSplit ? inputs.current[target.id] : input.current;
+    element?.focus();
+    element?.select();
+  }, [busy]);
   useLayoutEffect(() => {
     if (focusAdded.current !== undefined) inputs.current[focusAdded.current]?.focus();
     focusAdded.current = undefined;
@@ -163,10 +191,23 @@ export function TenderEditor({
       credit
     );
   }
+  const pad = (
+    <div class="checkout-keypad" role="group" aria-label={t("Amount keypad", "لوحة أرقام المبلغ")}>
+      {keypad.map((key) => (
+        <button key={key} type="button" tabIndex={-1} disabled={busy} onPointerDown={(e) => e.preventDefault()}
+          aria-label={key === "⌫" ? t("Delete last digit", "حذف آخر رقم") : key} onClick={() => pressKey(key)}>{key}</button>
+      ))}
+    </div>
+  );
   return (
     <form
       class="checkout-form"
       noValidate
+      onKeyDown={(e) => {
+        if (e.repeat || shortcutKey(e) !== shortcuts.pay) return;
+        e.preventDefault();
+        submit();
+      }}
       onSubmit={(e) => {
         e.preventDefault();
         submit();
@@ -175,7 +216,7 @@ export function TenderEditor({
       <div class="checkout-form-body">
         <div class="checkout-due">
           <div>
-            <span>{t("TOTAL DUE", "المبلغ المطلوب")}</span>
+            <span>{t("Total due", "المبلغ المطلوب")}</span>
             <strong dir="ltr">
               {display(cents)} <small>{currency}</small>
             </strong>
@@ -240,7 +281,7 @@ export function TenderEditor({
         {isSplit ? (
           <div class="checkout-split-editor">
             <div class="checkout-split-heading">
-              <span>{t("PAYMENT BREAKDOWN", "تقسيم الدفع")}</span>
+              <span>{t("Payment breakdown", "تقسيم الدفع")}</span>
               <small>
                 {rows.length}/6 {t("payments", "دفعات")}
               </small>
@@ -279,7 +320,7 @@ export function TenderEditor({
                             inputs.current[row.id] = el;
                           }}
                           type="text"
-                          inputMode="decimal"
+                          inputMode={keyboard}
                           autoComplete="off"
                           dir="ltr"
                           placeholder="0.00"
@@ -288,7 +329,14 @@ export function TenderEditor({
                           aria-describedby={errors[i] ? `tender-error-${row.id}` : undefined}
                           aria-label={line + " " + t("amount", "المبلغ")}
                           disabled={busy}
-                          onInput={(e) => patch(row.id, { amount: e.currentTarget.value })}
+                          onFocus={() => {
+                            if (splitRow !== row.id) typed.current = false;
+                            setSplitRow(row.id);
+                          }}
+                          onInput={(e) => {
+                            typed.current = true;
+                            patch(row.id, { amount: e.currentTarget.value });
+                          }}
                         />
                         <span>{currency}</span>
                       </div>
@@ -336,6 +384,7 @@ export function TenderEditor({
               <Icon name="plus" size={15} />
               {t("Add payment", "إضافة دفعة")}
             </button>
+            {pad}
             <p class="checkout-split-help">
               <Icon name="banknote" size={14} />
               {t(
@@ -357,31 +406,39 @@ export function TenderEditor({
                 id="retail-cash"
                 data-autofocus
                 type="text"
-                inputMode="decimal"
+                inputMode={keyboard}
                 autoComplete="off"
                 dir="ltr"
                 aria-invalid={!!errors[0]}
                 aria-describedby="retail-validation"
                 value={cash}
                 disabled={busy}
-                onInput={(e) => setCash(e.currentTarget.value)}
+                onInput={(e) => {
+                  typed.current = true;
+                  setCash(e.currentTarget.value);
+                }}
               />
               <span>{currency}</span>
             </div>
             <div class="checkout-quick-amounts">
-              {[...new Set([cents, ...[10000, 50000, 100000].map((n) => Math.ceil(cents / n) * n)])]
+              {[...new Set([cents, ...noteSteps.map((n) => Math.ceil(cents / n) * n)])]
                 .filter(Number.isSafeInteger)
+                .slice(0, 5)
                 .map((amount, i) => (
                   <button
                     key={amount}
                     type="button"
                     disabled={busy}
-                    onClick={() => setCash(inputValue(amount))}
+                    onClick={() => {
+                      typed.current = false;
+                      setCash(inputValue(amount));
+                    }}
                   >
-                    {i ? display(amount) : t("Exact amount", "المبلغ بالضبط")}
+                    {i ? (amount % 100 ? display(amount) : (amount / 100).toLocaleString("en-EG")) : t("Exact", "بالضبط")}
                   </button>
                 ))}
             </div>
+            {pad}
           </div>
         ) : (
           single && (
@@ -432,6 +489,7 @@ export function TenderEditor({
           <strong dir="ltr">
             {display(credit ? sum : cents)} {currency}
           </strong>
+          <kbd aria-hidden="true">{shortcuts.pay}</kbd>
         </button>
       </div>
     </form>

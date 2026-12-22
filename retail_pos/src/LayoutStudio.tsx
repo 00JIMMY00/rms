@@ -313,7 +313,7 @@ export function LayoutStudio({ p, onClose }: { p: ShellProps; onClose(): void })
                         aria-label={t("Hide", "إخفاء") + " " + label}
                         onClick={() => change(patchColumn(layout, col.id, { visible: false }))}
                       >
-                        {t("Hide", "إخفاء")}
+                        <span />
                       </button>
                     </div>
                     <div class="studio-column-controls">

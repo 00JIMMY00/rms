@@ -71,7 +71,7 @@ export class ScanCatalog {
     if (!raw || raw.length > 140) throw new Error(t("Enter a valid barcode.", "أدخل باركود صالحًا."));
     const key = raw.toLowerCase();
     let match = this.barcodes.get(key);
-    let qty = 1, priceLabel = false;
+    let qty = 1, priceLabel = false, byName = false;
     let labelDigits: string | undefined;
     if (!match && this.snapshot.scale.mask) {
       const {mask, decimals} = this.snapshot.scale;
@@ -96,7 +96,7 @@ export class ScanCatalog {
       match ??= this.items.get(key) || this.tracking.get(key);
       if (!match && fallback) {
         const product = this.products.get(fallback);
-        if (product) match = {product};
+        if (product) { match = {product}; byName = true; }
       }
     }
     if (!match) throw new Error(t("No sellable item matches this scan.", "لا يوجد صنف للبيع مطابق للمسح."));
@@ -109,7 +109,8 @@ export class ScanCatalog {
       if (config.must_be_whole_number && !Number.isInteger(qty))
         throw new Error(t("This unit requires a whole quantity.", "تتطلب هذه الوحدة كمية صحيحة."));
     }
-    return {...config, barcode: raw, scanQty: qty, priceLabel, serial: match.serial, batch: match.batch};
+    // Text typed to find a product is not its barcode.
+    return {...config, barcode: byName ? config.barcode : raw, scanQty: qty, priceLabel, serial: match.serial, batch: match.batch};
   }
 }
 
