@@ -157,6 +157,7 @@
   &:hover:not(:disabled) { background: var(--fx-hover); color: var(--fx-text); }
   &:disabled { opacity: .4; cursor: default; }
   &.is-outlined { border-color: var(--fx-line); color: var(--fx-text); }
+  &.is-clear:not(:disabled) { color: var(--fx-danger); &:hover { background: var(--fx-danger-soft); color: var(--fx-danger); } }
 }
 .rx-button {
   display: inline-flex;

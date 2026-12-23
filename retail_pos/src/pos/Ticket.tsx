@@ -72,6 +72,9 @@ export function TicketHeader({ p, t, format, onClose }: { p: ShellProps; t: Tran
       </div>
       {/* Wider screens keep held orders in the top bar. */}
       {onClose && <HeldMenu p={p} t={t} format={format} />}
+      <button type="button" class="rx-icon is-outlined is-clear" disabled={!p.lines.length || !isAllowed(p, "clear")}
+        title={t("Clear cart", "إفراغ السلة")} aria-label={t("Clear cart", "إفراغ السلة")} onClick={() => p.onAction("clear")}>
+        <Icon name="x" size={19} /></button>
       <button type="button" class="rx-icon is-outlined" disabled={!isAllowed(p, "new")} title={newSale}
         aria-label={t("New sale", "بيع جديد")} onClick={() => p.onAction("new")}><Icon name="plus" size={19} /></button>
     </header>
