@@ -4,7 +4,7 @@ RMS is the restaurant and retail operations app for ERPNext. It manages store me
 
 ## Installation
 
-Use a Bench with the app repositories available in dependency order: Frappe, ERPNext, Arab Streaming, then RMS. The declared ranges are Frappe and ERPNext 15.111.0 through v15 and Arab Streaming 0.2.17 through 0.2.x. Check [pyproject.toml](pyproject.toml) for exact constraints.
+Use a Bench with the app repositories available in dependency order: Frappe, ERPNext, Arab Streaming, then RMS. The declared ranges are Frappe and ERPNext 15.111.0 through v15 and Arab Streaming 0.2.23 through 0.2.x. Check [pyproject.toml](pyproject.toml) for exact constraints.
 
 On a fresh site, run:
 
