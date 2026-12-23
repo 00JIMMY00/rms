@@ -485,7 +485,6 @@
 .settings-print .settings-print-card :is(.button, select) { min-height: 44px; }
 .settings-print-field :is(select, input[type="file"]) { width: 100%; min-width: 0; font-weight: 400; }
 .settings-view .settings-print-field select {
-  appearance: auto;
   font-size: 1rem;
   cursor: pointer;
 }
