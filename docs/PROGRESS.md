@@ -8,5 +8,4 @@ Checked: upload, save and reload through the form on the master; the image strea
 
 Remaining:
 
-- Push Arab Streaming `develop`; the slave received that commit directly.
 - Change the Administrator and sudo passwords.
