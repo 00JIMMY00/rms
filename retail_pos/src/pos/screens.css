@@ -130,7 +130,7 @@
 /* Short landscape tablets: keep room for ticket lines. */
 @media (max-height: 760px) and (min-width: 720px) {
   .rx-top { padding-block: 8px; }
-  .rx-action { height: 44px; & svg { display: none; } }
+  .rx-action { height: 44px; & svg { display: none; } &.is-return { color: var(--fx-danger); } }
   .rx-ticket-head { padding-block: 8px 6px; }
   .rx-context { margin-bottom: 8px; & > button { min-height: 46px; } }
   .rx-totals { margin-block: 8px; & .rx-grand dd { font-size: 25px; } }

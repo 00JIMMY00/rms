@@ -585,6 +585,7 @@
   &.has-orders { color: var(--fx-text); }
   &.has-orders b { min-width: 22px; padding: 1px 6px; border-radius: 11px; background: var(--rx-lime); color: var(--rx-lime-ink); font-size: 13px; }
 }
+.rx-top .rx-held { height: 46px; }
 .rx-return-banner {
   display: flex;
   align-items: center;
@@ -747,6 +748,8 @@
   &:hover:not(:disabled) { background: var(--fx-hover); }
   &:disabled { opacity: .45; cursor: default; }
   &[aria-pressed="true"] { background: var(--fx-accent-soft); color: var(--fx-accent); font-weight: 700; }
+  &.is-return > svg { color: var(--fx-danger); }
+  &.is-return[aria-pressed="true"] { background: var(--fx-danger-soft); color: var(--fx-danger); }
 }
 .rx-totals {
   display: grid;

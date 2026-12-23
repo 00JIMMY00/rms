@@ -5,7 +5,6 @@ import type { ShellProps } from "../Shell";
 import "../sidebar.css";
 import { useMedia } from "./hooks";
 import { Menu, MenuItem } from "./Menu";
-import { HeldOrders } from "./Ticket";
 
 type Translate = (en: string, ar: string) => string;
 type Link = { id: string; icon: IconName; label: string; current: boolean; disabled?: boolean; open(): void };
@@ -15,7 +14,7 @@ function initialsOf(name: string) {
 }
 
 /** The same sidebar on every screen. Phones get a bottom bar, with the remaining pages under More. */
-export function Rail({ p, t, format }: { p: ShellProps; t: Translate; format(n: number): string }) {
+export function Rail({ p, t }: { p: ShellProps; t: Translate }) {
   const phone = useMedia("(max-width: 719px)");
   const wide = useMedia("(min-width: 1200px)");
   // Below 1200px the full sidebar floats over the page, so opening it is temporary.
@@ -49,7 +48,6 @@ export function Rail({ p, t, format }: { p: ShellProps; t: Translate; format(n: 
       current: p.activePurchasingList === "material-requests", open: () => p.onPurchasingList("material-requests") },
   ] : [];
   const settings: Link = { id: "settings", icon: "settings", label: t("Settings", "الإعدادات"), current: p.page === "settings", open: () => p.onPage("settings") };
-  const waiting = p.orders.filter(order => order.name !== p.order).length;
 
   async function fullscreen() {
     try {
@@ -67,17 +65,6 @@ export function Rail({ p, t, format }: { p: ShellProps; t: Translate; format(n: 
   );
   const group = (title: string, content: ComponentChildren) => (
     <div class="rx-rail-group" role="group" aria-label={title}><small aria-hidden="true">{title}</small>{content}</div>
-  );
-  const held = (
-    <Menu className="rx-rail-link" label={`${t("Held orders", "الطلبات المعلقة")} · ${waiting}`} disabled={p.busy} width={300}
-      trigger={<><Icon name="hold" size={20} /><span>{t("Held orders", "الطلبات المعلقة")}</span>{waiting > 0 && <b>{waiting}</b>}</>}>
-      {close => <HeldOrders p={p} t={t} format={format} onSelect={name => {
-        close();
-        setFloating(false);
-        p.onPage("pos");
-        p.onOrder(name);
-      }} />}
-    </Menu>
   );
   const account = (
     <Menu className="rx-rail-link rx-account" label={t("Account and display", "الحساب والعرض")}
@@ -130,7 +117,7 @@ export function Rail({ p, t, format }: { p: ShellProps; t: Translate; format(n: 
         </button>
       </div>
       <nav aria-label={t("Register navigation", "التنقل في نقطة البيع")}>
-        {group(t("Counter", "الكاشير"), <>{link(sell)}{held}</>)}
+        {group(t("Counter", "الكاشير"), link(sell))}
         {group(t("Money", "المال"), money.map(link))}
         {stock.length > 0 && group(t("Stock", "المخزون"), stock.map(link))}
       </nav>

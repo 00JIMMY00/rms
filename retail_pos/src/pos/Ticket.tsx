@@ -45,9 +45,19 @@ export function HeldOrders({ p, t, format, onSelect }: { p: ShellProps; t: Trans
   </>;
 }
 
+export function HeldMenu({ p, t, format }: { p: ShellProps; t: Translate; format: Format }) {
+  const waiting = p.orders.filter(order => order.name !== p.order);
+  return (
+    <Menu className={"rx-held" + (waiting.length ? " has-orders" : "")} disabled={p.busy} width={300}
+      label={`${t("Held orders", "الطلبات المعلقة")} (${waiting.length})`}
+      trigger={<><Icon name="hold" size={16} /><span>{t("Held", "معلّق")}</span><b>{waiting.length}</b></>}>
+      {close => <HeldOrders p={p} t={t} format={format} onSelect={name => { close(); p.onOrder(name); }} />}
+    </Menu>
+  );
+}
+
 export function TicketHeader({ p, t, format, onClose }: { p: ShellProps; t: Translate; format: Format; onClose?(): void }) {
   const count = unitCount(p.lines);
-  const waiting = p.orders.filter(order => order.name !== p.order);
   const newSale = p.lines.length ? t("New sale · holds this one", "بيع جديد · مع تعليق الحالي") : t("New sale", "بيع جديد");
   return (
     <header class="rx-ticket-head">
@@ -60,11 +70,8 @@ export function TicketHeader({ p, t, format, onClose }: { p: ShellProps; t: Tran
           ? `${p.lines.length} ${p.lines.length === 1 ? t("line", "صنف") : t("lines", "أصناف")} · ${count} ${count === 1 ? t("unit", "قطعة") : t("units", "قطعة")}`
           : t("No items yet", "لا توجد أصناف بعد")}</small>
       </div>
-      <Menu className={"rx-held" + (waiting.length ? " has-orders" : "")} disabled={p.busy} width={300}
-        label={`${t("Held orders", "الطلبات المعلقة")} (${waiting.length})`}
-        trigger={<><Icon name="hold" size={16} /><span>{t("Held", "معلّق")}</span><b>{waiting.length}</b></>}>
-        {close => <HeldOrders p={p} t={t} format={format} onSelect={name => { close(); p.onOrder(name); }} />}
-      </Menu>
+      {/* Wider screens keep held orders in the top bar. */}
+      {onClose && <HeldMenu p={p} t={t} format={format} />}
       <button type="button" class="rx-icon is-outlined" disabled={!isAllowed(p, "new")} title={newSale}
         aria-label={t("New sale", "بيع جديد")} onClick={() => p.onAction("new")}><Icon name="plus" size={19} /></button>
     </header>
@@ -209,15 +216,17 @@ export function TicketFooter({ p, t, format }: { p: ShellProps; t: Translate; fo
     <footer class="rx-ticket-foot">
       <div class="rx-actions">
         {action("discount", "percent", t("Discount", "خصم"), t("Invoice discount", "خصم الفاتورة"), { on: !!totals.discount })}
-        {action("note", "note", t("Note", "ملاحظة"), t("Invoice details and note", "تفاصيل وملاحظة الفاتورة"), { on: !!p.note })}
+        <button type="button" class="rx-action is-return" aria-pressed={p.returnMode} disabled={!isAllowed(p, "returnMode")}
+          title={p.returnMode ? t("Exit return", "إنهاء الإرجاع") : t("Return without invoice", "إرجاع بدون فاتورة")}
+          onClick={() => p.onAction("returnMode")}>
+          <Icon name="return" size={18} /><span>{t("Return", "إرجاع")}</span>
+        </button>
         {action("hold", "hold", t("Hold", "تعليق"), t("Hold this order", "تعليق هذا الطلب"), { off: empty, hint: p.checkoutShortcuts.hold })}
         <Menu className="rx-action" label={t("More order actions", "إجراءات أخرى للطلب")} disabled={p.busy}
           trigger={<><Icon name="more" size={18} /><span>{t("More", "المزيد")}</span></>}>
           {close => <>
-            {p.allowed?.returnMode && <MenuItem icon="return"
-              label={p.returnMode ? t("Exit return", "إنهاء الإرجاع") : t("Return without invoice", "إرجاع بدون فاتورة")}
-              detail={p.returnMode ? undefined : t("Refund items without a receipt", "رد أصناف بدون إيصال")}
-              onSelect={() => { close(); p.onAction("returnMode"); }} />}
+            <MenuItem icon="note" label={t("Note", "ملاحظة")} detail={p.note || t("Invoice details and note", "تفاصيل وملاحظة الفاتورة")}
+              disabled={!isAllowed(p, "note")} onSelect={() => { close(); p.onAction("note"); }} />
             <MenuItem icon="tag" label={t("Price list and order type", "قائمة الأسعار ونوع الطلب")} detail={p.priceList}
               disabled={!isAllowed(p, "context")} onSelect={() => { close(); p.onAction("context"); }} />
             <MenuItem icon="trash" danger label={t("Clear cart", "إفراغ السلة")} disabled={empty || !isAllowed(p, "clear")}

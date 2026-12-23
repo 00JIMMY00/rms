@@ -9,7 +9,7 @@ import { useKeyboardScanner } from "../useKeyboardScanner";
 import { useLastAdded, useMedia } from "./hooks";
 import { ProductBrowser } from "./ProductBrowser";
 import { parseQuery, useProductMatches } from "./search";
-import { LastItem, TicketContext, TicketFooter, TicketHeader, TicketLines } from "./Ticket";
+import { LastItem, TicketContext, TicketFooter, HeldMenu, TicketHeader, TicketLines } from "./Ticket";
 
 type Translate = (en: string, ar: string) => string;
 export type RegisterTool = "commands" | "layout";
@@ -239,6 +239,7 @@ export function Register({ p, t, format, tool, onTool }: {
             </div>
           )}
         </div>
+        {!phone && <HeldMenu p={p} t={t} format={format} />}
         {!phone && <div class="rx-modes" role="group" aria-label={t("Selling mode", "وضع البيع")}>
           <button type="button" aria-pressed={!scanMode} onClick={() => setMode(false)}
             title={t("Product tiles beside the ticket", "بطاقات الأصناف بجانب الفاتورة")}>

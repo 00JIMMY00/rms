@@ -245,7 +245,7 @@ export default function Shell(p: ShellProps) {
   }, []);
   return (
     <div class={"app-shell dense-register future-register rx-shell density-" + p.preferences.density} data-theme={p.preferences.theme || "day"}>
-      <Rail p={p} t={t} format={format} />
+      <Rail p={p} t={t} />
       {p.page === "pos" ? (
         <main class="rx-main"><Register p={p} t={t} format={format} tool={tool} onTool={setTool} /></main>
       ) : (
