@@ -72,6 +72,7 @@ class TestPOSOrderTaxTemplate(unittest.TestCase):
 	def test_pos_invoice_defaults_skip_generic_item_price_lookup_and_restore_it(self):
 		invoice = Mock()
 		item_detail_lookup = invoice.set_missing_item_details
+		invoice.get.return_value = []
 		invoice.set_missing_values.side_effect = lambda: invoice.set_missing_item_details(for_validate=True)
 
 		with prevent_pos_item_price_autoinsert(invoice):
@@ -80,6 +81,22 @@ class TestPOSOrderTaxTemplate(unittest.TestCase):
 
 		invoice.set_missing_item_details()
 		item_detail_lookup.assert_called_once_with()
+
+	def test_skipped_lookup_still_fills_item_group_brand_and_barcode(self):
+		rows = [frappe._dict(item_code="ONE"), frappe._dict(item_code="TWO"),
+			frappe._dict(item_code="ONE", barcode="SCANNED")]
+		barcodes = {"ONE": [{"barcode": "111"}], "TWO": [{"barcode": "221"}, {"barcode": "222"}]}
+		invoice = Mock()
+		invoice.get.return_value = rows
+
+		with patch("frappe.get_cached_value", return_value=("Drinks", "Acme")), \
+				patch("erpnext.stock.get_item_details.frappe") as lookup:
+			lookup.db.get_all.side_effect = lambda doctype, filters, fields: barcodes[filters["parent"]]
+			with prevent_pos_item_price_autoinsert(invoice):
+				invoice.set_missing_item_details(for_validate=True)
+
+		self.assertEqual([(row.item_group, row.brand, row.barcode) for row in rows],
+			[("Drinks", "Acme", "111"), ("Drinks", "Acme", None), ("Drinks", "Acme", "SCANNED")])
 
 	def test_pos_invoice_default_context_restores_item_lookup_after_failure(self):
 		invoice = Mock()

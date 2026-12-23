@@ -56,6 +56,21 @@ def allow_rms_cashier_session_pos_invoice(invoice, session, user):
 		invoice.validate_pos_opening_entry = original_validator
 
 
+def fill_item_details(invoice):
+	"""Set the Item details of the skipped lookup, without its Item Price side effect."""
+	from erpnext.stock.get_item_details import update_barcode_value
+
+	for row in invoice.get("items") or []:
+		if not row.item_code:
+			continue
+		row.item_group, row.brand = frappe.get_cached_value("Item", row.item_code, ["item_group", "brand"])
+		if not row.barcode:
+			# Same rule as ERPNext: only an Item with exactly one barcode fills it.
+			details = frappe._dict(item_code=row.item_code)
+			update_barcode_value(details)
+			row.barcode = details.barcode
+
+
 @contextmanager
 def prevent_pos_item_price_autoinsert(invoice):
 	"""Load invoice defaults without ERPNext auto-inserting Item Prices for POS rates.
@@ -64,9 +79,10 @@ def prevent_pos_item_price_autoinsert(invoice):
 	ERPNext's generic item-detail lookup can create a Price List Item Price as a
 	read-side effect, which is incorrect for Store/Brand/Order Type-specific RMS
 	prices and can overwrite the standard selling list with a contextual rate.
+	Only the lookup's Item classification and barcode are filled instead.
 	"""
 	set_item_details = invoice.set_missing_item_details
-	invoice.set_missing_item_details = lambda *args, **kwargs: None
+	invoice.set_missing_item_details = lambda *args, **kwargs: fill_item_details(invoice)
 	try:
 		yield
 	finally:
