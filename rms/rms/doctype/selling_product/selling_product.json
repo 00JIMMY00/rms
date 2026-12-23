@@ -3,6 +3,7 @@
   "name": "Selling Product",
   "module": "RMS",
   "engine": "InnoDB",
+  "image_field": "image",
   "allow_rename": 1,
   "autoname": "",
   "naming_rule": "By script",

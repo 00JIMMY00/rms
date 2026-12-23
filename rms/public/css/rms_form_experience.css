@@ -371,3 +371,16 @@ body.rms-management .rms-custom-form .rms-form-guide {
     display: none;
   }
 }
+
+/* Product photo fills the form sidebar instead of the small default avatar. */
+.rms-selling-product .form-sidebar .sidebar-image-section {
+  width: 100%;
+}
+.rms-selling-product .form-sidebar .sidebar-image-section .sidebar-image,
+.rms-selling-product .form-sidebar .sidebar-image-section .standard-image {
+  width: 100%;
+  height: auto;
+  max-height: none;
+  aspect-ratio: 1;
+  object-fit: contain;
+}

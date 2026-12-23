@@ -37,7 +37,7 @@ app_include_css = [
 	"/assets/rms/css/point_of_sale.css?v=pos-a-119",
 	"/assets/rms/css/table_management.css?v=tables-21",
 	"/assets/rms/css/rms_management_studio.css?v=studio-16",
-	"/assets/rms/css/rms_form_experience.css?v=forms-6",
+	"/assets/rms/css/rms_form_experience.css?v=forms-7",
 	"/assets/rms/css/rms_reporting.css?v=analytics-4",
 ]
 update_website_context = "rms.interface_preferences.website_context"

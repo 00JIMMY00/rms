@@ -10,6 +10,8 @@ function escapeOptionLabel(value) {
 
 frappe.ui.form.on("Selling Product", {
 	onload(frm) {
+		// Scopes the large sidebar photo in rms_form_experience.css.
+		frm.page.wrapper.addClass("rms-selling-product");
 		// The site's default warehouse is prefilled by field name, which would make Store mandatory.
 		if (frm.is_new() && !frm.doc.default_store && frm.doc.default_warehouse) {
 			frm.set_value("default_warehouse", "");
