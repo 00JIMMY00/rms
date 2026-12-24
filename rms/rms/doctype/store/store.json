@@ -12,6 +12,7 @@
   "sort_order": "DESC",
   "track_changes": 1,
   "field_order": [
+    "store_tab",
     "identity_section",
     "title",
     "store_code",
@@ -24,6 +25,14 @@
     "operating_day_end",
     "brands_section",
     "brands",
+    "location_section",
+    "state",
+    "city",
+    "rms_column_location_section_1",
+    "latitude",
+    "longitude",
+    "description",
+    "selling_tab",
     "defaults_section",
     "default_warehouse",
     "default_preparation_area",
@@ -35,21 +44,19 @@
     "order_type_taxes",
     "hours_section",
     "working_hours",
-    "users_section",
-    "allowed_users",
-    "location_section",
-    "state",
-    "city",
-    "rms_column_location_section_1",
-    "latitude",
-    "longitude",
-    "description",
     "pos_configuration_tab",
     "pos_devices_section",
     "pos_devices",
-    "pos_device_links"
+    "pos_device_links",
+    "users_section",
+    "allowed_users"
   ],
   "fields": [
+    {
+      "fieldname": "store_tab",
+      "fieldtype": "Tab Break",
+      "label": "Store"
+    },
     {
       "fieldname": "identity_section",
       "fieldtype": "Section Break",
@@ -106,6 +113,11 @@
       "read_only": 1
     },
     {
+      "fieldname": "streaming_connection",
+      "fieldtype": "HTML",
+      "label": "Streaming connection"
+    },
+    {
       "fieldname": "rms_column_identity_section_1",
       "fieldtype": "Column Break"
     },
@@ -137,6 +149,47 @@
       "options": "Store Brand Assignment",
       "reqd": 1,
       "description": "Add each brand once and select exactly one default brand."
+    },
+    {
+      "fieldname": "location_section",
+      "fieldtype": "Section Break",
+      "label": "Location and notes"
+    },
+    {
+      "fieldname": "state",
+      "fieldtype": "Data",
+      "label": "State"
+    },
+    {
+      "fieldname": "city",
+      "fieldtype": "Data",
+      "label": "City"
+    },
+    {
+      "fieldname": "rms_column_location_section_1",
+      "fieldtype": "Column Break"
+    },
+    {
+      "fieldname": "latitude",
+      "fieldtype": "Float",
+      "label": "Latitude",
+      "precision": "7"
+    },
+    {
+      "fieldname": "longitude",
+      "fieldtype": "Float",
+      "label": "Longitude",
+      "precision": "7"
+    },
+    {
+      "fieldname": "description",
+      "fieldtype": "Small Text",
+      "label": "Description"
+    },
+    {
+      "fieldname": "selling_tab",
+      "fieldtype": "Tab Break",
+      "label": "Selling"
     },
     {
       "fieldname": "defaults_section",
@@ -201,9 +254,7 @@
     {
       "fieldname": "hours_section",
       "fieldtype": "Section Break",
-      "label": "Opening hours",
-      "collapsible": 1,
-      "collapsible_depends_on": "eval:false"
+      "label": "Opening hours"
     },
     {
       "fieldname": "working_hours",
@@ -211,63 +262,6 @@
       "label": "Working Hours",
       "options": "Store Working Hour",
       "description": "Saved for reference. POS does not currently block orders outside these hours."
-    },
-    {
-      "fieldname": "users_section",
-      "fieldtype": "Section Break",
-      "label": "Store access",
-      "collapsible": 1,
-      "collapsible_depends_on": "eval:false"
-    },
-    {
-      "fieldname": "allowed_users",
-      "fieldtype": "Table",
-      "label": "Allowed Users",
-      "options": "Store User Assignment",
-      "description": "Used for users without a POS User assignment. Cashier access is configured in POS User stores."
-    },
-    {
-      "fieldname": "location_section",
-      "fieldtype": "Section Break",
-      "label": "Location and notes",
-      "collapsible": 1,
-      "collapsible_depends_on": "eval:false"
-    },
-    {
-      "fieldname": "state",
-      "fieldtype": "Data",
-      "label": "State"
-    },
-    {
-      "fieldname": "city",
-      "fieldtype": "Data",
-      "label": "City"
-    },
-    {
-      "fieldname": "rms_column_location_section_1",
-      "fieldtype": "Column Break"
-    },
-    {
-      "fieldname": "latitude",
-      "fieldtype": "Float",
-      "label": "Latitude",
-      "precision": "7"
-    },
-    {
-      "fieldname": "longitude",
-      "fieldtype": "Float",
-      "label": "Longitude",
-      "precision": "7"
-    },
-    {
-      "fieldname": "description",
-      "fieldtype": "Small Text",
-      "label": "Description"
-    },
-    {
-      "fieldname": "streaming_connection",
-      "fieldtype": "HTML",
-      "label": "Streaming connection"
     },
     {
       "fieldname": "pos_configuration_tab",
@@ -290,6 +284,18 @@
       "fieldname": "pos_device_links",
       "fieldtype": "HTML",
       "label": "Device links"
+    },
+    {
+      "fieldname": "users_section",
+      "fieldtype": "Section Break",
+      "label": "Store access"
+    },
+    {
+      "fieldname": "allowed_users",
+      "fieldtype": "Table",
+      "label": "Allowed Users",
+      "options": "Store User Assignment",
+      "description": "Used for users without a POS User assignment. Cashier access is configured in POS User stores."
     }
   ],
   "permissions": [
@@ -308,5 +314,5 @@
     }
   ],
   "show_title_field_in_link": 1,
-  "modified": "2026-12-24 19:00:00.000000"
+  "modified": "2026-12-24 20:00:00.000000"
 }

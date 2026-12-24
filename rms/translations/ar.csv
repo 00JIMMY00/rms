@@ -1733,3 +1733,19 @@ Enter a Valuation Rate for {0}. It is required when Maintain Stock is on.,أدخ
 Cost of one unit. Branches receive it with the item.,تكلفة الوحدة الواحدة. تصل إلى الفروع مع الصنف.
 Show Expected Amounts at Shift Close,إظهار المبالغ المتوقعة عند إقفال الوردية
 "If disabled, the cashier counts blind: expected amounts, differences and the cash left by the last shift are hidden.",عند الإيقاف يقوم الكاشير بالجرد دون رؤية المبالغ المتوقعة أو الفروق أو المتبقي من الوردية السابقة.
+User and Stores,المستخدم والفروع
+Permissions,الصلاحيات
+PIN and Approval Password,الرقم السري وكلمة مرور الموافقة
+Selling,البيع
+"Invoices, receipts and shift close",الفواتير والإيصالات وإغلاق الوردية
+Discounts and approvals,الخصومات والموافقات
+Returns and voids,المرتجعات والإلغاءات
+Expenses and purchasing,المصروفات والمشتريات
+Open orders and tables,الطلبات المفتوحة والطاولات
+Kitchen,المطبخ
+"Limit to certain brands, order types or kitchens",تحديد علامات أو أنواع طلبات أو مطابخ معينة
+"Choose the account and its stores first, then set everything this person may do under Permissions.",اختر الحساب وفروعه أولًا، ثم حدد كل ما يمكن لهذا الشخص فعله في تبويب الصلاحيات.
+Product,المنتج
+Sizes and Prices,الأحجام والأسعار
+Recipe and Modifiers,الوصفة والإضافات
+Stores and Printing,الفروع والطباعة

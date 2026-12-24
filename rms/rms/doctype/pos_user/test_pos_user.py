@@ -46,6 +46,16 @@ class TestPOSUser(unittest.TestCase):
 			with self.subTest(fieldname=fieldname):
 				self.assertIn("Kitchen Operator", meta.get_field(fieldname).description or "")
 
+	def test_every_permission_is_in_the_permissions_tab(self):
+		tab, tabs = None, {}
+		for field in frappe.get_meta("POS User").fields:
+			if field.fieldtype == "Tab Break":
+				tab = field.fieldname
+			tabs[field.fieldname] = tab
+		permissions = {*pos_api.POS_CAPABILITIES, "can_write_off_residual", "can_change_printer", "max_manual_discount_percent",
+			"purchase_payment_methods", "allowed_brands", "allowed_order_types", "allowed_preparation_areas"}
+		self.assertEqual({name: tabs.get(name) for name in permissions}, dict.fromkeys(permissions, "permissions_tab"))
+
 	def make_pos_user(self):
 		user = frappe.new_doc("POS User")
 		user.user = "cashier@example.com"

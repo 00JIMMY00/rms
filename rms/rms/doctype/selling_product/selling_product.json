@@ -13,6 +13,7 @@
   "sort_order": "DESC",
   "track_changes": 1,
   "field_order": [
+    "product_tab",
     "identity_section",
     "title",
     "product_category",
@@ -30,16 +31,22 @@
     "allow_negative_stock",
     "barcodes_section",
     "barcodes",
+    "pricing_tab",
     "options_section",
     "has_options",
     "option_attribute",
     "option_products",
     "rms_price_rules_section",
     "selling_prices",
+    "recipe_tab",
     "recipe_section",
     "with_recipe",
     "recipe",
     "additional_recipe",
+    "modifiers_section",
+    "modifier_groups",
+    "modifier_options",
+    "stores_tab",
     "defaults_section",
     "default_store",
     "rms_column_defaults_section_1",
@@ -48,13 +55,15 @@
     "rms_availability_section",
     "store_availability",
     "store_order_type_exclusions",
-    "modifiers_section",
-    "modifier_groups",
-    "modifier_options",
     "printing_section",
     "print_routes"
   ],
   "fields": [
+    {
+      "fieldname": "product_tab",
+      "fieldtype": "Tab Break",
+      "label": "Product"
+    },
     {
       "fieldname": "identity_section",
       "fieldtype": "Section Break",
@@ -188,6 +197,11 @@
       "description": "One row per barcode. Leave UOM empty to use the product's Unit of Measure. For another UOM, such as a box, enter how many units it contains."
     },
     {
+      "fieldname": "pricing_tab",
+      "fieldtype": "Tab Break",
+      "label": "Sizes and Prices"
+    },
+    {
       "fieldname": "options_section",
       "fieldtype": "Section Break",
       "label": "Sizes and variations"
@@ -222,8 +236,6 @@
       "fieldname": "rms_price_rules_section",
       "fieldtype": "Section Break",
       "label": "Advanced price rules",
-      "collapsible": 1,
-      "collapsible_depends_on": "eval:doc.selling_prices && doc.selling_prices.length",
       "depends_on": "eval:!doc.has_options && (!doc.is_modifier || doc.can_be_sold_separately)"
     },
     {
@@ -233,6 +245,11 @@
       "options": "Selling Product Price Rule",
       "depends_on": "eval:!doc.has_options && (!doc.is_modifier || doc.can_be_sold_separately)",
       "description": "Optional overrides by store, order type or brand. Each row needs at least one condition. Lower priority numbers win; the base price is the fallback."
+    },
+    {
+      "fieldname": "recipe_tab",
+      "fieldtype": "Tab Break",
+      "label": "Recipe and Modifiers"
     },
     {
       "fieldname": "recipe_section",
@@ -267,11 +284,33 @@
       "description": "Extra ingredients used only for the selected order types, such as takeaway packaging."
     },
     {
+      "fieldname": "modifiers_section",
+      "fieldtype": "Section Break",
+      "label": "Modifier groups and choices"
+    },
+    {
+      "fieldname": "modifier_groups",
+      "fieldtype": "Table",
+      "label": "Modifier Groups",
+      "options": "Selling Product Modifier Group",
+      "description": "Set the minimum and maximum choices for each group on this product. These limits are independent of other products."
+    },
+    {
+      "fieldname": "modifier_options",
+      "fieldtype": "Table",
+      "label": "Modifier Options",
+      "options": "Selling Product Modifier Option",
+      "description": "Add only modifier products from the groups selected above. Prices in these rows apply to this product only."
+    },
+    {
+      "fieldname": "stores_tab",
+      "fieldtype": "Tab Break",
+      "label": "Stores and Printing"
+    },
+    {
       "fieldname": "defaults_section",
       "fieldtype": "Section Break",
-      "label": "Store defaults",
-      "collapsible": 1,
-      "collapsible_depends_on": "eval:doc.default_store || doc.default_warehouse"
+      "label": "Store defaults"
     },
     {
       "fieldname": "default_store",
@@ -309,9 +348,7 @@
     {
       "fieldname": "rms_availability_section",
       "fieldtype": "Section Break",
-      "label": "Availability and order types",
-      "collapsible": 1,
-      "collapsible_depends_on": "eval:(doc.store_availability && doc.store_availability.length) || (doc.store_order_type_exclusions && doc.store_order_type_exclusions.length)"
+      "label": "Availability and order types"
     },
     {
       "fieldname": "store_availability",
@@ -328,32 +365,9 @@
       "description": "Exclude only the selected store and order-type combinations."
     },
     {
-      "fieldname": "modifiers_section",
-      "fieldtype": "Section Break",
-      "label": "Modifier groups and choices",
-      "collapsible": 1,
-      "collapsible_depends_on": "eval:(doc.modifier_groups && doc.modifier_groups.length) || (doc.modifier_options && doc.modifier_options.length)"
-    },
-    {
-      "fieldname": "modifier_groups",
-      "fieldtype": "Table",
-      "label": "Modifier Groups",
-      "options": "Selling Product Modifier Group",
-      "description": "Set the minimum and maximum choices for each group on this product. These limits are independent of other products."
-    },
-    {
-      "fieldname": "modifier_options",
-      "fieldtype": "Table",
-      "label": "Modifier Options",
-      "options": "Selling Product Modifier Option",
-      "description": "Add only modifier products from the groups selected above. Prices in these rows apply to this product only."
-    },
-    {
       "fieldname": "printing_section",
       "fieldtype": "Section Break",
-      "label": "Preparation and printing",
-      "collapsible": 1,
-      "collapsible_depends_on": "eval:doc.print_routes && doc.print_routes.length"
+      "label": "Preparation and printing"
     },
     {
       "fieldname": "print_routes",

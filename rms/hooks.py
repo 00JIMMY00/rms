@@ -29,7 +29,7 @@ app_include_js = [
 	"/assets/rms/js/rms_reporting.js?v=analytics-5",
 	"/assets/rms/js/rms_management_workspace.js?v=studio-10",
 	"/assets/rms/js/rms_desk.js?v=desk-a-126",
-	"/assets/rms/js/rms_form_experience.js?v=forms-9",
+	"/assets/rms/js/rms_form_experience.js?v=forms-12",
 	"/assets/rms/js/approval_notifications.js?v=5",
 ]
 app_include_css = [
@@ -37,7 +37,7 @@ app_include_css = [
 	"/assets/rms/css/point_of_sale.css?v=pos-a-119",
 	"/assets/rms/css/table_management.css?v=tables-21",
 	"/assets/rms/css/rms_management_studio.css?v=studio-16",
-	"/assets/rms/css/rms_form_experience.css?v=forms-7",
+	"/assets/rms/css/rms_form_experience.css?v=forms-14",
 	"/assets/rms/css/rms_reporting.css?v=analytics-4",
 ]
 update_website_context = "rms.interface_preferences.website_context"

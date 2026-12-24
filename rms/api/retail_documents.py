@@ -116,6 +116,7 @@ def install():
 			"Additional retail invoice fields",
 			"Small Text",
 			description="One optional text field label per line, up to eight labels.",
+			insert_after="retail_return_days",
 		)
 	]
 	fields["POS Invoice"] = [

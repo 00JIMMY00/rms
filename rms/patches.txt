@@ -27,3 +27,4 @@ execute:frappe.get_attr("rms.patches.copy_item_barcodes_to_selling_products")()
 rms.migrations.store_pos_devices
 execute:frappe.get_attr("rms.patches.copy_item_valuation_rates_to_selling_products")()
 execute:frappe.get_attr("rms.patches.preserve_manager_invoice_history")()
+execute:frappe.get_attr("rms.patches.place_store_invoice_fields")()

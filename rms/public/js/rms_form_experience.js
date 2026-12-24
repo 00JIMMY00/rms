@@ -1,4 +1,4 @@
-/* RMS form navigation and dependent links. Native controls, saving and permissions stay authoritative. */
+/* RMS form guidance and dependent links. Sections and tabs come from each DocType. Native controls, saving and permissions stay authoritative. */
 (() => {
   const guides = {
     "Selling Product": [
@@ -15,7 +15,7 @@
     ],
     "POS User": [
       "Cashier access",
-      "Assign stores first. Choose what this person can see and do, then limit their scope if needed.",
+      "Choose the account and its stores first, then set everything this person may do under Permissions.",
     ],
     "Modifier Group": [
       "Modifier rules",
@@ -98,16 +98,6 @@
       "Choose whether changes are captured. The schema version is managed by the system.",
     ],
   };
-  const operational = new Set([
-    "Cashier Session",
-    "POS Order",
-    "POS Return",
-    "Shift Expense",
-    "Kitchen Ticket",
-    "Approval Challenge",
-    "Print Dispatch Job",
-    "RMS Sync Event",
-  ]);
   const query = (doctype, stores, extra = {}) => ({
     query: "rms.form_queries.scoped_link",
     filters: { stores: [...new Set(stores.filter(Boolean))], ...extra },
@@ -153,7 +143,6 @@
     }
   }
   const element = (value) => value?.[0] || value;
-  // Presentation panes must not hide required fields from validation guidance.
   const visible = (control) => {
     const df = control?.df || {};
     const section = control?.section;
@@ -167,95 +156,6 @@
       !element(control.wrapper)?.closest?.(".hide-control")
     );
   };
-  function availableSections(frm) {
-    return (frm.layout?.sections || []).filter((section) => {
-      const wrapper = element(section.wrapper);
-      return (
-        section.df?.label &&
-        !section.df.hidden &&
-        !section.df.hidden_due_to_dependency &&
-        wrapper &&
-        !wrapper.classList.contains("hide-control") &&
-        !wrapper.classList.contains("empty-section")
-      );
-    });
-  }
-  // A section without a title has no tab of its own: it belongs to the titled one above.
-  function paneOf(frm, section) {
-    const sections = frm.layout?.sections || [];
-    for (let index = sections.indexOf(section); index >= 0; index--)
-      if (sections[index].df?.label) return sections[index];
-    return section;
-  }
-  const inTab = (tab, section) =>
-    !!element(tab.wrapper)?.contains?.(element(section.wrapper));
-  // Only the selected section is shown, so the form tab and the section must agree.
-  function followTabs(frm) {
-    const layout = frm.layout;
-    if (!layout?.tabs?.length || layout.__rmsFollowsTabs) return;
-    layout.__rmsFollowsTabs = true;
-    for (const tab of layout.tabs)
-      tab.tab_link?.find(".nav-link").on("shown.bs.tab", () => {
-        const sections = availableSections(frm).filter((s) => inTab(tab, s));
-        if (sections.some((s) => s.df.fieldname === frm.__rmsExperience?.active))
-          return;
-        selectSection(frm, sections[0]);
-      });
-  }
-  function selectSection(frm, section, { scroll = false, focus = false } = {}) {
-    const ui = frm.__rmsExperience;
-    section = section && paneOf(frm, section);
-    if (!ui || !section || !availableSections(frm).includes(section)) return;
-    const changed = ui.active !== section.df.fieldname;
-    ui.active = section.df.fieldname;
-    for (const candidate of frm.layout.sections || []) {
-      const wrapper = element(candidate.wrapper);
-      if (!wrapper) continue;
-      wrapper.classList.add("rms-form-pane");
-      wrapper.classList.toggle(
-        "rms-form-pane-hidden",
-        paneOf(frm, candidate) !== section
-      );
-      if (candidate === section && candidate.is_collapsed?.())
-        candidate.collapse?.(false);
-    }
-    ui.nav.querySelectorAll("button").forEach((button) => {
-      const active = button.dataset.section === ui.active;
-      button.setAttribute("aria-selected", String(active));
-      button.tabIndex = active ? 0 : -1;
-      if (active) button.setAttribute("aria-current", "step");
-      else button.removeAttribute("aria-current");
-      if (active && focus) button.focus();
-      if (active && changed)
-        button.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-    });
-    const tab = frm.layout.tabs?.find((candidate) => inTab(candidate, section));
-    if (tab && !tab.is_active()) tab.set_active();
-    if (changed)
-      requestAnimationFrame(() => {
-        section.fields_list?.forEach((control) => control.grid?.refresh());
-      });
-    if (scroll)
-      element(section.wrapper)?.scrollIntoView({
-        block: "nearest",
-        behavior: "auto",
-      });
-  }
-  function revealField(frm, control) {
-    if (!control) return;
-    selectSection(frm, control.section);
-    jump(control.section, control);
-  }
-  function installFieldReveal(frm) {
-    if (frm.__rmsFieldReveal || typeof frm.scroll_to_field !== "function")
-      return;
-    const native = frm.scroll_to_field;
-    frm.__rmsFieldReveal = true;
-    frm.scroll_to_field = function (fieldname, ...args) {
-      selectSection(this, this.fields_dict[fieldname]?.section);
-      return native.call(this, fieldname, ...args);
-    };
-  }
   function missingFields(frm) {
     return (frm.fields || []).filter((control) => {
       const df = control.df || {};
@@ -268,18 +168,6 @@
       );
     });
   }
-  function jump(section, control) {
-    section?.collapse?.(false);
-    const wrapper = element(section?.wrapper || control?.wrapper);
-    wrapper?.scrollIntoView({
-      block: "start",
-      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
-        ? "auto"
-        : "smooth",
-    });
-    control?.$input?.trigger?.("focus");
-  }
-  let formSequence = 0;
   function render(frm) {
     const wrapper = element(frm.wrapper);
     const layout = element(frm.layout?.wrapper);
@@ -294,39 +182,30 @@
       if (frm.fields_dict[name]?.df && !frm.fields_dict[name].df.hidden)
         frm.set_df_property?.(name, "hidden", 1);
     }
-    wrapper.classList.add("rms-custom-form", "rms-form-paged");
-    installFieldReveal(frm);
     let ui = frm.__rmsExperience;
     if (!ui || !ui.root.isConnected) {
       const root = document.createElement("section");
       root.className = "rms-form-guide";
       const copy = document.createElement("div");
-      const eyebrow = document.createElement("span");
-      eyebrow.className = "rms-form-eyebrow";
       const title = document.createElement("h2"),
         detail = document.createElement("p");
-      copy.append(eyebrow, title, detail);
+      copy.append(title, detail);
       const progress = document.createElement("button");
       progress.type = "button";
       progress.className = "rms-form-completion";
-      const nav = document.createElement("nav");
-      nav.className = "rms-form-sections";
-      root.append(copy, progress, nav);
+      root.append(copy, progress);
       layout.prepend(root);
       ui = frm.__rmsExperience = {
-        id: `rms-form-${++formSequence}`,
         root,
         title,
         detail,
-        eyebrow,
         progress,
-        nav,
       };
       let pending;
       window
         .jQuery?.(wrapper)
-        .off("refresh-fields.rms-form-panes")
-        .on("refresh-fields.rms-form-panes", () => schedule(frm));
+        .off("refresh-fields.rms-form-guide")
+        .on("refresh-fields.rms-form-guide", () => schedule(frm));
       for (const event of ["input", "change"])
         layout.addEventListener(event, () => {
           clearTimeout(pending);
@@ -334,7 +213,7 @@
         });
       progress.addEventListener("click", () => {
         const first = missingFields(frm)[0];
-        if (first) revealField(frm, first);
+        if (first) frm.scroll_to_field(first.df.fieldname);
       });
     }
     const text = (node, value) => {
@@ -343,71 +222,13 @@
     const [title, detail] = guides[frm.doctype];
     text(ui.title, __(title));
     text(ui.detail, __(detail));
-    text(
-      ui.eyebrow,
-      operational.has(frm.doctype) ? __("RMS / Operations") : __("RMS / Setup")
-    );
     const missing = missingFields(frm);
-    text(
-      ui.progress,
-      missing.length
-        ? __("{0} required fields remaining", [missing.length])
-        : __("Basic required fields complete")
-    );
-    ui.progress.disabled = !missing.length;
-    ui.progress.hidden = operational.has(frm.doctype) && !missing.length;
-    ui.progress.classList.toggle("is-complete", !missing.length);
-    const sections = availableSections(frm);
-    const signature = JSON.stringify(
-      sections.map((section) => [section.df.fieldname, __(section.df.label)])
-    );
-    if (ui.signature !== signature) {
-      ui.signature = signature;
-      ui.nav.replaceChildren();
-      sections.forEach((section, index) => {
-        const button = document.createElement("button");
-        button.type = "button";
-        button.className = "rms-form-section-link";
-        button.dataset.section = section.df.fieldname;
-        button.id = `${ui.id}-tab-${index}`;
-        button.setAttribute("role", "tab");
-        const panel = element(section.wrapper);
-        panel.id = `${ui.id}-panel-${index}`;
-        panel.setAttribute("role", "tabpanel");
-        panel.setAttribute("aria-labelledby", button.id);
-        button.setAttribute("aria-controls", panel.id);
-        const number = document.createElement("span");
-        number.textContent = String(index + 1).padStart(2, "0");
-        number.setAttribute("aria-hidden", "true");
-        const label = document.createElement("span");
-        label.textContent = __(section.df.label);
-        button.append(number, label);
-        button.addEventListener("click", () => selectSection(frm, section));
-        button.addEventListener("keydown", (event) => {
-          const rtl = document.documentElement.dir === "rtl";
-          let next;
-          if (event.key === "Home") next = 0;
-          else if (event.key === "End") next = sections.length - 1;
-          else if (event.key === "ArrowRight")
-            next = (index + (rtl ? -1 : 1) + sections.length) % sections.length;
-          else if (event.key === "ArrowLeft")
-            next = (index + (rtl ? 1 : -1) + sections.length) % sections.length;
-          if (next === undefined) return;
-          event.preventDefault();
-          selectSection(frm, sections[next], { focus: true });
-        });
-        ui.nav.append(button);
-      });
-    }
-    ui.nav.hidden = sections.length < 2;
-    ui.nav.setAttribute("aria-label", __("Form sections"));
-    ui.nav.setAttribute("role", "tablist");
-    followTabs(frm);
-    selectSection(
-      frm,
-      sections.find((section) => section.df.fieldname === ui.active) ||
-        sections[0]
-    );
+    ui.progress.hidden = !missing.length;
+    if (missing.length)
+      text(
+        ui.progress,
+        __("{0} required fields remaining", [missing.length])
+      );
   }
   const schedule = (frm) => {
     if (frm.__rmsFormRefreshPending) return;
@@ -421,12 +242,13 @@
     guides,
     setupQueries,
     missingFields,
-    availableSections,
-    selectSection,
-    installFieldReveal,
     render,
     query,
   };
+  // The layout in rms_form_experience.css applies to every form, whichever app owns it.
+  window.jQuery?.(document).on("form-load.rms form-refresh.rms", (_, frm) => {
+    element(frm?.wrapper)?.classList.add("rms-form");
+  });
   for (const dt of Object.keys(guides)) {
     const handlers = {
       setup: setupQueries,

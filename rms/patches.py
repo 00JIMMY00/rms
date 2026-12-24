@@ -156,3 +156,11 @@ def copy_item_valuation_rates_to_selling_products():
 		update `tabSelling Product` product join `tabItem` item on item.name=product.item
 		set product.valuation_rate=item.valuation_rate where product.maintain_stock=1
 	""")
+
+
+def place_store_invoice_fields():
+	"""Keep the retail invoice labels in the Selling tab; without a position they open a tab of their own."""
+	name = frappe.db.get_value("Custom Field", {"dt": "Store", "fieldname": "rms_invoice_detail_labels"})
+	if name:
+		frappe.db.set_value("Custom Field", name, "insert_after", "retail_return_days")
+		frappe.clear_cache(doctype="Store")

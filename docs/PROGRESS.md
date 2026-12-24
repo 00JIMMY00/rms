@@ -1,5 +1,31 @@
 # Progress
 
+## 2026-12-24 — The form layout covers the whole system
+
+Every form now uses the layout described below, including ERPNext and Frappe forms such as Item, Sales Invoice, Company and System Settings: tabs in a bar, each titled section as a card, and dashboard sections such as Connections in the same cards. `rms_form_experience.js` tags each form when it loads, so new DocTypes get it without a list. An untitled section continues the card above it, unless that card is collapsed. Fields and tabs of ERPNext and Frappe forms are not moved.
+
+Checked on the development Master in a headless browser on 23 forms across stock, sales, purchasing, accounting, assets, CRM, projects, HR and settings, with Item, Sales Invoice and Company also at 390px and Item and Sales Invoice right-to-left. No page errors and no sideways overflow.
+
+Remaining: the Slave needs this code and a migration.
+
+## 2026-12-24 — One layout for every RMS form
+
+The numbered steps are gone from all RMS forms. Every section of a form is visible under its own heading, and large forms use a few Frappe tabs. **Store** has Store, Selling and POS Configuration; it had eight steps and a tab bar together. **Selling Product** has Product, Sizes and Prices, Recipe and Modifiers, and Stores and Printing. The guide is a single line, the "required fields complete" badge shows only when something is missing, and the card around the cards is removed. Only the layout changed; no field was added, removed or renamed. A patch places the Store's additional invoice fields in the Selling tab, because they had no position and opened a tab of their own.
+
+The code that hid all sections but one is deleted from [rms_form_experience.js](../rms/public/js/rms_form_experience.js), with the `tabbed` list described below. A test keeps the large forms to four tabs at most, with no section outside a tab.
+
+Checked on the development Master in a headless browser: Store, Selling Product, POS User, Treasury, Product Category, Cashier Session and Shift Expense, right-to-left, and a new Store at 390px wide. POS Order, Print Dispatch Job and Modifier Group have no records here and were not opened.
+
+Remaining: the Slave needs this code and a migration.
+
+## 2026-12-24 — POS User permissions in one tab
+
+The nine steps of the POS User form are now three tabs: **User and Stores**, **Permissions** and **PIN and Approval Password**. Permissions holds every rule for the user in eight sections: selling, invoices, discounts, returns, purchasing, orders and tables, kitchen, and limits. Only the layout changed; no field was added, removed or renamed. The form uses Frappe's own tabs, through `tabbed` in [rms_form_experience.js](../rms/public/js/rms_form_experience.js); other RMS forms keep their steps.
+
+Checked on the development Master in a headless browser, in English and Arabic and at 390px wide. A test fails if a new POS permission is placed outside the tab.
+
+Remaining: the Slave needs this code and a migration.
+
 ## 2026-12-24 — Choose whose invoices a POS user sees
 
 Added **View All Cashiers' Invoices** to POS User, under **View Closed Sales History**. When it is on, the user sees every invoice of the Store in the POS; when it is off, only invoices from their own shifts, current and past. It covers the invoice list, opening a receipt and reprinting, on the server. It replaces the fixed rule that managers saw everything and cashiers only their own. A patch turned it on for existing managers, so nobody's access changed. New POS Users start with it off.

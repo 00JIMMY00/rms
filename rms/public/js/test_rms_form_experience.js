@@ -2,8 +2,10 @@ const assert = require("node:assert/strict"),
   fs = require("node:fs"),
   vm = require("node:vm");
 const registrations = {};
+const documentEvents = {};
 const context = {
   window: {
+    jQuery: () => ({ on: (events, handler) => (documentEvents[events] = handler) }),
     locals: {
       "POS User Store": { row1: { store: "A" }, row2: { store: "B" } },
     },
@@ -126,118 +128,46 @@ console.log(
   process.exitCode = 1;
 });
 
-const classList = (...names) => {
-  const values = new Set(names);
-  return {
-    contains: (name) => values.has(name),
-    add: (...items) => items.forEach((x) => values.add(x)),
-    toggle(name, state) {
-      if (state) values.add(name);
-      else values.delete(name);
-    },
-  };
-};
-const panel = (name, hidden = false) => ({
-  df: { fieldname: name, label: name, hidden },
-  wrapper: { classList: classList(), getClientRects: () => [] },
-  is_collapsed: () => false,
-});
-const first = panel("first"),
-  second = panel("second"),
-  technical = panel("technical", true);
-const buttons = ["first", "second"].map((name) => ({
-  dataset: { section: name },
-  attributes: {},
-  setAttribute(k, v) {
-    this.attributes[k] = v;
-  },
-  removeAttribute(k) {
-    delete this.attributes[k];
-  },
-}));
-const panes = {
-  layout: { sections: [first, second, technical] },
-  __rmsExperience: { nav: { querySelectorAll: () => buttons } },
-};
-UX.selectSection(panes, first);
-assert.equal(first.wrapper.classList.contains("rms-form-pane-hidden"), false);
-assert.equal(second.wrapper.classList.contains("rms-form-pane-hidden"), true);
-assert.equal(buttons[0].attributes["aria-selected"], "true");
-UX.selectSection(panes, second);
-assert.equal(first.wrapper.classList.contains("rms-form-pane-hidden"), true);
-assert.equal(second.wrapper.classList.contains("rms-form-pane-hidden"), false);
-assert.equal(buttons[0].attributes["aria-selected"], "false");
-assert.equal(buttons[1].attributes["aria-selected"], "true");
-UX.selectSection(panes, technical);
-assert.equal(
-  panes.__rmsExperience.active,
-  "second",
-  "technical/dependency-hidden sections cannot be activated"
-);
-let forwarded;
-panes.fields_dict = { required: { section: first } };
-panes.scroll_to_field = function (...args) {
-  forwarded = args;
-  return true;
-};
-UX.installFieldReveal(panes);
-assert.equal(panes.scroll_to_field("required", 123), true);
-assert.equal(
-  panes.__rmsExperience.active,
-  "first",
-  "native validation scroll opens the owning section"
-);
-assert.equal(forwarded[1], 123, "native focus options pass through");
-const hiddenPaneControl = control("empty");
-hiddenPaneControl.wrapper.getClientRects = () => [];
-hiddenPaneControl.section = second;
-assert.equal(
-  UX.missingFields({ doc: { empty: "" }, fields: [hiddenPaneControl] }).length,
-  1,
-  "presentation-hidden sections still contribute required fields"
-);
-console.log(
-  "PASS: one section at a time, selected-state accessibility, native validation reveal and required guidance across hidden panes."
-);
-
 {
-  const pane = (fieldname, label) => {
-    const classes = new Set();
-    return {
-      df: { fieldname, label },
-      classes,
-      wrapper: {
-        classList: {
-          add: (name) => classes.add(name),
-          contains: (name) => classes.has(name),
-          toggle: (name, on) => (on ? classes.add(name) : classes.delete(name)),
-        },
-      },
-    };
+  const layout = (doctype) => {
+    const folder = doctype.toLowerCase().replaceAll(" ", "_");
+    const { fields } = JSON.parse(
+      fs.readFileSync(
+        `${__dirname}/../../rms/doctype/${folder}/${folder}.json`,
+        "utf8"
+      )
+    );
+    let tab = null;
+    const tabs = {};
+    for (const field of fields) {
+      if (field.fieldtype === "Tab Break") tab = field.fieldname;
+      else if (field.fieldtype === "Section Break")
+        (tabs[tab] ||= []).push(field);
+    }
+    return tabs;
   };
-  const sections = [pane("essentials", "Product essentials"), pane("barcodes"), pane("prices", "Prices")];
-  const form = {
-    layout: { sections },
-    __rmsExperience: { nav: { querySelectorAll: () => [] } },
-  };
-  const shown = () => sections.map((s) => !s.classes.has("rms-form-pane-hidden"));
-  UX.selectSection(form, sections[0]);
-  assert.deepEqual(shown(), [true, true, false], "untitled section shows with the titled one above");
-  UX.selectSection(form, sections[2]);
-  assert.deepEqual(shown(), [false, false, true]);
-  UX.selectSection(form, sections[1]);
-  assert.deepEqual(shown(), [true, true, false], "a field in an untitled section opens its tab");
-  console.log("PASS: untitled sections");
-
-  let active = 0;
-  form.layout.tabs = [[0, 1], [2]].map((members, index) => ({
-    wrapper: { contains: (node) => members.some((i) => sections[i].wrapper === node) },
-    is_active: () => active === index,
-    set_active: () => (active = index),
-  }));
-  UX.selectSection(form, sections[2]);
-  assert.equal(active, 1, "a section in another form tab opens that tab");
-  UX.selectSection(form, sections[0]);
-  assert.equal(active, 0);
-  console.log("PASS: form tabs");
+  for (const doctype of ["Selling Product", "Store", "POS User"]) {
+    const tabs = layout(doctype);
+    const names = Object.keys(tabs);
+    assert.ok(
+      names.length > 1 && names.length <= 4,
+      `${doctype} is grouped into a few tabs`
+    );
+    assert.ok(!names.includes("null"), `${doctype} has no section outside a tab`);
+    for (const section of Object.values(tabs).flat())
+      assert.ok(
+        !section.collapsible,
+        `${doctype}: ${section.fieldname} is visible when its tab opens`
+      );
+  }
+  console.log("PASS: large forms use a few tabs with every section visible.");
+}
+{
+  const classes = new Set();
+  const wrapper = { classList: { add: (name) => classes.add(name) } };
+  const [events, handler] = Object.entries(documentEvents)[0];
+  assert.match(events, /form-load/);
+  handler({}, { doctype: "Item", wrapper });
+  assert.ok(classes.has("rms-form"), "forms of other apps get the same layout");
+  console.log("PASS: every form in the system uses the shared layout.");
 }

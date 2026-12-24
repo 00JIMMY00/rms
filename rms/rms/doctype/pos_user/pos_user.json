@@ -10,6 +10,7 @@
   "sort_order": "DESC",
   "track_changes": 1,
   "field_order": [
+    "user_tab",
     "identity_section",
     "user",
     "full_name",
@@ -19,59 +20,74 @@
     "store_section",
     "stores",
     "default_printer",
-    "can_change_printer",
-    "view_section",
-    "can_view_tables",
-    "can_view_open_orders",
-    "rms_column_view_section_1",
+    "roles_section",
+    "roles_summary",
+    "permissions_tab",
+    "selling_section",
+    "can_checkout",
+    "can_create_retail_items",
+    "rms_column_selling_section_1",
+    "can_maintain_retail_prices",
+    "can_write_off_residual",
+    "invoices_section",
     "can_view_sales_history",
     "can_view_all_invoices",
-    "can_reprint_receipts",
     "can_view_expected_amounts",
-    "sales_section",
-    "can_checkout",
-    "can_write_off_residual",
-    "can_create_retail_items",
-    "can_edit_open_orders",
-    "can_cancel_orders",
+    "rms_column_invoices_section_1",
+    "can_reprint_receipts",
+    "can_change_printer",
+    "discounts_section",
+    "can_apply_manual_discount",
+    "max_manual_discount_percent",
+    "rms_column_discounts_section_1",
+    "can_supervise_discounts",
+    "is_authorizer",
+    "returns_section",
+    "can_request_returns",
+    "can_return_waste",
+    "can_return_without_invoice",
+    "rms_column_returns_section_1",
+    "can_void_items",
+    "can_void_waste",
+    "purchasing_section",
     "can_payout",
+    "rms_column_purchasing_section_1",
     "can_use_retail_documents",
     "purchase_payment_methods",
-    "rms_column_sales_section_1",
+    "orders_section",
+    "can_view_open_orders",
+    "can_edit_open_orders",
+    "can_cancel_orders",
+    "rms_column_orders_section_1",
+    "can_view_tables",
     "can_transfer_tables",
     "can_split_orders",
     "can_merge_orders",
-    "rms_approval_section",
-    "can_apply_manual_discount",
-    "can_maintain_retail_prices",
-    "can_supervise_discounts",
-    "max_manual_discount_percent",
-    "can_void_items",
-    "can_void_waste",
-    "rms_column_rms_approval_section_1",
-    "can_request_returns",
-    "can_return_without_invoice",
-    "can_return_waste",
-    "pin_configured",
-    "terminal_locked",
-    "discount_approval_section",
-    "is_authorizer",
-    "approval_card_hash",
-    "discount_approval_password",
-    "scope_section",
-    "allowed_brands",
-    "allowed_order_types",
     "kitchen_section",
     "can_access_kitchen",
-    "allowed_preparation_areas",
-    "rms_column_kitchen_section_1",
     "can_prepare_orders",
+    "rms_column_kitchen_section_1",
     "can_pick_orders",
     "can_acknowledge_cancellations",
-    "permissions_section",
-    "roles_summary"
+    "scope_section",
+    "allowed_brands",
+    "allowed_preparation_areas",
+    "rms_column_scope_section_1",
+    "allowed_order_types",
+    "credentials_tab",
+    "credentials_section",
+    "discount_approval_password",
+    "rms_column_credentials_section_1",
+    "pin_configured",
+    "terminal_locked",
+    "approval_card_hash"
   ],
   "fields": [
+    {
+      "fieldname": "user_tab",
+      "fieldtype": "Tab Break",
+      "label": "User and Stores"
+    },
     {
       "fieldname": "identity_section",
       "fieldtype": "Section Break",
@@ -142,34 +158,60 @@
       "options": "Network Printer Settings"
     },
     {
-      "fieldname": "can_change_printer",
-      "fieldtype": "Check",
-      "label": "Allow Cashier to Change Default Printer",
-      "default": "0"
-    },
-    {
-      "fieldname": "view_section",
+      "fieldname": "roles_section",
       "fieldtype": "Section Break",
-      "label": "What this user can see",
-      "collapsible": 1,
-      "collapsible_depends_on": "eval:false"
+      "label": "Effective account roles"
     },
     {
-      "fieldname": "can_view_tables",
-      "fieldtype": "Check",
-      "label": "View Dining Tables",
-      "default": "1",
-      "in_list_view": 0
+      "fieldname": "roles_summary",
+      "fieldtype": "Small Text",
+      "label": "Assigned User Roles",
+      "read_only": 1,
+      "description": "Effective account roles. POS permissions can restrict access; they do not replace the required account roles."
     },
     {
-      "fieldname": "can_view_open_orders",
+      "fieldname": "permissions_tab",
+      "fieldtype": "Tab Break",
+      "label": "Permissions"
+    },
+    {
+      "fieldname": "selling_section",
+      "fieldtype": "Section Break",
+      "label": "Selling"
+    },
+    {
+      "fieldname": "can_checkout",
       "fieldtype": "Check",
-      "label": "View Open Orders",
+      "label": "Create and Complete Sales",
       "default": "1"
     },
     {
-      "fieldname": "rms_column_view_section_1",
+      "fieldname": "can_create_retail_items",
+      "label": "Create Retail Items",
+      "fieldtype": "Check",
+      "default": "0"
+    },
+    {
+      "fieldname": "rms_column_selling_section_1",
       "fieldtype": "Column Break"
+    },
+    {
+      "fieldname": "can_maintain_retail_prices",
+      "fieldtype": "Check",
+      "label": "Maintain Retail Prices and Invoice Item Names",
+      "default": "0"
+    },
+    {
+      "fieldname": "can_write_off_residual",
+      "label": "Write Off Small Invoice Balances",
+      "fieldtype": "Check",
+      "default": "0",
+      "description": "Requires Journal Entry posting rights. The open POS Profile sets the maximum amount."
+    },
+    {
+      "fieldname": "invoices_section",
+      "fieldtype": "Section Break",
+      "label": "Invoices, receipts and shift close"
     },
     {
       "fieldname": "can_view_sales_history",
@@ -186,12 +228,6 @@
       "description": "If enabled, the user sees every invoice of the Store in the POS. If disabled, only invoices from their own shifts."
     },
     {
-      "fieldname": "can_reprint_receipts",
-      "fieldtype": "Check",
-      "label": "Reprint Receipts",
-      "default": "1"
-    },
-    {
       "fieldname": "can_view_expected_amounts",
       "fieldtype": "Check",
       "label": "Show Expected Amounts at Shift Close",
@@ -199,24 +235,140 @@
       "description": "If disabled, the cashier counts blind: expected amounts, differences and the cash left by the last shift are hidden."
     },
     {
-      "fieldname": "sales_section",
-      "fieldtype": "Section Break",
-      "label": "Sales and order actions",
-      "collapsible": 1,
-      "collapsible_depends_on": "eval:false"
+      "fieldname": "rms_column_invoices_section_1",
+      "fieldtype": "Column Break"
     },
     {
-      "fieldname": "can_checkout",
+      "fieldname": "can_reprint_receipts",
       "fieldtype": "Check",
-      "label": "Create and Complete Sales",
+      "label": "Reprint Receipts",
       "default": "1"
     },
     {
-      "fieldname": "can_write_off_residual",
-      "label": "Write Off Small Invoice Balances",
+      "fieldname": "can_change_printer",
       "fieldtype": "Check",
+      "label": "Allow Cashier to Change Default Printer",
+      "default": "0"
+    },
+    {
+      "fieldname": "discounts_section",
+      "fieldtype": "Section Break",
+      "label": "Discounts and approvals"
+    },
+    {
+      "fieldname": "can_apply_manual_discount",
+      "fieldtype": "Check",
+      "label": "Apply Manual Discounts",
+      "default": "1"
+    },
+    {
+      "fieldname": "max_manual_discount_percent",
+      "fieldtype": "Percent",
+      "label": "Maximum Manual Discount (%)",
       "default": "0",
-      "description": "Requires Journal Entry posting rights. The open POS Profile sets the maximum amount."
+      "description": "Maximum discount this POS User can apply without approval. Larger discounts require authorization from a POS Manager.",
+      "depends_on": "eval:doc.can_apply_manual_discount"
+    },
+    {
+      "fieldname": "rms_column_discounts_section_1",
+      "fieldtype": "Column Break"
+    },
+    {
+      "fieldname": "can_supervise_discounts",
+      "label": "Approve Discount Exceptions (Managers)",
+      "fieldtype": "Check",
+      "default": "1"
+    },
+    {
+      "fieldname": "is_authorizer",
+      "label": "Retail POS Authorizer",
+      "fieldtype": "Check",
+      "default": "0"
+    },
+    {
+      "fieldname": "returns_section",
+      "fieldtype": "Section Break",
+      "label": "Returns and voids"
+    },
+    {
+      "fieldname": "can_request_returns",
+      "fieldtype": "Check",
+      "label": "Returns Without Approval",
+      "default": "1",
+      "description": "If disabled, completing a return requires manager password or a one-time code."
+    },
+    {
+      "fieldname": "can_return_waste",
+      "fieldtype": "Check",
+      "label": "Return Items as Waste Without Approval",
+      "default": "0",
+      "description": "If disabled, this operation requires a different authorized manager’s fixed password or one-time code.",
+      "depends_on": "eval:doc.can_request_returns"
+    },
+    {
+      "fieldname": "can_return_without_invoice",
+      "label": "Return Without Original Invoice",
+      "fieldtype": "Check",
+      "default": "1"
+    },
+    {
+      "fieldname": "rms_column_returns_section_1",
+      "fieldtype": "Column Break"
+    },
+    {
+      "fieldname": "can_void_items",
+      "fieldtype": "Check",
+      "label": "Void Confirmed Items Without Approval",
+      "default": "0",
+      "description": "If disabled, this operation requires a different authorized manager’s fixed password or one-time code."
+    },
+    {
+      "fieldname": "can_void_waste",
+      "fieldtype": "Check",
+      "label": "Void Items as Waste Without Approval",
+      "default": "0",
+      "description": "If disabled, this operation requires a different authorized manager’s fixed password or one-time code.",
+      "depends_on": "eval:doc.can_void_items"
+    },
+    {
+      "fieldname": "purchasing_section",
+      "fieldtype": "Section Break",
+      "label": "Expenses and purchasing"
+    },
+    {
+      "fieldname": "can_payout",
+      "fieldtype": "Check",
+      "label": "Record Expenses Without Approval",
+      "default": "0",
+      "description": "If disabled, POS expenses require an operation-specific manager approval code."
+    },
+    {
+      "fieldname": "rms_column_purchasing_section_1",
+      "fieldtype": "Column Break"
+    },
+    {
+      "fieldname": "can_use_retail_documents",
+      "fieldtype": "Check",
+      "label": "Create Retail Material Requests and Purchase Invoices",
+      "default": "0"
+    },
+    {
+      "fieldname": "purchase_payment_methods",
+      "fieldtype": "Table MultiSelect",
+      "label": "Purchase Payment Methods",
+      "options": "POS User Purchase Method",
+      "description": "Leave empty to allow all eligible methods from the open drawer. Select methods to restrict supplier payouts for this cashier."
+    },
+    {
+      "fieldname": "orders_section",
+      "fieldtype": "Section Break",
+      "label": "Open orders and tables"
+    },
+    {
+      "fieldname": "can_view_open_orders",
+      "fieldtype": "Check",
+      "label": "View Open Orders",
+      "default": "1"
     },
     {
       "fieldname": "can_edit_open_orders",
@@ -232,21 +384,15 @@
       "default": "1"
     },
     {
-      "fieldname": "can_use_retail_documents",
-      "fieldtype": "Check",
-      "label": "Create Retail Material Requests and Purchase Invoices",
-      "default": "0"
-    },
-    {
-      "fieldname": "can_payout",
-      "fieldtype": "Check",
-      "label": "Record Expenses Without Approval",
-      "default": "0",
-      "description": "If disabled, POS expenses require an operation-specific manager approval code."
-    },
-    {
-      "fieldname": "rms_column_sales_section_1",
+      "fieldname": "rms_column_orders_section_1",
       "fieldtype": "Column Break"
+    },
+    {
+      "fieldname": "can_view_tables",
+      "fieldtype": "Check",
+      "label": "View Dining Tables",
+      "default": "1",
+      "in_list_view": 0
     },
     {
       "fieldname": "can_transfer_tables",
@@ -267,104 +413,9 @@
       "default": "1"
     },
     {
-      "fieldname": "rms_approval_section",
-      "fieldtype": "Section Break",
-      "label": "Discounts, returns and approvals"
-    },
-    {
-      "fieldname": "can_apply_manual_discount",
-      "fieldtype": "Check",
-      "label": "Apply Manual Discounts",
-      "default": "1"
-    },
-    {
-      "fieldname": "max_manual_discount_percent",
-      "fieldtype": "Percent",
-      "label": "Maximum Manual Discount (%)",
-      "default": "0",
-      "description": "Maximum discount this POS User can apply without approval. Larger discounts require authorization from a POS Manager.",
-      "depends_on": "eval:doc.can_apply_manual_discount"
-    },
-    {
-      "fieldname": "can_void_items",
-      "fieldtype": "Check",
-      "label": "Void Confirmed Items Without Approval",
-      "default": "0",
-      "description": "If disabled, this operation requires a different authorized manager’s fixed password or one-time code."
-    },
-    {
-      "fieldname": "can_void_waste",
-      "fieldtype": "Check",
-      "label": "Void Items as Waste Without Approval",
-      "default": "0",
-      "description": "If disabled, this operation requires a different authorized manager’s fixed password or one-time code.",
-      "depends_on": "eval:doc.can_void_items"
-    },
-    {
-      "fieldname": "rms_column_rms_approval_section_1",
-      "fieldtype": "Column Break"
-    },
-    {
-      "fieldname": "can_request_returns",
-      "fieldtype": "Check",
-      "label": "Returns Without Approval",
-      "default": "1",
-      "description": "If disabled, completing a return requires manager password or a one-time code."
-    },
-    {
-      "fieldname": "can_return_waste",
-      "fieldtype": "Check",
-      "label": "Return Items as Waste Without Approval",
-      "default": "0",
-      "description": "If disabled, this operation requires a different authorized manager’s fixed password or one-time code.",
-      "depends_on": "eval:doc.can_request_returns"
-    },
-    {
-      "fieldname": "discount_approval_section",
-      "fieldtype": "Section Break",
-      "label": "POS approval credentials",
-      "collapsible": 1,
-      "collapsible_depends_on": "eval:false"
-    },
-    {
-      "fieldname": "discount_approval_password",
-      "fieldtype": "Password",
-      "label": "Fixed POS Approval Password",
-      "description": "Separate encrypted approval password for discounts, voids and returns. This is not your sign-in password."
-    },
-    {
-      "fieldname": "scope_section",
-      "fieldtype": "Section Break",
-      "label": "Limit brands and order types",
-      "collapsible": 1,
-      "collapsible_depends_on": "eval:(doc.allowed_brands && doc.allowed_brands.length) || (doc.allowed_order_types && doc.allowed_order_types.length)"
-    },
-    {
-      "fieldname": "allowed_brands",
-      "fieldtype": "Table",
-      "label": "Allowed Brands",
-      "options": "POS User Brand",
-      "description": "Leave empty to allow all Brands available in the assigned Stores."
-    },
-    {
-      "fieldname": "purchase_payment_methods",
-      "fieldtype": "Table MultiSelect",
-      "label": "Purchase Payment Methods",
-      "options": "POS User Purchase Method",
-      "description": "Leave empty to allow all eligible methods from the open drawer. Select methods to restrict supplier payouts for this cashier."
-    },
-    {
-      "fieldname": "allowed_order_types",
-      "fieldtype": "Table",
-      "label": "Allowed Order Types",
-      "options": "POS User Order Type",
-      "description": "Leave empty to allow all Order Types available in the assigned Stores."
-    },
-    {
       "fieldname": "kitchen_section",
       "fieldtype": "Section Break",
-      "label": "Kitchen access",
-      "collapsible": 0
+      "label": "Kitchen"
     },
     {
       "fieldname": "can_access_kitchen",
@@ -374,22 +425,15 @@
       "description": "Also requires a POS Cashier, POS Manager, System Manager, or Kitchen Operator role."
     },
     {
-      "fieldname": "allowed_preparation_areas",
-      "fieldtype": "Table",
-      "label": "Allowed Preparation Areas",
-      "options": "POS User Preparation Area",
-      "description": "Leave empty to allow all Preparation Areas in the assigned Stores."
-    },
-    {
-      "fieldname": "rms_column_kitchen_section_1",
-      "fieldtype": "Column Break"
-    },
-    {
       "fieldname": "can_prepare_orders",
       "fieldtype": "Check",
       "label": "Start and Prepare Kitchen Orders",
       "default": "1",
       "description": "Restricts kitchen preparation actions. Starting or preparing tickets also requires the Kitchen Operator, POS Manager, or System Manager role."
+    },
+    {
+      "fieldname": "rms_column_kitchen_section_1",
+      "fieldtype": "Column Break"
     },
     {
       "fieldname": "can_pick_orders",
@@ -406,18 +450,53 @@
       "description": "Restricts cancellation acknowledgement. Acknowledging tickets also requires the Kitchen Operator, POS Manager, or System Manager role."
     },
     {
-      "fieldname": "permissions_section",
+      "fieldname": "scope_section",
       "fieldtype": "Section Break",
-      "label": "Effective account roles",
-      "collapsible": 1,
-      "collapsible_depends_on": "eval:false"
+      "label": "Limit to certain brands, order types or kitchens"
     },
     {
-      "fieldname": "roles_summary",
-      "fieldtype": "Small Text",
-      "label": "Assigned User Roles",
-      "read_only": 1,
-      "description": "Effective account roles. POS permissions can restrict access; they do not replace the required account roles."
+      "fieldname": "allowed_brands",
+      "fieldtype": "Table",
+      "label": "Allowed Brands",
+      "options": "POS User Brand",
+      "description": "Leave empty to allow all Brands available in the assigned Stores."
+    },
+    {
+      "fieldname": "allowed_preparation_areas",
+      "fieldtype": "Table",
+      "label": "Allowed Preparation Areas",
+      "options": "POS User Preparation Area",
+      "description": "Leave empty to allow all Preparation Areas in the assigned Stores."
+    },
+    {
+      "fieldname": "rms_column_scope_section_1",
+      "fieldtype": "Column Break"
+    },
+    {
+      "fieldname": "allowed_order_types",
+      "fieldtype": "Table",
+      "label": "Allowed Order Types",
+      "options": "POS User Order Type",
+      "description": "Leave empty to allow all Order Types available in the assigned Stores."
+    },
+    {
+      "fieldname": "credentials_tab",
+      "fieldtype": "Tab Break",
+      "label": "PIN and Approval Password"
+    },
+    {
+      "fieldname": "credentials_section",
+      "fieldtype": "Section Break"
+    },
+    {
+      "fieldname": "discount_approval_password",
+      "fieldtype": "Password",
+      "label": "Fixed POS Approval Password",
+      "description": "Separate encrypted approval password for discounts, voids and returns. This is not your sign-in password."
+    },
+    {
+      "fieldname": "rms_column_credentials_section_1",
+      "fieldtype": "Column Break"
     },
     {
       "fieldname": "pin_configured",
@@ -433,36 +512,6 @@
       "fieldtype": "Check",
       "read_only": 1,
       "no_copy": 1,
-      "default": "0"
-    },
-    {
-      "fieldname": "can_create_retail_items",
-      "label": "Create Retail Items",
-      "fieldtype": "Check",
-      "default": "0"
-    },
-    {
-      "fieldname": "can_return_without_invoice",
-      "label": "Return Without Original Invoice",
-      "fieldtype": "Check",
-      "default": "1"
-    },
-    {
-      "fieldname": "can_supervise_discounts",
-      "label": "Approve Discount Exceptions (Managers)",
-      "fieldtype": "Check",
-      "default": "1"
-    },
-    {
-      "fieldname": "can_maintain_retail_prices",
-      "fieldtype": "Check",
-      "label": "Maintain Retail Prices and Invoice Item Names",
-      "default": "0"
-    },
-    {
-      "fieldname": "is_authorizer",
-      "label": "Retail POS Authorizer",
-      "fieldtype": "Check",
       "default": "0"
     },
     {
