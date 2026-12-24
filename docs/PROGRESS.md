@@ -6,7 +6,11 @@ RMS no longer has table service, reservations, a kitchen display, kitchen ticket
 
 Checked on the development Master, which was backed up and migrated. The backend suite has only failures that existed before the change. Rolled-back transactions covered sales, drawer money, a return with and without an invoice, and closing shifts. In a headless browser the main Desk pages and the register opened without errors, and paying an expense and a drawer deposit worked with sample data. `retail_fast_checkout_browser.py` fails with and without this change, because it looks for a "Quick actions" button that only phones show.
 
-Remaining: the Slave needs this code and a migration soon; see [Decisions](DECISIONS.md). The sales reports still read only POS Order, so retail invoices do not appear in them. Three older reports (Cashier Session Reconciliation, POS Sales Summary and Product Sales Summary) do not open, because their folder names do not match their report names.
+Deployed to the development Slave the same day as commit `e42d233`, after a database backup, and migrated without errors. The print and checkout workers were restarted too: they run as separate user services, so restarting Supervisor does not reload them. Checked there: Desk pages and the register through a cashier link opened without errors, a rolled-back sale completed, and product and POS User changes arrived from the Master. The open shift was left open. `retail-dev2` was not migrated.
+
+The first change to the Administrator POS User stopped as a synchronization conflict. That user had removed permissions switched on, so the stored fingerprint no longer matched. Setting its Roles Summary on the Slave to the Master's previous value, which matched the event's own fingerprint, let the normal retry succeed. All other products, stores, categories and POS Users matched on both sites.
+
+Remaining: the sales reports still read only POS Order, so retail invoices do not appear in them. Three older reports (Cashier Session Reconciliation, POS Sales Summary and Product Sales Summary) do not open, because their folder names do not match their report names.
 
 ## 2026-12-24 — One menu, one header and one search window
 
