@@ -9,7 +9,7 @@
 
 ## 2026-12-24 — Readable invoice and shift numbers
 
-Each Store now has a required **Abbreviation**, 2 to 6 English letters or digits. Invoices, shifts and other records created at a branch are numbered like `MAADI-INV-24122026-0001`: the Store, the type, the date and that day's number. Records created earlier keep their old numbers.
+Each Store now has a required **Abbreviation**, 2 to 6 English letters or digits. Invoices, shifts and other records created at a branch are numbered like `MAADI-PSINV-24122026-0001`: the Store, the type, the date and that day's number. Records created earlier keep their old numbers.
 
 ## 2026-12-24 — Product cost is required and reaches the branches
 

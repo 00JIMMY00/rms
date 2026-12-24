@@ -1,6 +1,6 @@
 """Readable IDs for the documents a branch Slave creates and sends to its Master.
 
-`MAADI-INV-24122026-0001` reads as Store abbreviation, document type, creation date
+`MAADI-PSINV-24122026-0001` reads as Store abbreviation, document type, creation date
 and that day's number. Only the Slave uses this form, so its IDs cannot collide with
 the ones the Master creates for the same Store.
 """
@@ -11,9 +11,9 @@ from rms.order_naming import next_sequence
 from rms.streaming_policy import ERP_TRANSACTIONS, RMS_OPERATIONS, resolve_branch
 
 TYPE_CODES = {
-	"POS Opening Entry": "OPEN",
-	"POS Invoice": "INV",
-	"POS Closing Entry": "CLOSE",
+	"POS Opening Entry": "OPE",
+	"POS Invoice": "PSINV",
+	"POS Closing Entry": "CLO",
 	"Sales Invoice": "SINV",
 	"Stock Entry": "STE",
 	"Journal Entry": "JV",
@@ -24,7 +24,7 @@ TYPE_CODES = {
 	"Shift Expense": "EXP",
 	"Waste Entry": "WST",
 	"Table Reservation": "RES",
-	"Reservation Payment": "RPAY",
+	"Reservation Payment": "RP",
 }
 
 

@@ -80,7 +80,7 @@
       "label": "Abbreviation",
       "reqd": 1,
       "length": 6,
-      "description": "Starts the ID of every invoice and transaction this Store's branch creates, such as MAADI-INV-24122026-0001. Use 2 to 6 English letters or digits.",
+      "description": "Starts the ID of every invoice and transaction this Store's branch creates, such as MAADI-PSINV-24122026-0001. Use 2 to 6 English letters or digits.",
       "in_list_view": 1,
       "columns": 2
     },
@@ -308,5 +308,5 @@
     }
   ],
   "show_title_field_in_link": 1,
-  "modified": "2026-12-24 18:00:00.000000"
+  "modified": "2026-12-24 19:00:00.000000"
 }
