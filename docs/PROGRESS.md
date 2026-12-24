@@ -1,5 +1,11 @@
 # Progress
 
+## 2026-12-24 — One grid for the register
+
+The cart table or product tiles, the ticket and the top bar now share one 8px gutter, one corner radius and one ticket width, so the search ends where the cart does. The second "Ready to scan" message in Scan mode is gone.
+
+Checked on the development Slave in a headless browser at 1917, 1366, 1024 and 390px wide: edges align and nothing overflows sideways. Arabic and the night theme were not checked.
+
 ## 2026-12-24 — Document type codes follow ERPNext
 
 The readable IDs now use the codes of ERPNext's own series: `PSINV` for POS Invoice, `OPE` and `CLO` for POS Opening and Closing Entry, and `RP` for Reservation Payment. No document had been created with the earlier codes. The development Store's abbreviation is `WE113`.

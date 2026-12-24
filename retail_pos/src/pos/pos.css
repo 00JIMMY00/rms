@@ -138,6 +138,9 @@
   margin: 0;
   padding: 0;
   background: var(--fx-bg);
+  /* One gutter and one ticket width keep the top bar and the panels on the same grid. */
+  --rx-gap: 8px;
+  --rx-ticket-w: clamp(384px, 28vw, 440px);
 }
 
 /* Small controls */
@@ -183,10 +186,11 @@
 .rx-top {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--rx-gap);
   min-width: 0;
-  padding: 12px 16px;
+  padding: var(--rx-gap);
 }
+.rx-top-side { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: var(--rx-gap); width: var(--rx-ticket-w); }
 .rx-store {
   display: grid;
   flex: 0 1 auto;
@@ -285,17 +289,19 @@
 }
 .rx-modes {
   display: flex;
-  flex: none;
   gap: 2px;
   padding: 4px;
   border-radius: var(--rx-radius-lg);
   background: color-mix(in srgb, var(--fx-text) 7%, transparent);
+  flex: 1;
   & button {
     display: flex;
+    flex: 1;
     align-items: center;
+    justify-content: center;
     gap: 7px;
     height: 42px;
-    padding: 0 14px;
+    padding: 0 10px;
     border: 0;
     border-radius: var(--rx-radius);
     background: transparent;
@@ -332,12 +338,12 @@
 /* Selling stage */
 .rx-stage {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(348px, 30vw, 440px);
+  grid-template-columns: minmax(0, 1fr) var(--rx-ticket-w);
   grid-template-rows: minmax(0, 1fr);
+  gap: var(--rx-gap);
   min-height: 0;
-  padding: 0;
+  padding: 0 var(--rx-gap) var(--rx-gap);
   border: 0;
-  border-top: 1px solid var(--fx-line);
   border-radius: 0;
   background: transparent;
 }
@@ -351,16 +357,15 @@
   margin: 0;
   padding: 0;
   overflow: hidden;
-  border: 0;
-  border-inline-start: 1px solid var(--fx-line);
-  border-radius: 0;
+  border: 1px solid var(--fx-line);
+  border-radius: var(--rx-radius-lg);
   background: var(--fx-panel);
   box-shadow: none;
 }
 
 /* Product browser */
 .rx-browser { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.rx-browser-bar { display: flex; align-items: flex-start; gap: 8px; padding: 12px 16px 6px; }
+.rx-browser-bar { display: flex; align-items: flex-start; gap: var(--rx-gap); padding-bottom: 4px; }
 .rx-browser-tools { display: flex; flex: none; margin-inline-start: auto; }
 .rx-chips {
   display: flex;
@@ -396,15 +401,15 @@
 }
 .rx-shell .rx-chip:focus-visible { outline-offset: -3px; }
 .rx-result-count { flex: 1; margin: 0; line-height: 40px; color: var(--fx-muted); & b, & bdi { color: var(--fx-text); } }
-.rx-base-prices { margin: 4px 16px 0; color: var(--fx-warning); font-size: 13px; }
+.rx-base-prices { margin: 0 0 4px; color: var(--fx-warning); font-size: 13px; }
 .rx-products {
   display: grid;
   flex: 1;
   align-content: start;
-  gap: 12px;
+  gap: var(--rx-gap);
   min-height: 0;
   overflow: auto;
-  padding: 8px 16px 24px;
+  padding: 3px;
   scrollbar-color: var(--fx-scroll) transparent;
   overscroll-behavior: contain;
 }
@@ -528,7 +533,7 @@
 @media (hover: none) { .rx-favorite { opacity: .75; } }
 .rx-products.is-list {
   gap: 0;
-  margin: 8px 16px 16px;
+  margin: 0;
   padding: 0;
   border: 1px solid var(--fx-line);
   border-radius: var(--rx-radius-lg);
@@ -819,13 +824,13 @@
 }
 
 /* Scan mode: the configurable cart table */
-.rx-stage.is-scan { grid-template-columns: minmax(0, 1fr) clamp(330px, 27vw, 400px); overflow: hidden; }
+.rx-stage.is-scan { overflow: hidden; }
 .rx-table {
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  margin: 12px 16px 16px;
+  margin: 0;
   overflow: hidden;
   border: 1px solid var(--fx-line);
   border-radius: var(--rx-radius-lg);

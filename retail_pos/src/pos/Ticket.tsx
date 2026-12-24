@@ -187,11 +187,12 @@ export function TicketLines({ p, t, format, last, focusSearch }: {
 }
 
 /** Scan mode shows the item that just went in, large enough to confirm at arm's length. */
-export function LastItem({ p, t, format, last, focusSearch }: {
-  p: ShellProps; t: Translate; format: Format; last: Last; focusSearch(): void;
+export function LastItem({ p, t, format, last }: {
+  p: ShellProps; t: Translate; format: Format; last: Last;
 }) {
   const line = p.lines.find(row => row.id === last.id) || p.lines[p.lines.length - 1];
-  if (!line) return <EmptyTicket p={p} t={t} focusSearch={focusSearch} />;
+  // The cart table beside it already invites the first scan.
+  if (!line) return <div class="rx-last"><small>{t("The last item you add shows here.", "يظهر هنا آخر صنف تضيفه.")}</small></div>;
   const image = p.products.find(product => product.name === line.product)?.image;
   return (
     <div class="rx-last">

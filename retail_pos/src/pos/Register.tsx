@@ -239,6 +239,8 @@ export function Register({ p, t, format, tool, onTool }: {
             </div>
           )}
         </div>
+        {/* As wide as the ticket below, so the search ends where the items do. */}
+        <div class="rx-top-side">
         {!phone && <HeldMenu p={p} t={t} format={format} />}
         {!phone && <div class="rx-modes" role="group" aria-label={t("Selling mode", "وضع البيع")}>
           <button type="button" aria-pressed={!scanMode} onClick={() => setMode(false)}
@@ -253,6 +255,7 @@ export function Register({ p, t, format, tool, onTool }: {
         {phone && <button type="button" class={"rx-top-button rx-shift" + (p.shiftOpen ? " is-open" : "")} disabled={p.busy || p.allowed?.session === false}
           title={p.shiftActionLabel} onClick={() => p.onAction("session")}>
           <i aria-hidden="true" /><span>{p.shiftActionLabel}</span></button>}
+        </div>
       </header>
       {scanMode ? (
         <section class={"rx-stage is-scan sale-panel" + (p.returnMode ? " is-return" : "")}>
@@ -262,7 +265,7 @@ export function Register({ p, t, format, tool, onTool }: {
           </div>
           <div class="rx-ticket">
             {ticket.header}{ticket.context}
-            <LastItem p={p} t={t} format={format} last={last} focusSearch={focusSearch} />
+            <LastItem p={p} t={t} format={format} last={last} />
             {ticket.footer}
             {p.rowInspector && <div class="rx-inspector">{p.rowInspector}</div>}
           </div>
