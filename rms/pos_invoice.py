@@ -11,8 +11,15 @@ from rms.pos_rounding import POSInvoiceRoundingMixin
 class TreasuryAccountMixin:
     """Post tenders to the drawer that took them instead of the company-wide account."""
 
+    def accounts_settled(self):
+        """Consolidated and replicated invoices keep the accounts they were saved with."""
+        from arab_streaming.streaming.context import replay_source
+
+        # The receiving site does not keep is_consolidated, so check the replay too.
+        return bool(self.get("is_consolidated") or replay_source())
+
     def drawer(self):
-        if self.doctype == "Sales Invoice" and not self.get("is_consolidated"):
+        if self.doctype == "Sales Invoice" and not self.accounts_settled():
             # A copied or ordinary invoice does not belong to a drawer.
             self.rms_treasury = None
         return self.get("rms_treasury")
@@ -33,9 +40,9 @@ class TreasuryAccountMixin:
         drawer = self.drawer()
         if not drawer:
             return super().set_account_for_mode_of_payment()
+        settled = self.accounts_settled()
         for row in self.payments:
-            # Consolidation carries the account each POS Invoice was saved with.
-            if not (self.get("is_consolidated") and row.account):
+            if not (settled and row.account):
                 row.account = treasury.invoice_account(row.mode_of_payment, self.company, drawer)
         self.set_drawer_change_account()
 

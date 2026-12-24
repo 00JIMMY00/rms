@@ -158,6 +158,12 @@ class TestTreasuryCycle(unittest.TestCase):
 		self.assertEqual((self.balance(self.office_cash), self.balance(other)), (0, 0))
 		merged = frappe.get_doc("Sales Invoice", frappe.db.get_value("POS Invoice", sale.name, "consolidated_invoice"))
 		self.assertEqual((merged.rms_treasury, merged.account_for_change_amount), (self.drawers[0].name, drawer))
+		accounts = [row.account for row in merged.payments]
+		merged.is_consolidated = 0  # The Master receives the invoice without this flag.
+		with patch("arab_streaming.streaming.context.replay_source", return_value="branch"):
+			merged.set_account_for_mode_of_payment()
+		self.assertEqual((merged.rms_treasury, [row.account for row in merged.payments]), (self.drawers[0].name, accounts))
+		self.assertIn(drawer, accounts)
 		self.close(session, 740, 100, 100, deposit_amount=240)  # A retried close posts nothing more.
 		self.assertEqual(self.balance(drawer), 500)
 
