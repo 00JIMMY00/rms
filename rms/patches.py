@@ -142,3 +142,10 @@ def copy_item_barcodes_to_selling_products():
 	for item in frappe.get_all("Selling Product", filters={"item": ["is", "set"]}, pluck="item"):
 		if frappe.db.exists("Item", item):
 			mirror_item_barcodes(frappe.get_doc("Item", item), touch=False)
+
+
+def copy_item_valuation_rates_to_selling_products():
+	frappe.db.sql("""
+		update `tabSelling Product` product join `tabItem` item on item.name=product.item
+		set product.valuation_rate=item.valuation_rate where product.maintain_stock=1
+	""")

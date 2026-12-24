@@ -109,6 +109,7 @@ class TestRetailInventoryCycle(unittest.TestCase):
 			uom,
 			price,
 			1,
+			10,
 		)
 		self.product = frappe.get_doc("Selling Product", name)
 		self.item = frappe.get_doc("Item", self.product.item)

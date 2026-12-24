@@ -1,8 +1,8 @@
-"""Stock cost belongs to the Master; a Slave records quantities only.
+"""The Master values every document from a Slave with its own costs.
 
-A Slave never receives Item costs, so ERPNext cannot post a cost of goods sold
-there. The Master values every replicated document from its own ledger, and keeps
-the payable that the branch actually collected.
+A Slave posts its sales with the Item's Valuation Rate, which streams from the
+Master. That rate only lets the Slave post; the Master ignores the resulting
+costs, and keeps the payable that the branch actually collected.
 """
 
 import frappe
@@ -35,59 +35,10 @@ CONSOLIDATED_TOTALS = (
 )
 
 
-def is_slave():
-	return frappe.conf.get("arab_streaming_site_role") == "Slave"
-
-
 def receiving_from_slave():
 	from arab_streaming.streaming.context import replay_source
 
 	return bool(frappe.conf.get("arab_streaming_site_role") == "Master" and replay_source())
-
-
-def record_quantities_only(company, method=None):
-	"""Company before_validate: covers setup, streamed updates and manual edits."""
-	if is_slave():
-		company.enable_perpetual_inventory = 0
-
-
-def ensure_quantities_only():
-	"""Apply the rule to Slaves that already hold a Company.
-
-	ERPNext refuses this change once stock has moved, to protect the stock value in
-	the ledger. A Slave's stock value has no meaning, so write the setting directly.
-	"""
-	if not is_slave():
-		return
-	for name in frappe.get_all("Company", filters={"enable_perpetual_inventory": 1}, pluck="name"):
-		frappe.db.set_value("Company", name, "enable_perpetual_inventory", 0, update_modified=False)
-	for name in frappe.get_all("Company", pluck="name"):
-		accept_setting_in_checkpoint(name)
-
-
-def accept_setting_in_checkpoint(name):
-	"""Do not let our own change look like a local edit to the next Company event.
-
-	Only a checkpoint that matches the Company in everything else is refreshed, so a
-	real local edit still stops the event for review.
-	"""
-	from arab_streaming.protocol.codec import digest, snapshot, value_digest
-	from arab_streaming.streaming.guards import system_write
-
-	current = snapshot(frappe.get_doc("Company", name))
-	if "enable_perpetual_inventory" not in current:
-		return
-	before = digest(dict(current, enable_perpetual_inventory=1))
-	with system_write():
-		for state in frappe.get_all(
-			"Streaming Record State",
-			filters={"reference_doctype": "Company", "local_name": name, "local_digest": before},
-			pluck="name",
-		):
-			checkpoint = frappe.get_doc("Streaming Record State", state)
-			checkpoint.local_digest = digest(current)
-			checkpoint.local_value_digest = value_digest(current)
-			checkpoint.save(ignore_permissions=True)
 
 
 def value_on_master(doc, method=None):

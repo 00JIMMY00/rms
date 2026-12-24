@@ -328,7 +328,7 @@ def create_options(store, brand):
 
 
 @frappe.whitelist(methods=["POST"])
-def create_item(store, brand, title, category, uom, rate, maintain_stock=0):
+def create_item(store, brand, title, category, uom, rate, maintain_stock=0, valuation_rate=None):
 	from math import isfinite
 
 	options = create_options(store, brand)
@@ -355,6 +355,7 @@ def create_item(store, brand, title, category, uom, rate, maintain_stock=0):
 			"enabled": 1,
 			"selling_price": value,
 			"maintain_stock": frappe.utils.cint(maintain_stock),
+			"valuation_rate": frappe.utils.flt(valuation_rate),
 			"allow_negative_stock": 0,
 			"store_availability": [{"store": store}],
 		}

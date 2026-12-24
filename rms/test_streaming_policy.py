@@ -436,6 +436,21 @@ class TestRMSNativeClosingReplay(unittest.TestCase):
 		undo.assert_not_called()
 		self.assertEqual(validate.call_count, 3)
 
+	def test_branch_failure_text_never_blocks_a_retried_closing(self):
+		doc = frappe.get_doc(dict(doctype="POS Closing Entry", name="CLO", status="Submitted", error_message="<li>x"))
+		doc._doc_before_save = frappe._dict(error_message="x")
+		with (
+			patch("rms.streaming_closing.upstream_closing", return_value=True),
+			patch.object(doc, "validate_replica"),
+			patch("frappe.db.set_value") as write,
+		):
+			doc.before_update_after_submit()
+			self.assertIsNone(doc.error_message)
+			write.assert_called_once_with("POS Closing Entry", "CLO", "error_message", None, update_modified=False)
+			doc.error_message = "x"
+			doc.validate()
+			self.assertIsNone(doc.error_message)
+
 	def test_invoice_payable_uses_original_rounding_during_replay(self):
 		from rms.streaming_closing import preserve_invoice_rounding
 

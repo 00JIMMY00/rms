@@ -26,6 +26,7 @@
     "is_modifier",
     "can_be_sold_separately",
     "maintain_stock",
+    "valuation_rate",
     "allow_negative_stock",
     "barcodes_section",
     "barcodes",
@@ -156,6 +157,15 @@
       "in_list_view": 1,
       "columns": 2,
       "read_only_depends_on": "eval:!doc.__islocal"
+    },
+    {
+      "fieldname": "valuation_rate",
+      "fieldtype": "Currency",
+      "label": "Valuation Rate",
+      "description": "Cost of one unit. Branches receive it with the item.",
+      "non_negative": 1,
+      "depends_on": "eval:doc.maintain_stock",
+      "mandatory_depends_on": "eval:doc.maintain_stock"
     },
     {
       "fieldname": "allow_negative_stock",

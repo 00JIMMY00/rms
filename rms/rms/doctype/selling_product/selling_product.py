@@ -30,6 +30,7 @@ class SellingProduct(Document):
 
 	def validate(self):
 		self.validate_category()
+		self.validate_valuation_rate()
 		self.validate_item_ownership()
 		self.validate_default_warehouse()
 		self.validate_options_and_prices()
@@ -52,6 +53,7 @@ class SellingProduct(Document):
 				values,
 				update_modified=False,
 			)
+			self.sync_item_valuation_rate()
 			self.sync_item_barcodes()
 			self.sync_erpnext_prices()
 
@@ -100,7 +102,9 @@ class SellingProduct(Document):
 			if replay_source():
 				# The authenticated replay resolves this dependency before inserting
 				# the product. Reuse its identity; normal ownership/UOM checks follow.
-				frappe.get_doc("Item", self.item).check_permission("read")
+				item = frappe.get_doc("Item", self.item)
+				item.check_permission("read")
+				self.valuation_rate = item.valuation_rate
 				return
 			frappe.throw(_("The ERPNext Item is created automatically and cannot be selected manually."))
 
@@ -120,6 +124,7 @@ class SellingProduct(Document):
 				"item_group": category.item_group,
 				"stock_uom": self.uom,
 				"is_stock_item": 1 if self.maintain_stock else 0,
+				"valuation_rate": flt(self.valuation_rate) if self.maintain_stock else 0,
 				"is_sales_item": 1,
 				"is_purchase_item": 0,
 				"allow_negative_stock": int(bool(self.allow_negative_stock)),
@@ -139,6 +144,19 @@ class SellingProduct(Document):
 			frappe.throw(_("Select an enabled Product Category with an Item Group."))
 		# Menu navigation can change independently of the existing stock item's
 		# accounting classification. Category defaults still resolve at sale time.
+
+	def validate_valuation_rate(self):
+		"""Slaves post a sale with this cost, so a stock product cannot be saved without one."""
+		if self.maintain_stock and owns_valuation_rate() and flt(self.valuation_rate) <= 0:
+			frappe.throw(_("Enter a Valuation Rate for {0}. It is required when Maintain Stock is on.").format(self.title))
+
+	def sync_item_valuation_rate(self):
+		if not self.maintain_stock or not owns_valuation_rate():
+			return
+		item = frappe.get_doc("Item", self.item)
+		if flt(item.valuation_rate) != flt(self.valuation_rate):
+			# db_set publishes the Item, which carries the rate to the Slaves.
+			item.db_set("valuation_rate", flt(self.valuation_rate))
 
 	def validate_item_ownership(self):
 		if self.item and frappe.db.exists(
@@ -629,6 +647,26 @@ class SellingProduct(Document):
 		for row in self.modifier_groups:
 			if get_minimum_selections(row) > len(choices.get(row.modifier_group, set())):
 				frappe.throw(_("Minimum Selections cannot exceed the available choices on this product."))
+
+
+def owns_valuation_rate():
+	"""Costs are entered on the Master; a Slave only receives them."""
+	from arab_streaming.streaming.context import replay_source
+
+	return frappe.conf.get("arab_streaming_site_role") != "Slave" and not replay_source()
+
+
+def mirror_item_valuation_rate(item, method=None):
+	"""Item on_update: show the Item's rate on its product, on either site."""
+	product = frappe.db.get_value(
+		"Selling Product", {"item": item.name, "maintain_stock": 1}, ["name", "title", "valuation_rate"], as_dict=True
+	)
+	if not product or flt(product.valuation_rate) == flt(item.valuation_rate):
+		return
+	if owns_valuation_rate() and flt(item.valuation_rate) <= 0:
+		frappe.throw(_("Enter a Valuation Rate for {0}. It is required when Maintain Stock is on.").format(product.title))
+	# The product's own copy does not stream, so this publishes nothing.
+	frappe.db.set_value("Selling Product", product.name, "valuation_rate", item.valuation_rate)
 
 
 def mirror_item_barcodes(item, method=None, touch=True):

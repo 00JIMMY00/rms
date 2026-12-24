@@ -31,48 +31,8 @@ class TestStreamingCosting(unittest.TestCase):
 		with conf, replay:
 			return method(*args)
 
-	def test_only_a_slave_company_stops_costing_stock(self):
-		for name, expected in (("Slave", 0), ("Master", 1), (None, 1)):
-			company = Doc(enable_perpetual_inventory=1)
-			self.run_as(name, None, costing.record_quantities_only, company)
-			self.assertEqual(company.enable_perpetual_inventory, expected)
-
-	def test_migration_corrects_existing_slaves_only(self):
-		for name, calls in (("Slave", 1), ("Master", 0), (None, 0)):
-			with (
-				patch("frappe.get_all", return_value=["C"]),
-				patch("frappe.db.set_value") as write,
-				patch.object(costing, "accept_setting_in_checkpoint") as accept,
-			):
-				self.run_as(name, None, costing.ensure_quantities_only)
-			self.assertEqual((write.call_count, accept.call_count), (calls, calls))
-
-	def test_only_our_own_change_is_accepted_in_the_checkpoint(self):
-		from arab_streaming.protocol.codec import digest
-
-		current = dict(doctype="Company", name="C", abbr="C", enable_perpetual_inventory=0)
-		checkpoint = Doc(name="S", saved=0)
-		checkpoint.save = lambda **options: setattr(checkpoint, "saved", checkpoint.saved + 1)
-		for stored, saved in ((dict(current, enable_perpetual_inventory=1), 1), (dict(current, abbr="X"), 0)):
-			checkpoint.saved = 0
-			with (
-				patch("arab_streaming.protocol.codec.snapshot", return_value=current),
-				patch("frappe.get_doc", return_value=checkpoint),
-				patch(
-					"frappe.get_all",
-					side_effect=lambda *args, **options: ["S"]
-					if options["filters"]["local_digest"] == digest(stored)  # noqa: B023
-					else [],
-				),
-			):
-				costing.accept_setting_in_checkpoint("C")
-			self.assertEqual(checkpoint.saved, saved)
-			if saved:
-				self.assertEqual(checkpoint.local_digest, digest(current))
-
 	def test_hooks_are_registered(self):
 		events = frappe.get_hooks("doc_events")
-		self.assertIn("rms.streaming_costing.record_quantities_only", events["Company"]["before_validate"])
 		for doctype in ("Sales Invoice", "Stock Entry"):
 			self.assertIn("rms.streaming_costing.value_on_master", events[doctype]["before_validate"])
 			self.assertIn(

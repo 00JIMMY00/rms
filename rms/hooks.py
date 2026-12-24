@@ -69,7 +69,7 @@ website_route_rules = [
 scheduler_events = {"cron": {"* * * * *": ["rms.print_queue.recover", "rms.checkout_queue.recover"]}}
 
 setup_wizard_success = "rms.streaming_policy.ensure_deletion_defaults"
-after_migrate = ["rms.receipt_format.install", "rms.api.retail_inventory.install_fields", "arab_streaming.onboarding.install_defaults", "rms.setup.ensure_treasury_fields", "rms.setup.ensure_streaming_reference_roles", "rms.setup.ensure_stock_type_translation", "rms.setup.ensure_pos_roles", "rms.branding.apply_branding", "rms.analytics.install.ensure_analytics", "rms.streaming_policy.ensure_defaults", "rms.streaming_policy.ensure_deletion_defaults", "rms.streaming_targets.install", "rms.streaming_costing.ensure_quantities_only"]
+after_migrate = ["rms.receipt_format.install", "rms.api.retail_inventory.install_fields", "arab_streaming.onboarding.install_defaults", "rms.setup.ensure_treasury_fields", "rms.setup.ensure_streaming_reference_roles", "rms.setup.ensure_stock_type_translation", "rms.setup.ensure_pos_roles", "rms.branding.apply_branding", "rms.analytics.install.ensure_analytics", "rms.streaming_policy.ensure_defaults", "rms.streaming_policy.ensure_deletion_defaults", "rms.streaming_targets.install"]
 after_install = ["rms.receipt_format.install", "rms.api.retail_documents.install", "rms.api.retail_inventory.install_fields", "rms.setup.ensure_retail_invoice_fields", "arab_streaming.onboarding.install_defaults", "rms.setup.ensure_treasury_fields", "rms.setup.ensure_streaming_reference_roles", "rms.setup.ensure_stock_type_translation", "rms.branding.apply_branding", "rms.streaming_policy.ensure_defaults", "rms.streaming_policy.ensure_deletion_defaults", "rms.streaming_targets.install"]
 
 # Native controllers generate prices, audit journals and print jobs locally.
@@ -78,6 +78,8 @@ arab_streaming_local_doctypes = ["Approval Challenge", "Print Dispatch Job", "RM
 # The RMS release contains ERPNext, Arab Streaming and RMS only.
 arab_streaming_local_fields = {
 	"POS Return": ["approval_challenge"],
+	# A copy of the linked Item's rate, which streams with the Item.
+	"Selling Product": ["valuation_rate"],
 	"Company": [
 		"default_employee_advance_account", "default_expense_claim_payable_account",
 		"default_payroll_payable_account", "custom_hr_damage_component",
@@ -116,8 +118,6 @@ doc_events = {**rms_sync_doc_events, "POS Closing Entry": {
 }, "Stock Entry": {
 	"before_validate": "rms.streaming_costing.value_on_master",
 	"before_update_after_submit": "rms.streaming_costing.keep_master_values",
-}, "Company": {
-	"before_validate": "rms.streaming_costing.record_quantities_only",
 }}
 for _dt in ("Material Request", "Quotation", "Sales Order", "Delivery Note", "Sales Invoice", "Purchase Order", "Purchase Receipt", "Purchase Invoice", "Payment Entry"):
 	_events = doc_events.setdefault(_dt, {})
@@ -133,7 +133,7 @@ doc_events["Payment Entry"]["before_cancel"] = ([_payment_cancel] if isinstance(
 doc_events["POS Order"] = {**doc_events.get("POS Order", {}), "on_update": "rms.table_service.finish_reservation"}
 
 _item_update = doc_events.setdefault("Item", {}).get("on_update", [])
-doc_events["Item"]["on_update"] = ([_item_update] if isinstance(_item_update, str) else list(_item_update)) + ["rms.rms.doctype.selling_product.selling_product.mirror_item_barcodes"]
+doc_events["Item"]["on_update"] = ([_item_update] if isinstance(_item_update, str) else list(_item_update)) + ["rms.rms.doctype.selling_product.selling_product.mirror_item_valuation_rate", "rms.rms.doctype.selling_product.selling_product.mirror_item_barcodes"]
 
 from rms.naming import TITLE_MASTERS as _rms_title_masters
 

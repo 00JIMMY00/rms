@@ -24,6 +24,7 @@ export function CreateRetailItem({
     [category, setCategory] = useState(""),
     [uom, setUom] = useState("");
   const [rate, setRate] = useState(""),
+    [cost, setCost] = useState(""),
     [stock, setStock] = useState(true),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
@@ -58,6 +59,7 @@ export function CreateRetailItem({
           uom,
           rate,
           maintain_stock: Number(stock),
+          valuation_rate: stock ? cost : 0,
         })
       );
     } catch (e) {
@@ -136,6 +138,20 @@ export function CreateRetailItem({
           />
           {t("Maintain stock", "تتبع المخزون")}
         </label>
+        {stock && (
+          <label>
+            {t("Valuation rate (unit cost)", "سعر التقييم (تكلفة الوحدة)")}
+            <input
+              class="input"
+              required
+              type="number"
+              min="0.01"
+              step="any"
+              value={cost}
+              onInput={(e) => setCost(e.currentTarget.value)}
+            />
+          </label>
+        )}
         {error && <p role="alert">{error}</p>}
         <button class="button primary" disabled={busy || !options}>
           {t("Create item", "إنشاء صنف")}

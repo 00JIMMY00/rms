@@ -37,7 +37,19 @@ class RMSPOSClosingEntry(POSClosingEntry):
 
 	def before_update_after_submit(self):
 		if upstream_closing(self):
+			self.drop_branch_error()
 			self.validate_replica()
+
+	def drop_branch_error(self):
+		"""A failed attempt at the branch is not a Master error.
+
+		ERPNext refuses to change this text after submission, so a closing that failed
+		once and was retried could otherwise never be updated here.
+		"""
+		previous = self.get_doc_before_save()
+		if previous and previous.error_message:
+			frappe.db.set_value(self.doctype, self.name, "error_message", None, update_modified=False)
+		self.error_message = None
 
 	def validate_replica(self):
 		opening = linked("POS Opening Entry", self.pos_opening_entry)
@@ -66,6 +78,7 @@ class RMSPOSClosingEntry(POSClosingEntry):
 
 	def validate(self):
 		if upstream_closing(self):
+			self.error_message = None
 			self.validate_replica()
 		else:
 			super().validate()

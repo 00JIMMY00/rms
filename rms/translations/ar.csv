@@ -1727,3 +1727,5 @@ Cash moved to the main safe or collected from customers during an open shift is 
 Open the POS from this computer's cashier link,افتح نقطة البيع من رابط الكاشير الخاص بهذا الجهاز
 "Each cashier computer has its own link, which selects its drawer and receipt printer. Use the shortcut saved on this computer, or ask a manager for the link.",لكل جهاز كاشير رابط خاص يحدد الدرج وطابعة الإيصالات. استخدم الاختصار المحفوظ على هذا الجهاز، أو اطلب الرابط من المدير.
 The links are under POS Configuration on the Store:,الروابط موجودة في إعدادات نقاط البيع في الفرع:
+Enter a Valuation Rate for {0}. It is required when Maintain Stock is on.,أدخل سعر التقييم للمنتج {0}. هذا السعر مطلوب عند تفعيل متابعة المخزون.
+Cost of one unit. Branches receive it with the item.,تكلفة الوحدة الواحدة. تصل إلى الفروع مع الصنف.
