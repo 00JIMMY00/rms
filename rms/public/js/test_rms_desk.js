@@ -85,7 +85,7 @@ async function testLanguageSwitch() {
  context.window.location.reload=()=>{reloads++;};
  context.frappe.call=async options=>{requests.push(options);return {message:{language:options.args.language}};};
  context.frappe.msgprint=()=>{messages++;};
- shell.active=true;shell.changingLanguage=false;shell.setSearchOpen=()=>{};
+ shell.active=true;shell.changingLanguage=false;
  context.frappe.boot.lang='en';
  await shell.switchLanguage();
  assert.equal(requests[0].method,'rms.interface_preferences.set_language');

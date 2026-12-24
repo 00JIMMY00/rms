@@ -80,28 +80,6 @@ body.rms-management .rms-management-sidebar {
   color: var(--rms-muted);
   margin-bottom: 10px;
 }
-.rms-nav-search-wrap > svg {
-  width: 15px;
-  height: 15px;
-  stroke: var(--rms-muted);
-  top: 11px;
-}
-.rms-nav-search-wrap input {
-  height: 37px;
-  background: var(--rms-control);
-  border: 1px solid var(--rms-border);
-  border-radius: 10px;
-  color: var(--rms-text);
-  font-size: 11px;
-  padding-inline-start: 31px;
-}
-.rms-nav-search-wrap input::placeholder {
-  color: var(--rms-muted);
-}
-.rms-nav-search-wrap input:focus {
-  border-color: #93b07d;
-  box-shadow: 0 0 0 3px #c9dfa52b;
-}
 .rms-management-links {
   gap: 8px;
   padding: 0 2px 16px;
@@ -306,35 +284,6 @@ body.rms-management .navbar form[role="search"] {
 body.rms-management .navbar .search-bar {
   max-width: 440px;
   margin-inline: 16px;
-}
-body.rms-management .navbar #navbar-search {
-  height: 40px;
-  padding-inline: 37px 104px;
-  border-radius: 11px;
-  border: 1px solid transparent;
-  background: var(--rms-control);
-  font-size: 12px;
-}
-body.rms-management .navbar #navbar-search:focus {
-  background: var(--rms-panel);
-  border-color: #c2d3b3;
-  box-shadow: 0 0 0 3px #cee1af30;
-}
-.rms-search-shortcut {
-  position: absolute;
-  inset-inline-end: 9px;
-  top: 10px;
-  padding: 3px 5px;
-  border: 1px solid var(--rms-border);
-  border-radius: 4px;
-  background: var(--rms-panel);
-  color: var(--rms-muted);
-  pointer-events: none;
-  white-space: nowrap;
-}
-.rms-global-search-toggle,
-.rms-global-search-backdrop {
-  display: none;
 }
 body.rms-management .navbar .nav-item {
   margin-inline-start: 12px;
@@ -1009,17 +958,8 @@ body.rms-management .dropdown-menu .dropdown-item {
   .rms-management-link {
     min-height: 41px;
   }
-  .rms-nav-search-wrap input {
-    font-size: 16px;
-  }
   .rms-studio-hero h1 {
     font-size: 29px;
-  }
-  .rms-search-shortcut {
-    display: none;
-  }
-  body.rms-management .navbar #navbar-search {
-    padding-inline-end: 12px;
   }
 }
 @media (max-width: 900px) {
@@ -1075,61 +1015,6 @@ body.rms-management .dropdown-menu .dropdown-item {
   }
   body.rms-management .rms-management-toggle {
     margin-inline-end: 8px;
-  }
-  body.rms-management .rms-global-search-toggle {
-    display: grid;
-    place-items: center;
-    width: 34px;
-    height: 34px;
-    flex: 0 0 auto;
-    border: 0;
-    border-radius: 10px;
-    background: var(--rms-control);
-    color: var(--rms-text);
-  }
-  .rms-global-search-toggle svg {
-    width: 18px;
-    height: 18px;
-  }
-  body.rms-management.rms-global-search-open > .main-section > .sticky-top {
-    z-index: 1045;
-  }
-  body.rms-management.rms-global-search-open
-    .navbar
-    .navbar-collapse
-    > form[role="search"] {
-    display: flex;
-    position: fixed;
-    top: 74px;
-    inset-inline: 12px;
-    width: auto;
-    max-width: none;
-    padding: 8px;
-    border: 1px solid var(--rms-border);
-    border-radius: 14px;
-    background: var(--rms-panel);
-    box-shadow: 0 10px 30px #17322526;
-  }
-  body.rms-management.rms-global-search-open .navbar .search-bar {
-    max-width: none;
-    width: 100%;
-    margin: 0;
-  }
-  body.rms-management.rms-global-search-open .navbar #navbar-search {
-    height: 44px;
-    font-size: 16px;
-    border-radius: 9px;
-  }
-  body.rms-management.rms-global-search-open
-    .rms-global-search-backdrop:not([hidden]) {
-    position: fixed;
-    z-index: 1040;
-    display: block;
-    inset: 68px 0 0;
-    width: 100%;
-    height: calc(100dvh - 68px);
-    border: 0;
-    background: #17312440;
   }
   body.rms-management .awesomplete > ul {
     max-height: calc(100dvh - 160px);
@@ -1293,10 +1178,6 @@ body.rms-management .dropdown-menu .dropdown-item {
   .rms-management-account {
     min-height: 50px;
   }
-  .rms-nav-search-wrap input {
-    height: 40px;
-    font-size: 16px;
-  }
   body.rms-management .form-control {
     font-size: 16px;
   }
@@ -1364,10 +1245,6 @@ body.rms-management .dropdown-menu .dropdown-item {
   display: flex;
   overflow-x: auto;
 }
-.rms-search-shortcut {
-  font-size: 9px;
-  line-height: 1.3;
-}
 @media (max-width: 1199px) {
   .rms-studio-shortcuts .rms-studio-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1432,15 +1309,6 @@ body.rms-management .dropdown-menu .dropdown-item {
     display: none;
   }
 }
-.rms-record-context {
-  display: block;
-  margin-bottom: 5px;
-  color: var(--rms-muted);
-  font-size: 9px;
-  letter-spacing: 0.06em;
-  line-height: 1.3;
-  text-transform: uppercase;
-}
 .rms-workspace-studio .number-widget-box:focus-visible,
 .rms-workspace-studio .shortcut-widget-box:focus-visible {
   outline: 3px solid #a5bf78;
@@ -1459,15 +1327,10 @@ body.rms-management .dropdown-menu .dropdown-item {
     min-height: 38px;
   }
 }
-/* Use the space above a phone keyboard for drawers and command suggestions. */
+/* Use the space above a phone keyboard for the drawer. */
 @media (max-width: 1199px) {
   body.rms-management .rms-management-sidebar {
     height: calc(var(--rms-visible-height, 100dvh) - 28px);
-  }
-}
-@media (max-width: 600px) {
-  body.rms-management.rms-global-search-open .awesomplete > ul {
-    max-height: max(96px, calc(var(--rms-visible-height, 100dvh) - 155px));
   }
 }
 /* Selected tabs and featured cards stay legible on their light backgrounds. */

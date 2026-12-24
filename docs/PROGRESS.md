@@ -1,5 +1,21 @@
 # Progress
 
+## 2026-12-24 — One menu, one header and one search window
+
+The desk frame is reorganised:
+
+- **Menu:** full height, with Search and New at the top. The module filter is gone; the Workspace tab of the search window replaces it.
+- **Header:** one 52px bar with the location and global tools, then the page title and its actions. The title bar stays in view while scrolling, so Save is always reachable.
+- **Search window** (`rms_search.js`): opens with Ctrl/⌘ K or G. Tabs for documents, lists, reports, workspaces and actions, with full keyboard control. Items, products, customers and suppliers are found by part of their name and shown by name. It uses Frappe's own permission-checked calls. The Frappe search box in the header is hidden.
+- **Forms:** white and flat, with rounded tabs that stay in view (the open tab in lime), sections divided by a line, switches in rows level with the fields, and "Required" in words. Tables and dialogs keep small checkboxes; tables keep the asterisk.
+- **Side panel** (`rms_form_layout.js`): each user's choice to hide it is remembered in that browser.
+
+This replaces the section cards described in the two entries below. The new frame rules are in `rms_shell.css`, loaded after the older desk styles.
+
+Checked on the development Master in a headless browser: search, keyboard, New, panel memory, scrolling, 20 forms, a list, a tree, a report and settings at 1500px, forms at 390px and 900px, right-to-left layout and dark colours. No page errors. The Arabic wording was not checked on screen in a full Arabic session. `node rms/public/js/test_*.js` passes, including the new `test_rms_search.js`.
+
+Remaining: the Slave needs this code.
+
 ## 2026-12-24 — The form layout covers the whole system
 
 Every form now uses the layout described below, including ERPNext and Frappe forms such as Item, Sales Invoice, Company and System Settings: tabs in a bar, each titled section as a card, and dashboard sections such as Connections in the same cards. `rms_form_experience.js` tags each form when it loads, so new DocTypes get it without a list. An untitled section continues the card above it, unless that card is collapsed. Fields and tabs of ERPNext and Frappe forms are not moved.

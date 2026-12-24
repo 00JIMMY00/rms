@@ -21,16 +21,15 @@
 			this.compact = window.matchMedia("(max-width: 1199px)");
 			this.drawerOpen = false;
 			this.expandedGroups = new Set();
-			this.query = "";
 			this.collapsed = false;
 			this.viewportWidth = window.innerWidth;
 			this.studio = window.RMSWorkspaceStudio ? new window.RMSWorkspaceStudio(this) : null;
 			try { this.collapsed = localStorage.getItem(this.storageKey()) === "1"; } catch (_) {}
-			this.onRoute = () => { this.closeAccountMenu(); this.studio?.reset(); this.setSearchOpen(false); this.setDrawerOpen(false); this.scheduleSync(); };
+			this.onRoute = () => { this.closeAccountMenu(); this.studio?.reset(); window.RMSSearch?.close(); this.setDrawerOpen(false); this.scheduleSync(); };
 			frappe.router?.on?.("change", this.onRoute);
 			this.onResize = () => {
-				// A phone keyboard changes height; keep the workspace search usable.
-				if (this.viewportWidth !== window.innerWidth) { this.closeAccountMenu(); this.setDrawerOpen(false); this.setSearchOpen(false); }
+				// A phone keyboard changes only the height; keep the open menu.
+				if (this.viewportWidth !== window.innerWidth) { this.closeAccountMenu(); this.setDrawerOpen(false); }
 				this.viewportWidth = window.innerWidth;
 				this.updateVisibleViewport();
 				this.scheduleSync();
@@ -118,13 +117,14 @@
 			if (!navbar || !frappe.boot?.user) return false;
 			if (this.sidebar?.isConnected && this.toggle?.isConnected) return true;
 			this.closeAccountMenu(); this.sidebar?.remove(); this.toggle?.remove(); this.backdrop?.remove();
-			this.searchToggle?.remove(); this.searchBackdrop?.remove(); this.languageItem?.remove();
+			this.searchToggle?.remove(); this.languageItem?.remove();
 			document.getElementById("rms-desk-search")?.remove();
 			this.sidebar = document.createElement("aside");
 			this.sidebar.id = "rms-management-sidebar";
 			this.sidebar.className = "rms-management-sidebar";
 			const icon = name => window.RMSWorkspaceStudio?.icon(name) || menuIcon;
-			this.sidebar.innerHTML = `<div class="rms-management-brand"><a href="/app" class="rms-management-home"><img src="/assets/rms/images/rms-mark.svg" alt="" width="36" height="36"><span><strong>RMS<span class="rms-brand-dot">.</span></strong><small data-rms-label="Business suite"></small></span></a><button type="button" class="rms-sidebar-collapse">${collapseIcon}</button></div><div class="rms-management-nav-head"><span data-rms-label="YOUR WORKSPACE"></span><label class="rms-nav-search-wrap">${icon('search')}<input type="search" data-rms-nav-search autocomplete="off"></label></div><nav class="rms-management-links"></nav><div class="rms-management-nav-footer"><button type="button" class="rms-management-account"><span class="rms-account-avatar"></span><span class="rms-account-meta"><strong></strong><small data-rms-label="My account"></small></span><span aria-hidden="true">···</span></button></div>`;
+			const shortcut = frappe.utils.is_mac?.() ? "⌘ K" : "Ctrl K";
+			this.sidebar.innerHTML = `<div class="rms-management-brand"><a href="/app" class="rms-management-home"><img src="/assets/rms/images/rms-mark.svg" alt="" width="36" height="36"><span><strong>RMS<span class="rms-brand-dot">.</span></strong><small data-rms-label="Business suite"></small></span></a><button type="button" class="rms-sidebar-collapse">${collapseIcon}</button></div><div class="rms-management-nav-head"><button type="button" class="rms-nav-search" data-rms-search="all">${icon('search')}<span data-rms-label="Search"></span><kbd>${shortcut}</kbd></button><button type="button" class="rms-nav-new" data-rms-search="actions">${icon('plus')}<span data-rms-label="New"></span></button></div><nav class="rms-management-links"></nav><div class="rms-management-nav-footer"><button type="button" class="rms-management-account"><span class="rms-account-avatar"></span><span class="rms-account-meta"><strong></strong><small data-rms-label="My account"></small></span><span aria-hidden="true">···</span></button></div>`;
 			this.backdrop = document.createElement("button");
 			this.backdrop.type = "button";
 			this.backdrop.className = "rms-management-backdrop";
@@ -153,15 +153,9 @@
 			});
 			this.toggle.addEventListener("click", () => this.toggleNavigation());
 			this.sidebar.querySelector(".rms-sidebar-collapse").addEventListener("click", () => this.toggleNavigation());
-			this.search = this.sidebar.querySelector("[data-rms-nav-search]");
-			this.search.value = this.query;
-			this.search.addEventListener("input", () => {
-				this.query = this.search.value.trim().toLocaleLowerCase(); this.signature = null; this.sync();
-			});
-			this.search.addEventListener("keydown", event => {
-				if (event.key === "ArrowDown") { event.preventDefault(); this.sidebar.querySelector(".rms-management-links a")?.focus(); }
-			});
 			this.sidebar.addEventListener("click", event => {
+				const search = event.target.closest("[data-rms-search]");
+				if (search) { this.setDrawerOpen(false); window.RMSSearch?.open(search.dataset.rmsSearch); return; }
 				const group = event.target.closest("[data-rms-group]");
 				if (group) {
 					const name = group.dataset.rmsGroup;
@@ -251,49 +245,14 @@
 		}
 
 		mountSearch(navbar) {
-			const form = navbar.querySelector('form[role="search"]');
-			if (!form) return;
-			for (const hint of navbar.querySelectorAll(".rms-search-shortcut")) hint.remove();
-			this.searchForm = form; form.id = "rms-global-search-panel";
+			// Below desktop width the menu is closed, so the header carries its own search button.
 			this.searchToggle = document.createElement("button"); this.searchToggle.type = "button";
 			this.searchToggle.className = "rms-global-search-toggle";
 			this.searchToggle.innerHTML = window.RMSWorkspaceStudio?.icon("search") || menuIcon;
-			this.searchToggle.setAttribute("aria-controls", form.id);
-			const actions = navbar.querySelector(".navbar-collapse > .navbar-nav");
-			actions?.prepend(this.searchToggle);
-			this.searchToggle.addEventListener("click", () => { this.setDrawerOpen(false); this.setSearchOpen(!this.searchOpen, true); });
-			this.searchBackdrop = document.createElement("button"); this.searchBackdrop.type = "button";
-			this.searchBackdrop.className = "rms-global-search-backdrop"; this.searchBackdrop.tabIndex = -1;
-			this.searchBackdrop.hidden = true; document.body.append(this.searchBackdrop);
-			this.searchBackdrop.addEventListener("click", () => this.setSearchOpen(false, true));
-			if (!navbar.rmsSearchDismissBound) {
-				navbar.rmsSearchDismissBound = true;
-				navbar.addEventListener("click", event => {
-					if (event.target.closest(".dropdown-notifications,.dropdown-navbar-user,.dropdown-help,.navbar-home")) this.setSearchOpen(false);
-				}, true);
-			}
-			this.searchHint = document.createElement("kbd"); this.searchHint.className = "rms-search-shortcut"; this.searchHint.textContent = "⌘ / Ctrl G";
-			form.querySelector(".search-bar")?.append(this.searchHint);
-		}
-
-		updateSearch() {
-			const input = document.getElementById("navbar-search");
-			if (input && this.active) {
-				input.placeholder = __("Search RMS…"); input.setAttribute("aria-label", __("Search RMS…"));
-			}
-			if (this.searchToggle) {
-				this.searchToggle.setAttribute("aria-label", __("Search RMS…"));
-				this.searchToggle.setAttribute("aria-expanded", String(Boolean(this.searchOpen)));
-			}
-			this.searchBackdrop?.setAttribute("aria-label", __("Close search"));
-		}
-
-		setSearchOpen(open, focus = false) {
-			this.searchOpen = Boolean(open && this.active && window.innerWidth <= 600);
-			document.body.classList.toggle("rms-global-search-open", this.searchOpen);
-			if (this.searchBackdrop) this.searchBackdrop.hidden = !this.searchOpen;
-			this.updateSearch();
-			if (focus) requestAnimationFrame(() => (open ? document.getElementById("navbar-search") : this.searchToggle)?.focus({preventScroll:true}));
+			this.searchToggle.setAttribute("aria-label", __("Search"));
+			this.searchToggle.setAttribute("aria-haspopup", "dialog");
+			this.searchToggle.addEventListener("click", () => window.RMSSearch?.open());
+			navbar.querySelector(".navbar-collapse > .navbar-nav")?.prepend(this.searchToggle);
 		}
 
 		mountLanguage(navbar) {
@@ -332,7 +291,7 @@
 			if (this.hasUnsavedChanges()) {
 				frappe.msgprint(__("Save or discard your changes before switching language.")); return;
 			}
-			this.changingLanguage = true; this.updateLanguage(); this.setSearchOpen(false);
+			this.changingLanguage = true; this.updateLanguage();
 			try {
 				const language = (frappe.boot.lang || "en").split("-")[0] === "ar" ? "en" : "ar";
 				await frappe.call({method: "rms.interface_preferences.set_language", type: "POST", args: {language}, freeze: true, freeze_message: __("Switching language…")});
@@ -345,14 +304,13 @@
 
 		renderNavigation(pages, active) {
 			const locale = frappe.boot.lang || "en";
-			const signature = JSON.stringify([locale, this.query, active, pages.map(page => [page.name, page.title, page.parent_page, page.public, page.icon])]);
+			const signature = JSON.stringify([locale, active, pages.map(page => [page.name, page.title, page.parent_page, page.public, page.icon])]);
 			if (signature === this.signature) return;
 			this.signature = signature;
 			for (const element of this.sidebar.querySelectorAll("[data-rms-label]")) element.textContent = __(element.dataset.rmsLabel);
 			this.sidebar.setAttribute("aria-label", __("Management navigation"));
 			this.backdrop.setAttribute("aria-label", __("Close navigation"));
-			this.search.placeholder = __("Find a module");
-			this.search.setAttribute("aria-label", __("Find a module"));
+			for (const button of this.sidebar.querySelectorAll("[data-rms-search]")) button.title = button.querySelector("span").textContent;
 			const nav = this.sidebar.querySelector(".rms-management-links");
 			nav.setAttribute("aria-label", __("Workspaces"));
 			const names = new Set(pages.map(page => page.name));
@@ -362,15 +320,6 @@
 				if (!children.has(parent)) children.set(parent, []);
 				children.get(parent).push(page);
 			}
-			const matched = new Set(pages.filter(page => `${this.label(page)} ${page.name} ${page.module || ""}`.toLocaleLowerCase().includes(this.query)).map(page => page.name));
-			const visible = new Set(matched);
-			for (const page of pages) if (matched.has(page.name)) {
-				let parent = page.parent_page;
-				const seen = new Set([page.name]);
-				while (names.has(parent) && !seen.has(parent)) {
-					seen.add(parent); visible.add(parent); parent = pages.find(row => row.name === parent)?.parent_page;
-				}
-			}
 			const visited = new Set();
 			const activeAncestors = new Set();
 			let activeParent = pages.find(page => page.name === active)?.parent_page;
@@ -378,8 +327,8 @@
 				activeAncestors.add(activeParent); activeParent = pages.find(page => page.name === activeParent)?.parent_page;
 			}
 			const fragment = document.createDocumentFragment();
-			const append = (page, host, ancestorMatch = false) => {
-				if (visited.has(page.name) || (this.query && !ancestorMatch && !visible.has(page.name))) return;
+			const append = (page, host) => {
+				if (visited.has(page.name)) return;
 				visited.add(page.name);
 				const group = document.createElement("div"); group.className = "rms-nav-group";
 				const row = document.createElement("div"); row.className = "rms-nav-row";
@@ -403,12 +352,11 @@
 				toggle.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 8 4 4 4-4"/></svg>';
 				toggle.setAttribute("aria-controls", nested.id);
 				toggle.setAttribute("aria-label", __("Show sections in {0}", [this.label(page)]));
-				const activeChild = activeAncestors.has(page.name);
-				if (activeChild || (this.query && visible.has(page.name))) this.expandedGroups.add(page.name);
+				if (activeAncestors.has(page.name)) this.expandedGroups.add(page.name);
 				const open = this.expandedGroups.has(page.name);
 				toggle.setAttribute("aria-expanded", String(open)); nested.hidden = !open;
 				row.append(toggle); group.append(nested);
-				for (const child of descendants) append(child, nested, ancestorMatch || matched.has(page.name));
+				for (const child of descendants) append(child, nested);
 			};
 			const roots = children.get("") || [];
 			const sections = new Map();
@@ -425,7 +373,7 @@
 			}
 			if (!fragment.childNodes.length) {
 				const empty = document.createElement("p"); empty.className = "rms-nav-empty";
-				empty.textContent = pages.length ? __("No matching workspaces") : __("No workspaces available"); fragment.append(empty);
+				empty.textContent = __("No workspaces available"); fragment.append(empty);
 			}
 			nav.replaceChildren(fragment);
 		}
@@ -439,12 +387,10 @@
 			document.body.classList.toggle("rms-management-workspace", this.active && state.workspace);
 			document.body.classList.toggle("rms-workspace-editing", this.active && state.workspace && frappe.workspace?.is_read_only === false);
 			document.body.classList.toggle("rms-nav-collapsed", this.collapsed);
-			if (!this.active) { this.closeAccountMenu(); this.setDrawerOpen(false); this.setSearchOpen(false); }
+			if (!this.active) { this.closeAccountMenu(); this.setDrawerOpen(false); window.RMSSearch?.close(); }
 			this.sidebar.inert = !this.active || (this.compact.matches && !this.drawerOpen);
 			this.renderNavigation(pages, this.activeWorkspace(pages, state));
 			this.studio?.sync(state, pages, this.activeWorkspace(pages, state));
-			this.decorateRecordHeader(state);
-			this.updateSearch();
 			this.updateLanguage();
 			this.updateControls();
 			if (changed) requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
@@ -468,21 +414,8 @@
 			}
 		}
 
-		decorateRecordHeader(state) {
-			if (!state.active || state.workspace) return;
-			const page = window.cur_page && frappe.pages?.[window.cur_page];
-			const element = page?.page?.wrapper?.[0] || document.querySelector('.page-container:not([style*="display: none"])');
-			const host = element?.querySelector('.page-head .title-area > div');
-			if (!host) return;
-			let context = host.querySelector('.rms-record-context');
-			if (!context) { context = document.createElement('span'); context.className = 'rms-record-context'; host.prepend(context); }
-			const label = state.route[0]?.toLowerCase() === 'query-report' ? __('Reports & analytics')
-				: state.route[0] === 'Form' ? __(state.route[1] || 'Management') : __('Business records');
-			if (context.textContent !== label) context.textContent = label;
-		}
-
 		toggleNavigation() {
-			if (this.compact.matches) { this.setSearchOpen(false); return this.setDrawerOpen(!this.drawerOpen, true); }
+			if (this.compact.matches) return this.setDrawerOpen(!this.drawerOpen, true);
 			this.collapsed = !this.collapsed;
 			try { localStorage.setItem(this.storageKey(), this.collapsed ? "1" : "0"); } catch (_) {}
 			this.sync(); window.dispatchEvent(new Event("resize"));
@@ -496,20 +429,13 @@
 			if (this.sidebar) this.sidebar.inert = !this.active || (this.compact.matches && !this.drawerOpen);
 			if (this.toggle) this.updateControls();
 			if (focus) {
-				if (this.drawerOpen) requestAnimationFrame(() => { if (this.drawerOpen) this.search?.focus({ preventScroll: true }); });
+				if (this.drawerOpen) requestAnimationFrame(() => { if (this.drawerOpen) this.sidebar.querySelector("[data-rms-search]")?.focus({ preventScroll: true }); });
 				else this.toggle?.focus({ preventScroll: true });
 			}
 		}
 
 		handleKey(event) {
 			if (this.accountMenu && this.handleAccountKey(event)) return true;
-			const modal = document.querySelector(".modal.show, .modal.in");
-			if (!modal && this.active && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "g") {
-				this.setDrawerOpen(false); this.setSearchOpen(true, true); return false;
-			}
-			if (this.searchOpen && !modal && event.key === "Escape") {
-				this.setSearchOpen(false, true); return false;
-			}
 			if (!this.drawerOpen || !this.compact.matches) return false;
 			if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "g") { this.setDrawerOpen(false); return false; }
 			if (document.querySelector(".modal.show, .modal.in")) return false;

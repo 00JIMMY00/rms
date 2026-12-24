@@ -1,0 +1,203 @@
+/* The search window opened from the menu, the header or Ctrl/⌘ K. */
+.rms-search {
+  --s-panel: var(--rms-panel, #fff);
+  --s-text: var(--rms-text, #253e34);
+  --s-muted: var(--rms-muted, #647468);
+  --s-border: var(--rms-border, #e2e7dd);
+  --s-hover: var(--rms-hover, #f1f5e8);
+  width: min(680px, calc(100vw - 24px));
+  max-width: none;
+  height: min(600px, calc(var(--rms-visible-height, 100dvh) - 24px));
+  max-height: none;
+  margin: min(9vh, 80px) auto auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--s-border);
+  border-radius: 18px;
+  background: var(--s-panel);
+  color: var(--s-text);
+  box-shadow: 0 30px 90px #12281f45;
+}
+.rms-search[open] {
+  display: flex;
+  flex-direction: column;
+}
+.rms-search::backdrop {
+  background: #12281f73;
+}
+.rms-search svg {
+  flex: 0 0 auto;
+  width: 17px;
+  height: 17px;
+}
+.rms-search-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 14px 10px 20px;
+  color: var(--s-muted);
+}
+[dir="rtl"] .rms-search-head {
+  padding: 14px 20px 10px 14px;
+}
+.rms-search-head input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 34px;
+  padding: 0;
+  border: 0 !important;
+  outline: 0;
+  background: none;
+  box-shadow: none !important;
+  color: var(--s-text);
+  font-size: 15px;
+}
+.rms-search-head input::placeholder {
+  color: var(--s-muted);
+}
+.rms-search-close {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--s-text);
+}
+.rms-search-close:hover {
+  background: var(--s-hover);
+}
+.rms-search-tabs {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 4px;
+  padding: 0 12px 12px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--s-border);
+  scrollbar-width: none;
+}
+.rms-search-tabs button {
+  flex: 0 0 auto;
+  padding: 7px 12px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--s-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.rms-search-tabs button:hover {
+  color: var(--s-text);
+}
+.rms-search-tabs button[aria-selected="true"] {
+  background: var(--rms-citrus, #d8ec86);
+  color: #1f3a2c;
+  font-weight: 600;
+}
+.rms-search-results {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 6px 12px 14px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.rms-search-results h3 {
+  margin: 14px 12px 6px;
+  color: var(--s-muted);
+  font-size: 12px;
+  font-weight: 550;
+}
+.rms-search-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 38px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  font-size: 13px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+.rms-search-row[aria-selected="true"] {
+  background: var(--s-hover);
+}
+.rms-search-row svg {
+  color: var(--s-muted);
+}
+.rms-search-label,
+.rms-search-row small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rms-search-label {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.rms-search-row small {
+  flex: 0 1 auto;
+  max-width: 50%;
+  color: var(--s-muted);
+  font-size: 12px;
+}
+.rms-search-wait {
+  margin: 14px 12px 0;
+  color: var(--s-muted);
+  font-size: 12px;
+}
+.rms-search-empty {
+  margin: 0;
+  padding: 48px 20px;
+  color: var(--s-muted);
+  font-size: 13px;
+  text-align: center;
+}
+.rms-search-foot {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 18px;
+  padding: 11px 20px;
+  border-top: 1px solid var(--s-border);
+  color: var(--s-muted);
+  font-size: 11px;
+}
+.rms-search-foot span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.rms-search-foot span:last-child {
+  margin-inline-start: auto;
+}
+.rms-search-foot kbd {
+  min-width: 20px;
+  margin-inline-start: 2px;
+  padding: 2px 5px;
+  border: 1px solid var(--s-border);
+  border-radius: 5px;
+  background: none;
+  color: var(--s-text);
+  box-shadow: none;
+  font: inherit;
+  text-align: center;
+}
+.rms-search button:focus-visible {
+  outline: 2px solid #a5c467;
+  outline-offset: 1px;
+}
+@media (max-width: 767px), (pointer: coarse) {
+  .rms-search {
+    margin-top: 12px;
+  }
+  .rms-search-head input {
+    font-size: 16px;
+  }
+  .rms-search-row {
+    min-height: 44px;
+  }
+  .rms-search-foot {
+    display: none;
+  }
+}

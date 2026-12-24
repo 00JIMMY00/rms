@@ -38,11 +38,6 @@ body.rms-management .rms-management-sidebar {
 .rms-sidebar-collapse svg, .rms-management-toggle svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .rms-management-nav-head { flex: 0 0 auto; padding: 19px 5px 8px; }
 .rms-management-nav-head > span { display: block; margin-bottom: 10px; color: #89a88c; font-size: 9px; font-weight: 650; letter-spacing: .13em; }
-.rms-nav-search-wrap { position: relative; display: block; width: 100%; margin: 0; }
-.rms-nav-search-wrap > svg { position: absolute; width: 13px; height: 13px; top: 11px; inset-inline-start: 10px; fill: none; stroke: #96b098; stroke-width: 1.5; pointer-events: none; }
-.rms-nav-search-wrap input { width: 100%; height: 35px; padding: 0 8px; padding-inline-start: 30px; border: 1px solid #acc79c30; border-radius: 7px; outline: none; background: #afc7a60b; color: #eef5e8; font-size: 11px; }
-.rms-nav-search-wrap input::placeholder { color: #89a58b; }
-.rms-nav-search-wrap input:focus { border-color: #9bb77d; box-shadow: 0 0 0 2px #afca7b25; }
 .rms-management-links { display: flex; flex: 1 1 0; flex-direction: column; gap: 3px; min-height: 0; margin-top: 4px; padding: 2px 0 15px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #56725b transparent; }
 .rms-nav-group { flex: 0 0 auto; min-width: 0; }
 .rms-nav-row { position: relative; display: flex; align-items: center; min-width: 0; }
@@ -84,7 +79,6 @@ body.rms-management #navbar-breadcrumbs li { min-width: 0; }
 body.rms-management .navbar form[role="search"] { flex: 1 1 auto; max-width: 480px; min-width: 0; margin-inline: auto; }
 body.rms-management .navbar .search-bar { width: 100%; min-width: 0; margin: 0 18px; }
 body.rms-management .navbar .search-bar .awesomplete { width: 100%; min-width: 0; }
-body.rms-management .navbar #navbar-search { width: 100%; min-width: 0; height: 36px; padding-inline-start: 34px; border: 1px solid var(--rms-border); border-radius: 8px; background: var(--rms-control); color: var(--rms-text); font-size: 11px; }
 body.rms-management .navbar .search-icon { inset-inline-start: 12px; inset-inline-end: auto; margin-inline: 0; }
 body.rms-management .navbar .nav-link { color: var(--rms-muted); }
 body.rms-management .navbar .nav-link:hover { color: var(--rms-text); }
@@ -212,12 +206,10 @@ body.rms-management .datepickers-container, body.rms-management .datepicker { co
  .rms-workspace-link-label, .rms-management-nav-footer a { font-size: 12px; }
  .rms-nav-children .rms-workspace-link-label { font-size: 11px; }
  .rms-nav-group-toggle { height: 36px; }
- .rms-nav-search-wrap input { height: 39px; font-size: 14px; }
 }
 @media (max-width: 767px) {
  body.rms-management .navbar > .container { padding-inline: 12px; }
  body.rms-management .navbar .search-bar { margin-inline: 4px; }
- body.rms-management .navbar #navbar-search { font-size: 16px; }
  body.rms-management .navbar .navbar-nav .vertical-bar { display: none !important; }
  body.rms-management .navbar .navbar-nav .nav-link { padding-inline: 8px; }
  body.rms-management .rms-management-toggle { margin-inline-end: 8px; }
@@ -239,7 +231,6 @@ body.rms-management .datepickers-container, body.rms-management .datepicker { co
 }
 @media (pointer: coarse) {
  body.rms-management .form-control { font-size: 16px; }
- .rms-nav-search-wrap input { font-size: 16px; }
  .rms-management-link, .rms-management-nav-footer a { min-height: 42px; }
  body.rms-management .btn:not(.btn-xs) { min-height: 38px; }
 }

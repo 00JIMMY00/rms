@@ -1,4 +1,4 @@
-/* Every form in the system: tabs in a bar, then each titled section as its own card. */
+/* Every form in the system: tabs in a rounded bar, then titled sections divided by a line. */
 body.rms-management .rms-form .layout-main-section,
 body.rms-management .rms-form .std-form-layout,
 body.rms-management .rms-form .std-form-layout > .form-layout,
@@ -51,21 +51,38 @@ body.rms-management .rms-form .std-form-layout > .form-layout > .form-page {
   outline: 3px solid #a5c467;
   outline-offset: 2px;
 }
-.rms-form .form-section {
-  margin-block: 0 16px !important;
-  padding: 20px 22px !important;
-  border: 1px solid var(--rms-border) !important;
-  border-radius: 15px;
-  background: var(--rms-panel);
-  scroll-margin-block-start: 100px;
+.rms-form .form-section,
+.rms-form .form-page .form-dashboard-section {
+  margin: 0 !important;
+  padding: 22px 0 !important;
+  border: 0 !important;
+  border-top: 1px solid var(--rms-border) !important;
+  border-radius: 0;
+  background: none;
+  scroll-margin-block-start: 120px;
 }
-.rms-form .form-section .section-head {
-  margin-bottom: 16px;
+.rms-form .form-section .section-head,
+.rms-form .form-page .form-dashboard-section .section-head {
+  margin-bottom: 14px;
   padding: 0;
   color: var(--rms-text);
-  font-size: 14px;
-  font-weight: 650;
+  font-size: 15px;
+  font-weight: 600;
   line-height: 1.6;
+}
+/* A closed section is one compact, clickable line. */
+.rms-form .form-page .section-head.collapsed {
+  margin: -8px 0;
+  padding: 0;
+}
+.rms-form .form-page .section-head.collapsible:hover {
+  color: var(--rms-forest);
+}
+[data-theme="dark"] .rms-form .form-page .section-head.collapsible:hover {
+  color: var(--rms-citrus);
+}
+.rms-form .form-page .form-dashboard-section .section-body {
+  padding: 0;
 }
 .rms-form .form-section .section-body {
   gap: 12px 0;
@@ -74,50 +91,45 @@ body.rms-management .rms-form .std-form-layout > .form-layout > .form-page {
   min-width: 0;
 }
 .rms-form .form-section .frappe-control {
-  margin-bottom: 16px;
+  margin-bottom: 14px;
 }
-.rms-form .control-label {
-  font-size: 12px;
-  line-height: 1.7;
+body.rms-management .rms-form .frappe-control .control-label {
+  margin-bottom: 6px;
   color: var(--rms-text);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
 }
 .rms-form .frappe-control .help-box {
   color: var(--rms-muted);
-  font-size: 11px;
-  line-height: 1.7;
-  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.6;
+  margin-top: 5px;
 }
 .rms-form .form-control,
 .rms-form .like-disabled-input {
-  min-height: 38px;
-  border: 1px solid var(--rms-border);
-  border-radius: 9px;
+  min-height: 36px;
+  border: 1px solid #d3dacd;
+  border-radius: 11px;
 }
-.rms-form .form-control:focus {
+body.rms-management .rms-form .form-control {
+  border-color: #d3dacd;
+  background: var(--rms-panel);
+}
+[data-theme="dark"] body.rms-management .rms-form :is(.form-control, .like-disabled-input) {
+  border-color: var(--rms-border);
+}
+body.rms-management .rms-form .form-control:focus {
   border-color: #7ca56b;
   box-shadow: 0 0 0 3px #a3c66b22;
 }
-.rms-form .like-disabled-input {
-  background: var(--rms-hover);
-}
-.rms-form .input-area .checkbox {
-  padding: 8px 0;
-  margin: 0;
-}
-.rms-form .input-area .checkbox label {
-  display: flex;
-  align-items: start;
-  gap: 9px;
-  line-height: 1.7;
-}
-.rms-form .input-area .checkbox input {
-  margin-inline: 0;
-  margin-top: 4px;
-  flex-shrink: 0;
+body.rms-management .rms-form :is(.like-disabled-input, .form-control:disabled, .form-control[readonly]) {
+  border-color: var(--rms-border);
+  background: var(--rms-control);
 }
 .rms-form .form-grid {
   border: 1px solid var(--rms-border);
-  border-radius: 11px;
+  border-radius: 13px;
 }
 .rms-form .grid-heading-row {
   background: var(--rms-hover);
@@ -130,9 +142,7 @@ body.rms-management .rms-form .std-form-layout > .form-layout > .form-page {
 }
 @media (max-width: 767px) {
   .rms-form .form-section {
-    padding: 17px 14px !important;
-    border-radius: 13px;
-    scroll-margin-block-start: 82px;
+    padding: 18px 0 !important;
   }
   .rms-form .form-section .section-body {
     flex-direction: column;
@@ -153,15 +163,6 @@ body.rms-management .rms-form .std-form-layout > .form-layout > .form-page {
     min-width: 540px;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .rms-form .form-section {
-    scroll-behavior: auto;
-  }
-}
-.rms-form .form-section .section-head.collapsed {
-  margin-bottom: 0;
-}
-
 .rms-printed-slip {
   display: grid;
   justify-items: center;
@@ -304,55 +305,65 @@ body.rms-management .rms-form .std-form-layout > .form-layout > .form-page {
   object-fit: contain;
 }
 
-/* Tabs sit in their own bar above the section cards. */
+/* Tabs stay in view while a long form scrolls under them. The open tab is a rounded pill. */
 body.rms-management .rms-form .form-tabs-list {
-  padding: 8px;
-  margin-bottom: 16px;
-  border: 1px solid var(--rms-border);
-  border-radius: 14px;
+  position: sticky;
+  z-index: 4;
+  top: calc(var(--navbar-height) + 73px);
+  margin-bottom: 0;
+  padding: 0 0 4px;
+  border: 0;
+  border-radius: 0;
+  background: var(--rms-canvas);
 }
 body.rms-management .rms-form .form-tabs-list .form-tabs {
-  gap: 6px;
+  flex-wrap: nowrap;
+  gap: 4px;
+  padding: 5px;
+  overflow-x: auto;
+  border: 1px solid var(--rms-border);
+  border-radius: 14px;
+  background: var(--rms-panel);
+  scrollbar-width: none;
 }
 body.rms-management .rms-form .form-tabs-list .form-tabs .nav-item {
+  flex: 0 0 auto;
   margin: 0;
 }
 body.rms-management .rms-form .form-tabs-list .form-tabs .nav-link {
+  /* Keeps the hidden helper text inside the scrolling row of tabs. */
+  position: relative;
   margin: 0;
-  padding: 9px 16px;
+  padding: 7px 15px;
   border: 0;
-  border-radius: 9px;
-}
-.rms-form .form-section .frappe-control {
-  margin-bottom: 8px;
-}
-/* Fields start on the same line as their section heading. */
-.rms-form .form-page .form-section .form-column:first-child {
-  padding-inline-start: 0;
-}
-.rms-form .form-page .form-section .form-column:last-child {
-  padding-inline-end: 0;
-}
-.rms-form .like-disabled-input {
-  padding: 8px 10px;
+  border-radius: 10px;
+  background: none;
+  font-size: 13px;
+  font-weight: 500;
   line-height: 20px;
+  white-space: nowrap;
 }
-.rms-form .attached-file .btn {
-  display: inline-flex;
-  align-items: center;
+body.rms-management .rms-form .form-tabs-list .form-tabs .nav-link:hover {
+  background: var(--rms-hover);
+  color: var(--rms-text);
 }
-@media (max-width: 767px) {
-  .rms-form-guide {
-    flex-direction: column;
-    align-items: flex-start;
-  }
+body.rms-management .rms-form .form-tabs-list .form-tabs .nav-link.active {
+  background: var(--rms-citrus);
+  color: #1f3a2c !important;
+  font-weight: 600;
 }
 /* A tab bar whose only tab is hidden would leave an empty strip. */
 .rms-form .form-tabs-list:not(:has(.nav-item:not(.hide))) {
   display: none;
 }
-/* An untitled section continues the open card above it, covering that card's bottom edge.
-   Up to two hidden sections may sit between them; a collapsed card is never continued. */
+/* The first section follows the tabs or the page title directly. */
+.rms-form .form-page > .form-section.visible-section:not(.visible-section ~ .visible-section),
+.rms-form .tab-pane > .form-section.visible-section:not(.visible-section ~ .visible-section),
+.rms-form .form-page .form-dashboard-section:not(.hide-control):not(.form-dashboard-section:not(.hide-control) ~ .form-dashboard-section) {
+  border-top: 0 !important;
+}
+/* An untitled section continues the open one above it, so no line is drawn between them.
+   Up to two hidden sections may sit in between; a closed section is never continued. */
 .rms-form
   :is(
     .form-section.visible-section:not(:has(> .section-head.collapsed)),
@@ -362,33 +373,194 @@ body.rms-management .rms-form .form-tabs-list .form-tabs .nav-link {
       + .form-section:not(.visible-section)
   )
   + .visible-section:not(:has(> .section-head)) {
-  position: relative;
-  margin-block-start: -32px !important;
-  border-block-start: 0 !important;
-  border-start-start-radius: 0;
-  border-start-end-radius: 0;
+  padding-top: 0 !important;
+  border-top: 0 !important;
 }
 .rms-form .form-page .form-section > .section-body:first-child {
   margin-top: 0;
 }
-/* Connections, charts and other dashboard sections are cards too. */
-.rms-form .form-page .form-dashboard-section {
-  margin-block-end: 16px;
-  padding: 20px 22px;
+/* Both columns share the page's outer edges. */
+.rms-form .form-page .form-section .form-column:first-child {
+  padding-inline-start: 0;
+}
+.rms-form .form-page .form-section .form-column:last-child {
+  padding-inline-end: 0;
+}
+.rms-form .like-disabled-input {
+  padding: 7px 10px;
+  line-height: 20px;
+}
+.rms-form .attached-file .btn {
+  display: inline-flex;
+  align-items: center;
+}
+
+/* "Required" in words, in forms and dialogs. Tables keep Frappe's short asterisk. */
+body.rms-management .frappe-control .control-label.reqd::after {
+  content: "Required";
+  display: inline-block;
+  margin-inline-start: 6px;
+  padding: 0 6px;
+  border-radius: 7px;
+  background: #eef1ea;
+  color: #55675a;
+  font-size: 11px;
+  font-weight: 550;
+  line-height: 18px;
+}
+html[lang^="ar"] body.rms-management .frappe-control .control-label.reqd::after {
+  content: "إجباري";
+}
+body.rms-management .frappe-control.has-error .control-label.reqd::after {
+  background: #fbe4e1;
+  color: #9d2c20;
+}
+[data-theme="dark"] body.rms-management .frappe-control .control-label.reqd::after {
+  background: var(--rms-control);
+  color: var(--rms-muted);
+}
+
+/* Yes/no fields are switches in a row of the same height as a text field.
+   Table cells and multi-select lists keep small checkboxes. */
+.rms-form .form-page .frappe-control[data-fieldtype="Check"]:not(.grid-row *) .checkbox {
+  margin: 0;
+}
+.rms-form .form-page .frappe-control[data-fieldtype="Check"]:not(.grid-row *) .checkbox > label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 36px;
+  margin: 0;
+  padding: 6px 12px;
   border: 1px solid var(--rms-border);
-  border-radius: 15px;
-  background: var(--rms-panel);
+  border-radius: 11px;
+  background: var(--rms-control);
+  cursor: pointer;
 }
-.rms-form .form-page .form-dashboard-section .section-head {
-  margin-bottom: 12px;
-  padding: 0;
+.rms-form .form-page .frappe-control[data-fieldtype="Check"]:not(.grid-row *) .checkbox > label:hover {
+  border-color: #c3d0b8;
+}
+.rms-form .form-page .frappe-control[data-fieldtype="Check"]:not(.grid-row *) .label-area {
+  color: var(--rms-text);
   font-size: 13px;
-  font-weight: 650;
-  line-height: 1.6;
+  line-height: 20px;
 }
-.rms-form .form-page .form-dashboard-section .section-head.collapsed {
-  margin-bottom: 0;
+.rms-form .form-page .frappe-control[data-fieldtype="Check"]:not(.grid-row *) :is(.input-area, .disp-area):empty {
+  display: none;
 }
-.rms-form .form-page .form-dashboard-section .section-body {
-  padding: 0;
+.rms-form .form-page .frappe-control[data-fieldtype="Check"]:not(.grid-row *) input[type="checkbox"] {
+  display: block;
+  flex: 0 0 auto;
+  width: 34px !important;
+  height: 20px;
+  margin: 0 !important;
+  border: 0;
+  border-radius: 20px;
+  background: #cbd4c6;
+  box-shadow: none;
+  cursor: pointer;
+}
+.rms-form .form-page .frappe-control[data-fieldtype="Check"]:not(.grid-row *) input[type="checkbox"]::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  inset-inline-start: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px #12281f40;
+}
+.rms-form .form-page .frappe-control[data-fieldtype="Check"]:not(.grid-row *) input[type="checkbox"]:checked {
+  background: #2f7d5b;
+}
+.rms-form .form-page .frappe-control[data-fieldtype="Check"]:not(.grid-row *) input[type="checkbox"]:checked::before {
+  inset-inline-start: 16px;
+}
+.rms-form .form-page .frappe-control[data-fieldtype="Check"]:not(.grid-row *) input[type="checkbox"]:focus-visible {
+  outline: 2px solid #a5c467;
+  outline-offset: 2px;
+}
+.rms-form .form-page .frappe-control[data-fieldtype="Check"]:not(.grid-row *) input[type="checkbox"]:disabled {
+  opacity: 0.5;
+}
+.rms-form .form-page .frappe-control[data-fieldtype="Check"]:not(.grid-row *) .checkbox > label:has(:disabled) {
+  cursor: default;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rms-form .form-page .frappe-control[data-fieldtype="Check"] input[type="checkbox"]::before {
+    transition: inset-inline-start 0.14s ease;
+  }
+}
+/* Beside labelled fields, a column that starts with a switch drops by one label height,
+   so the first row lines up; the switches after it stay close together. */
+@media (min-width: 768px) {
+  .rms-form
+    .form-page
+    .form-section:has(
+      > .section-body > .form-column > form > .frappe-control:not([data-fieldtype="Check"], .hide-control)
+    )
+    > .section-body
+    > .form-column
+    > form
+    > .frappe-control[data-fieldtype="Check"]:not(.hide-control, .frappe-control:not(.hide-control) ~ *) {
+    padding-top: 26px;
+  }
+}
+
+/* The panel beside a form: one bordered card that the header button hides. */
+@media (min-width: 992px) {
+  .rms-form .layout-side-section:has(.form-sidebar) {
+    flex: 0 0 250px;
+    width: 250px;
+    max-width: 250px;
+    padding: 0;
+    margin-inline-end: 22px;
+  }
+  .rms-form .layout-side-section .form-sidebar {
+    padding: 14px;
+    border: 1px solid var(--rms-border);
+    border-radius: 16px;
+    background: var(--rms-panel);
+  }
+  .rms-form .layout-main-section-wrapper {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    padding: 0;
+  }
+  .rms-form .layout-main {
+    flex-wrap: nowrap;
+  }
+}
+@media (max-width: 767px) {
+  .rms-form-guide {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  body.rms-management .rms-form .form-tabs-list {
+    position: relative;
+    top: auto;
+  }
+  body.rms-management .rms-form .form-page .form-section .form-column + .form-column {
+    margin-top: 0 !important;
+    padding-top: 0 !important;
+    border-top: 0 !important;
+  }
+}
+/* Consecutive switches read as one list. */
+.rms-form .form-page .form-column > form > .frappe-control[data-fieldtype="Check"] {
+  margin-bottom: 8px;
+}
+.rms-form .form-page .form-column > form > .frappe-control[data-fieldtype="Check"]:has(+ .frappe-control:not([data-fieldtype="Check"])) {
+  margin-bottom: 14px;
+}
+[data-theme="dark"] .rms-form .form-page .frappe-control[data-fieldtype="Check"]:not(.grid-row *) input[type="checkbox"]:not(:checked) {
+  background: #4a6155;
+}
+/* Screen-reader hints of link fields must not widen the page. */
+.rms-form .awesomplete > .visually-hidden {
+  inset-inline-start: 0;
 }
