@@ -6,6 +6,10 @@
 
 Not included: mid-shift transfers to the main safe and customer receipts, because those records do not stream to the Master. The page says so on the Master.
 
+Checked live: a cash sale on the Slave appeared on the Master in 5 seconds and a shift close in 22 seconds, with the main safe updated. Checked in English and Arabic.
+
+The development Slave's time zone is UTC and the Master's is Africa/Cairo, so shift times from the Slave show two hours early.
+
 ## 2026-12-24 — Treasuries and cashier devices
 
 Each cashier drawer and main safe is now a **Treasury** with its own cash account. **Store → POS Configuration** lists the cashier computers, each with a link, a drawer and an optional printer. This replaces POS Printer Links. A shift belongs to the drawer of the link it was opened from, starts from the cash the last shift left, and hands cash to the main safe at close. Count differences post to a short and over account.

@@ -174,7 +174,7 @@ class RMSDrawerBalances {
     if (drawer.cashier)
       rows.push(row(live ? __("Cashier") : __("Last cashier"), `<bdi>${this.esc(drawer.cashier)}</bdi>`));
     if (drawer.since)
-      rows.push(row(live ? __("Opened") : __("Closed"), this.time(drawer.since)));
+      rows.push(row(live ? __("Opened At") : __("Closed At"), this.time(drawer.since)));
     if (live) {
       rows.push(row(__("Opening cash"), this.money(drawer.opening, currency)));
       rows.push(row(__("Cash movement"), this.money(drawer.movement, currency)));
