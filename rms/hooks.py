@@ -69,7 +69,7 @@ website_route_rules = [
 scheduler_events = {"cron": {"* * * * *": ["rms.print_queue.recover", "rms.checkout_queue.recover"]}}
 
 setup_wizard_success = "rms.streaming_policy.ensure_deletion_defaults"
-after_migrate = ["rms.receipt_format.install", "rms.api.retail_inventory.install_fields", "arab_streaming.onboarding.install_defaults", "rms.setup.ensure_treasury_fields", "rms.setup.ensure_streaming_reference_roles", "rms.setup.ensure_stock_type_translation", "rms.setup.ensure_pos_roles", "rms.branding.apply_branding", "rms.analytics.install.ensure_analytics", "rms.streaming_policy.ensure_defaults", "rms.streaming_policy.ensure_deletion_defaults", "rms.streaming_targets.install"]
+after_migrate = ["rms.receipt_format.install", "rms.api.retail_inventory.install_fields", "arab_streaming.onboarding.install_defaults", "rms.setup.ensure_treasury_fields", "rms.setup.ensure_streaming_reference_roles", "rms.setup.ensure_stock_type_translation", "rms.setup.ensure_pos_roles", "rms.branding.apply_branding", "rms.analytics.install.ensure_analytics", "rms.streaming_policy.ensure_defaults", "rms.streaming_policy.ensure_deletion_defaults", "rms.streaming_targets.install", "rms.streaming_costing.ensure_quantities_only"]
 after_install = ["rms.receipt_format.install", "rms.api.retail_documents.install", "rms.api.retail_inventory.install_fields", "rms.setup.ensure_retail_invoice_fields", "arab_streaming.onboarding.install_defaults", "rms.setup.ensure_treasury_fields", "rms.setup.ensure_streaming_reference_roles", "rms.setup.ensure_stock_type_translation", "rms.branding.apply_branding", "rms.streaming_policy.ensure_defaults", "rms.streaming_policy.ensure_deletion_defaults", "rms.streaming_targets.install"]
 
 # Native controllers generate prices, audit journals and print jobs locally.
@@ -79,6 +79,8 @@ arab_streaming_local_doctypes = ["Approval Challenge", "Print Dispatch Job", "RM
 arab_streaming_local_fields = {
 	"POS Return": ["approval_challenge"],
 	"Company": [
+		# Off on every Slave and chosen on the Master: see rms.streaming_costing.
+		"enable_perpetual_inventory",
 		"default_employee_advance_account", "default_expense_claim_payable_account",
 		"default_payroll_payable_account", "custom_hr_damage_component",
 		"custom_hr_damage_receivable", "custom_hr_internal_enabled",
@@ -111,7 +113,13 @@ doc_events = {**rms_sync_doc_events, "POS Closing Entry": {
 	"before_validate": "rms.streaming_closing.preserve_invoice_rounding",
 }, "Sales Invoice": {
 	"validate": "rms.api.retail_credit.preserve_receivable_terms",
-	"before_validate": ["rms.pos_rounding.preserve_consolidated_pos_no_rounding", "rms.api.retail_loyalty.preserve_consolidated_loyalty", "rms.stock.prevent_duplicate_return_stock"],
+	"before_validate": ["rms.streaming_costing.keep_consolidated_payable", "rms.streaming_costing.value_on_master", "rms.pos_rounding.preserve_consolidated_pos_no_rounding", "rms.api.retail_loyalty.preserve_consolidated_loyalty", "rms.stock.prevent_duplicate_return_stock"],
+	"before_update_after_submit": "rms.streaming_costing.keep_master_values",
+}, "Stock Entry": {
+	"before_validate": "rms.streaming_costing.value_on_master",
+	"before_update_after_submit": "rms.streaming_costing.keep_master_values",
+}, "Company": {
+	"before_validate": "rms.streaming_costing.record_quantities_only",
 }}
 for _dt in ("Material Request", "Quotation", "Sales Order", "Delivery Note", "Sales Invoice", "Purchase Order", "Purchase Receipt", "Purchase Invoice", "Payment Entry"):
 	_events = doc_events.setdefault(_dt, {})

@@ -15,7 +15,7 @@ class TreasuryAccountMixin:
         """Consolidated and replicated invoices keep the accounts they were saved with."""
         from arab_streaming.streaming.context import replay_source
 
-        # The receiving site does not keep is_consolidated, so check the replay too.
+        # Ordinary replicated invoices also keep the accounts chosen at their source.
         return bool(self.get("is_consolidated") or replay_source())
 
     def drawer(self):
