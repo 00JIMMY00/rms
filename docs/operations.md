@@ -97,7 +97,7 @@ Set these up on the Master. They stream to the Store's Slave.
 3. Give each cashier who works at the same time a separate POS Profile under **POS User → Assigned Stores**. The Slave cannot create one automatically.
 4. Save, copy each device link and bookmark it on that computer. Links use the connected Slave's address.
 
-Once a Store has a device with a drawer, shifts open only from a device link, and `/retail-pos` without a link ID shows a message instead of the register. It stays open for cashiers who also work in a Store without drawers, and on the Master for purchasing. This also applies to the restaurant Point of Sale page in Desk. A cashier with an open shift cannot sell from another device. Shifts opened before the devices were added continue on the old accounts until they close.
+Once a Store has a device with a drawer, shifts open only from a device link, and `/retail-pos` without a link ID shows a message instead of the register. It stays open for cashiers who also work in a Store without drawers. This also applies to the restaurant Point of Sale page in Desk. A cashier with an open shift cannot sell from another device. Shifts opened before the devices were added continue on the old accounts until they close.
 
 The first shift on a drawer takes its opening cash from the main safe. Later shifts start from the cash left at the last close. At close, the cashier counts the cash and enters the amount handed to the main safe. A count difference posts to **Cashier Short and Over**.
 

@@ -73,7 +73,7 @@ def stores_requiring_link(pos_user):
 	"""Stores whose device links replace the shared POS address for this cashier.
 
 	The shared address stays open while any of the cashier's local stores has no drawers,
-	and on a Master, which does not operate its branches' tills but is used for purchasing.
+	and on a Master, whose register already refuses to sell for its branches' stores.
 	"""
 	from rms.streaming_policy import is_store_operated_locally
 

@@ -2,7 +2,7 @@
 
 ## 2026-12-24 — Shared POS address
 
-On a site whose Stores use drawers, `/retail-pos` and its pages ask the cashier to use the computer's own link. Managers get a link to the Store. Device links are unchanged.
+On a site whose Stores use drawers, `/retail-pos` and its pages ask the cashier to use the computer's own link. Managers get a link to the Store. Device links are unchanged. Checked in a browser on both development sites, in English and Arabic; an open shift from before drawers can still be closed from a device link.
 
 ## 2026-12-24 — Live drawer balances
 
