@@ -155,6 +155,8 @@ def balances(store, include_checkouts=0):
 		{"method": row.mode_of_payment, "opening": row.opening_amount, "expected": row.expected_amount, "actual": row.actual_amount}
 		for row in session.payments
 	]
+	if not pos.get_pos_capabilities().get("can_view_expected_amounts"):
+		rows = [{"method": row["method"], "actual": row["actual"]} for row in rows]
 	if cint(include_checkouts):
 		checkouts = session.unresolved_retail_checkouts(include_payload=True) if session.status == "Open" else []
 		for row in checkouts:

@@ -38,6 +38,7 @@ POS_CAPABILITIES = (
 	"is_authorizer", "can_split_orders", "can_merge_orders", "can_request_returns", "can_access_kitchen",
 	"can_prepare_orders", "can_pick_orders", "can_acknowledge_cancellations",
 	"can_void_items", "can_void_waste", "can_return_waste", "can_return_without_invoice", "can_supervise_discounts", "can_create_retail_items", "can_maintain_retail_prices",
+	"can_view_expected_amounts",
 )
 POS_USER_SCOPES = {
 	"brand": ("POS User Brand", "restaurant_brand", "allowed_brands"),
@@ -164,7 +165,7 @@ def get_pos_capabilities(user=None):
 	if not pos_user:
 		return dict.fromkeys((*POS_CAPABILITIES, "can_approve_discount"), False)
 	values = frappe.db.get_value("POS User", pos_user, list(POS_CAPABILITIES), as_dict=True) or {}
-	operation_permissions = {"is_authorizer", "can_use_retail_documents", "can_payout", "can_create_retail_items", "can_maintain_retail_prices", "can_void_items", "can_void_waste", "can_request_returns", "can_return_waste"}
+	operation_permissions = {"is_authorizer", "can_use_retail_documents", "can_payout", "can_create_retail_items", "can_maintain_retail_prices", "can_void_items", "can_void_waste", "can_request_returns", "can_return_waste", "can_view_expected_amounts"}
 	return {**{fieldname: bool(values.get(fieldname, 0) if fieldname in operation_permissions else
 		1 if values.get(fieldname) is None else values.get(fieldname)) for fieldname in POS_CAPABILITIES},
 		"can_approve_discount": can_approve_discount and bool(values.get("can_supervise_discounts"))}
@@ -262,14 +263,21 @@ def get_pos_profile_for_store(store, user=None):
 	return frappe.db.get_value("Store", store, "pos_profile")
 
 
+def _is_counted(opening_name):
+	"""A counted shift keeps its opening entry until consolidation finishes."""
+	return bool(frappe.db.exists("Cashier Session", {"pos_opening_entry": opening_name, "closed_at": ["is", "set"]}))
+
+
 def get_profile_for_new_session(store, user):
 	"""Return an unused cashier profile, cloning the Store profile for POS Users when needed."""
 	profile_name = get_pos_profile_for_store(store.name, user)
 	if not profile_name:
 		return None
-	opening = frappe.db.get_value("POS Opening Entry", {
-		"pos_profile": profile_name, "status": "Open", "docstatus": 1,
-	}, ["name", "user"], as_dict=True)
+	filters = {"pos_profile": profile_name, "status": "Open", "docstatus": 1}
+	opening = frappe.db.get_value("POS Opening Entry", filters, ["name", "user"], as_dict=True)
+	if opening and opening.user != user and _is_counted(opening.name):
+		opening = next((row for row in frappe.get_all("POS Opening Entry", filters=filters,
+			fields=["name", "user"]) if not _is_counted(row.name)), None)
 	if not opening or opening.user == user:
 		return profile_name
 
@@ -343,8 +351,11 @@ def assert_store_access(store_name):
 
 
 def get_user_session(store_name=None, *, local_only=True, user=None, exclude=None):
-	"""Return this site's till; replicated branch sessions remain reporting data."""
-	filters = {"user": user or frappe.session.user, "status": ["in", ["Open", "Closing"]]}
+	"""Return this site's till; replicated branch sessions remain reporting data.
+
+	A counted shift (`closed_at` set) only awaits consolidation and is no longer a till.
+	"""
+	filters = {"user": user or frappe.session.user, "status": ["in", ["Open", "Closing"]], "closed_at": ["is", "not set"]}
 	if store_name:
 		filters["store"] = store_name
 	if exclude:
@@ -611,6 +622,7 @@ def get_bootstrap(store=None, allow_store_fallback=0):
 			"order_types": get_order_types(store),
 			"session": serialize_session(session) if session else None,
 			"drawer": opening_drawer(store) if not session else None,
+			"pending_closings": pending_closings(store),
 			"currency": frappe.db.get_value("Company", frappe.db.get_value("Store", store, "company"), "default_currency"),
 			"permissions": permissions,
 			"store_selection_reset": selection_reset,
@@ -625,7 +637,14 @@ def opening_drawer(store):
 	from rms.treasury import drawer_summary
 
 	device = current_device()
-	return drawer_summary(treasury=device.treasury) if device and device.store == store else None
+	return visible_drawer(drawer_summary(treasury=device.treasury)) if device and device.store == store else None
+
+
+def visible_drawer(drawer):
+	"""The cash the last shift left is an expected amount, so it follows the same permission."""
+	if drawer and not get_pos_capabilities().get("can_view_expected_amounts"):
+		drawer.pop("carried", None)
+	return drawer
 
 
 def serialize_session(session):
@@ -636,7 +655,11 @@ def serialize_session(session):
 	from rms.local_print import selected
 	data["local_usb"] = not linked and selected(data["receipt_printer"])
 	from rms.treasury import drawer_summary
-	data["drawer"] = drawer_summary(session)
+	data["drawer"] = visible_drawer(drawer_summary(session))
+	if not get_pos_capabilities().get("can_view_expected_amounts"):
+		for row in data.get("payments") or []:
+			row.pop("expected_amount", None)
+			row.pop("difference", None)
 	data["user_full_name"] = frappe.db.get_value("User", session.user, "full_name") or session.user
 	return data
 
@@ -1403,7 +1426,7 @@ def open_session(store, opening_amounts=None):
 	user_openings = [row for row in user_openings if not (
 		(session_store := frappe.db.get_value("Cashier Session", {"pos_opening_entry": row.name}, "store"))
 		and not is_store_operated_locally(session_store)
-	)]
+	) and not _is_counted(row.name)]
 	profile_name = get_pos_profile_for_store(store_doc.name, frappe.session.user)
 	if user_openings:
 		opening = next((row for row in user_openings if row.pos_profile == profile_name), None)
@@ -1435,7 +1458,7 @@ def open_session(store, opening_amounts=None):
 
 
 @frappe.whitelist()
-def close_session(session_name, actual_amounts=None, reviewed_checkouts=None, deposit_amount=None):
+def close_session(session_name, actual_amounts=None, reviewed_checkouts=None, deposit_amount=None, background=0):
 	require_pos_role()
 	doc = frappe.get_doc("Cashier Session", session_name, for_update=True)
 	assert_store_access(doc.store)
@@ -1496,6 +1519,18 @@ def close_session(session_name, actual_amounts=None, reviewed_checkouts=None, de
 		# counts and linked draft, then lock again before attempting submission.
 		frappe.db.commit()
 		doc = frappe.get_doc("Cashier Session", session_name, for_update=True)
+	if cint(background) and doc.status == "Closing":
+		# The count is final, so settle the drawer now and let the next shift start.
+		doc.hand_over()
+		doc.save(ignore_permissions=True)
+		_queue_closing(doc.name)
+		return {"name": doc.name, "status": "Closing", "pos_closing_entry": doc.pos_closing_entry, "queued": True}
+	return _submit_closing(session_name)
+
+
+def _submit_closing(session_name):
+	"""Consolidate a counted shift. Safe to repeat after a failure."""
+	doc = frappe.get_doc("Cashier Session", session_name, for_update=True)
 	closing = frappe.get_doc("POS Closing Entry", doc.pos_closing_entry, for_update=True)
 	if closing.docstatus == 0:
 		closing.flags.ignore_permissions = True
@@ -1527,6 +1562,56 @@ def close_session(session_name, actual_amounts=None, reviewed_checkouts=None, de
 		return {"name": doc.name, "status": "Closing", "pos_closing_entry": closing.name,
 			"closing_status": closing.status, "message": _("Invoice consolidation is still processing or needs attention.")}
 	return {"name": doc.name, "status": doc.status, "pos_closing_entry": closing.name, "closed_at": doc.closed_at}
+
+
+def _queue_closing(session_name):
+	frappe.enqueue("rms.api.pos.finish_queued_closing", queue="default", session_name=session_name,
+		job_id=f"rms_shift_close::{session_name}", deduplicate=True, enqueue_after_commit=True)
+
+
+def finish_queued_closing(session_name):
+	if frappe.db.get_value("Cashier Session", session_name, "status") == "Closing":
+		_submit_closing(session_name)
+
+
+def recover_queued_closings():
+	"""Finish shifts that ERPNext consolidated later, and requeue lost jobs.
+
+	A closing that failed keeps its error until the cashier or a manager retries it.
+	"""
+	from rms.streaming_policy import is_store_operated_locally
+
+	for row in frappe.get_all("Cashier Session", filters={"status": "Closing", "closed_at": ["is", "set"]},
+			fields=["name", "store", "pos_closing_entry"]):
+		if not is_store_operated_locally(row.store):
+			continue
+		closing = frappe.db.get_value("POS Closing Entry", row.pos_closing_entry,
+			["docstatus", "status", "error_message"], as_dict=True)
+		if closing and (closing.status == "Submitted" or (closing.docstatus == 0 and not closing.error_message)):
+			_queue_closing(row.name)
+
+
+def pending_closings(store):
+	"""This cashier's counted shifts that are still being consolidated."""
+	rows = frappe.get_all("Cashier Session", filters={"user": frappe.session.user, "store": store,
+		"status": "Closing", "closed_at": ["is", "set"]}, fields=["name", "pos_closing_entry"], order_by="closed_at")
+	for row in rows:
+		closing = frappe.db.get_value("POS Closing Entry", row.pop("pos_closing_entry", None),
+			["status", "error_message"], as_dict=True) or {}
+		row["failed"] = closing.get("status") == "Failed" or bool(closing.get("error_message"))
+		row["error"] = closing.get("error_message")
+	return rows
+
+
+@frappe.whitelist(methods=["POST"])
+def retry_closing(session_name):
+	require_pos_role()
+	doc = frappe.get_doc("Cashier Session", session_name)
+	assert_store_access(doc.store)
+	if doc.user != frappe.session.user:
+		frappe.throw(_("This Cashier Session belongs to another User."), frappe.PermissionError)
+	if doc.status == "Closing" and doc.closed_at:
+		_queue_closing(doc.name)
 
 
 def _normalize_actual_amounts(values, payment_methods):
@@ -1861,7 +1946,7 @@ def get_order(order_name):
 	doc = frappe.get_doc("POS Order", order_name)
 	assert_store_access(doc.store)
 	require_order_scope(doc)
-	if doc.cashier_session != frappe.db.get_value("Cashier Session", {"user": frappe.session.user, "status": ["in", ["Open", "Closing"]]}, "name"):
+	if doc.cashier_session != frappe.db.get_value("Cashier Session", {"user": frappe.session.user, "status": ["in", ["Open", "Closing"]], "closed_at": ["is", "not set"]}, "name"):
 		session = get_user_session(doc.store)
 		if not session or session.status != "Open":
 			frappe.throw(_("Open your Cashier Session for this Store before editing another cashier’s order."), frappe.PermissionError)
@@ -2108,7 +2193,7 @@ def _get_order_for_item_cancellation(order_name, for_update=False):
 		frappe.throw(_("Only confirmed, unpaid order items can be cancelled."))
 	if getattr(doc, "guest_checks", None):
 		frappe.throw(_("Items cannot be changed after guest checks are confirmed."))
-	if doc.cashier_session != frappe.db.get_value("Cashier Session", {"user": frappe.session.user, "status": ["in", ["Open", "Closing"]]}, "name"):
+	if doc.cashier_session != frappe.db.get_value("Cashier Session", {"user": frappe.session.user, "status": ["in", ["Open", "Closing"]], "closed_at": ["is", "not set"]}, "name"):
 		require_pos_action("can_edit_open_orders")
 	return doc
 
@@ -2234,7 +2319,7 @@ def _cancel_confirmed_order_item(order_name, item_name, qty, action_reason, is_w
 	require_order_scope(doc)
 	if getattr(doc, "guest_checks", None):
 		frappe.throw(_("Items cannot be changed after guest checks are confirmed."))
-	if doc.cashier_session != frappe.db.get_value("Cashier Session", {"user": frappe.session.user, "status": ["in", ["Open", "Closing"]]}, "name"):
+	if doc.cashier_session != frappe.db.get_value("Cashier Session", {"user": frappe.session.user, "status": ["in", ["Open", "Closing"]], "closed_at": ["is", "not set"]}, "name"):
 		require_pos_action("can_edit_open_orders")
 	row = next((entry for entry in doc.items if entry.name == item_name), None)
 	if not row:

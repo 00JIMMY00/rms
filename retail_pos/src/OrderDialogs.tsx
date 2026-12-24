@@ -27,6 +27,8 @@ export function OrderModal(props: {
   onClose: () => void;
   children: ComponentChildren;
   busy?: boolean;
+  /** Stays up until its task is done: no close button, Escape or backdrop dismissal. */
+  locked?: boolean;
 }) {
   const shortcuts = useContext(ShortcutContext);
   const panel = useRef<HTMLElement>(null);
@@ -51,7 +53,7 @@ export function OrderModal(props: {
     <div
       class="modal-overlay"
       onClick={(e) => {
-        if (!props.busy && e.target === e.currentTarget) props.onClose();
+        if (!props.busy && !props.locked && e.target === e.currentTarget) props.onClose();
       }}
     >
       <section
@@ -65,7 +67,7 @@ export function OrderModal(props: {
           if (shortcutKey(event) === shortcuts.close) {
             event.preventDefault();
             event.stopPropagation();
-            if (!props.busy) props.onClose();
+            if (!props.busy && !props.locked) props.onClose();
           }
           if (event.key !== "Tab") return;
           const items = Array.from(panel.current?.querySelectorAll<HTMLElement>(controls) || []).filter(
@@ -94,7 +96,7 @@ export function OrderModal(props: {
             <h2>{props.title}</h2>
             {props.subtitle && <p>{props.subtitle}</p>}
           </div>
-          <button
+          {!props.locked && <button
             type="button"
             class="icon-button"
             disabled={props.busy}
@@ -102,7 +104,7 @@ export function OrderModal(props: {
             onClick={props.onClose}
           >
             <Icon name="x" />
-          </button>
+          </button>}
         </div>
         {props.children}
       </section>

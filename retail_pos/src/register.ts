@@ -14,6 +14,7 @@ export interface OrderType extends Choice {
   tax_template: string;
 }
 export interface Boot {
+  pending_closings?: {name: string; failed: boolean; error?: string}[];
   stores: Choice[];
   store?: Choice;
   brands?: (Choice & { is_default: boolean; pos_rounding_method: string })[];

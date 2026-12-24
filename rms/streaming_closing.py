@@ -35,6 +35,18 @@ class RMSPOSClosingEntry(POSClosingEntry):
 				)
 			raise
 
+	def validate_session_invoices_are_included(self):
+		# A queued closing submits after the cashier's next shift has started selling.
+		# ERPNext looks up to now; a counted shift only owns invoices up to its count.
+		if not frappe.db.exists("Cashier Session", {"pos_closing_entry": self.name, "closed_at": ["is", "set"]}):
+			return super().validate_session_invoices_are_included()
+		from erpnext.accounts.doctype.pos_closing_entry.pos_closing_entry import get_session_invoices
+
+		included = {row.pos_invoice for row in self.pos_transactions}
+		missing = [row.name for row in get_session_invoices(
+			self.period_start_date, self.period_end_date, self.pos_profile, self.user) if row.name not in included]
+		require(not missing, f"Invoices {', '.join(missing[:10])} of this shift are not in its POS Closing Entry.")
+
 	def before_update_after_submit(self):
 		if upstream_closing(self):
 			self.drop_branch_error()

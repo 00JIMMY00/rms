@@ -26,6 +26,7 @@
     "rms_column_view_section_1",
     "can_view_sales_history",
     "can_reprint_receipts",
+    "can_view_expected_amounts",
     "sales_section",
     "can_checkout",
     "can_write_off_residual",
@@ -180,6 +181,13 @@
       "fieldtype": "Check",
       "label": "Reprint Receipts",
       "default": "1"
+    },
+    {
+      "fieldname": "can_view_expected_amounts",
+      "fieldtype": "Check",
+      "label": "Show Expected Amounts at Shift Close",
+      "default": "0",
+      "description": "If disabled, the cashier counts blind: expected amounts, differences and the cash left by the last shift are hidden."
     },
     {
       "fieldname": "sales_section",

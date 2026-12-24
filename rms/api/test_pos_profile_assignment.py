@@ -51,7 +51,8 @@ class TestPOSProfileAssignment(unittest.TestCase):
 				patch("rms.api.pos._user_has_store_access", return_value=True), \
 				patch("rms.api.pos.get_active_pos_user", return_value="POS-USER-1"), \
 				patch("rms.api.pos.frappe.db.get_value", return_value="STORE-2"), \
-				patch("rms.api.pos.get_user_session", return_value=None):
+				patch("rms.api.pos.get_user_session", return_value=None), \
+				patch("rms.api.pos.pending_closings", return_value=[]):
 			self.assertEqual(get_bootstrap()["default_store"], "STORE-2")
 
 	def test_store_selection_falls_back_to_first_allowed_store_when_none_is_default(self):
@@ -144,6 +145,7 @@ class TestPOSProfileAssignment(unittest.TestCase):
 		store = SimpleNamespace(name="STORE-1", company="COMPANY-1")
 		with patch("rms.api.pos.get_pos_profile_for_store", return_value="PROFILE-DEFAULT"), \
 				patch("rms.api.pos.frappe.db.get_value", side_effect=[frappe._dict(name="OPEN-1", user="cashier@example.com"), "Other Cashier"]), \
-				patch("rms.api.pos.get_active_pos_user", return_value=None):
+				patch("rms.api.pos.get_active_pos_user", return_value=None), \
+				patch("rms.api.pos._is_counted", return_value=False):
 			with self.assertRaisesRegex(frappe.ValidationError, "separate POS Profile"):
 				get_profile_for_new_session(store, "legacy@example.com")

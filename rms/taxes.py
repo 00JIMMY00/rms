@@ -21,8 +21,11 @@ def validate_rms_cashier_session_pos_opening_entry(invoice, session, user):
 		"POS Opening Entry",
 		filters={"pos_profile": invoice.pos_profile, "status": "Open", "docstatus": 1},
 		fields=["name", "period_start_date", "pos_profile", "user", "company", "status", "docstatus"],
-		limit_page_length=2,
+		limit_page_length=0,
 	)
+	# A counted shift keeps its entry open until its invoices are consolidated.
+	opening_entries = [row for row in opening_entries if not frappe.db.exists(
+		"Cashier Session", {"pos_opening_entry": row.name, "closed_at": ["is", "set"]})]
 	if not opening_entries:
 		frappe.throw(
 			title=_("POS Opening Entry Missing"),

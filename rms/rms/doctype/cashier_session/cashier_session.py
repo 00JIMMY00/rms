@@ -116,7 +116,7 @@ class CashierSession(Document):
 
 
 	def validate_open_session(self):
-		if self.status not in ("Open", "Closing"):
+		if self.status not in ("Open", "Closing") or self.closed_at:
 			return
 		from rms.api.pos import get_user_session
 
@@ -292,14 +292,19 @@ class CashierSession(Document):
 		self.status = "Closing"
 		self.save(ignore_permissions=True)
 
-	def finish_closing(self):
-		if self.status != "Closing":
-			frappe.throw(_("The session must be in Closing status."))
+	def hand_over(self):
+		"""Settle the drawer once the count is final. `closed_at` frees it for the next shift."""
 		if self.treasury and not self.closing_journal:
-			# Same transaction as the status change, so a retried close cannot post twice.
+			# Same transaction as the caller's save, so a retried close cannot post twice.
 			self.update_expected_amounts()
 			self.closing_journal = treasury.post_closing(self)
 			self.cash_left = flt(treasury.cash_total(self, "actual_amount") - flt(self.deposit_amount), 2)
+		self.closed_at = self.closed_at or now_datetime()
+
+	def finish_closing(self):
+		if self.status != "Closing":
+			frappe.throw(_("The session must be in Closing status."))
+		self.hand_over()
 		self.status = "Closed"
 		self.save(ignore_permissions=True)
 

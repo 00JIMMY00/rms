@@ -544,7 +544,7 @@ function LocalPrinterSettings({store, t}: {
   </section>;
 }
 
-type Balance = { method: string; opening?: number; expected: number; actual?: number };
+type Balance = { method: string; expected?: number; actual?: number };
 type ShiftCheckout = {name: string; status: "Queued" | "Failed"; reference_docname: string; modified: string;
   error?: string; customer?: string; total?: number; currency?: string};
 export function SessionDialog({
@@ -554,7 +554,11 @@ export function SessionDialog({
   onStore,
   onClose,
   onChanged,
+  locked,
+  onSwitchCashier,
 }: {
+  locked?: boolean;
+  onSwitchCashier: () => void;
   ws: Workstation;
   lang: Lang;
   dirty: boolean;
@@ -604,7 +608,9 @@ export function SessionDialog({
           if (current) showError(e.message);
         });
     } else setCounts(Object.fromEntries((profile?.payments || []).map((r) =>
-      [r.mode_of_payment, r.mode_of_payment === cashMethods[0] ? String(drawer?.carried ?? 0) : "0"])));
+      // A blind count starts empty: a prefilled 0 could be submitted as the drawer's cash.
+      [r.mode_of_payment, r.mode_of_payment !== cashMethods[0] ? "0"
+        : drawer && drawer.carried === undefined ? "" : String(drawer?.carried ?? 0)])));
     return () => {
       current = false;
       clearTimeout(timer);
@@ -639,6 +645,7 @@ export function SessionDialog({
         const result = await rpc<{ status: string; message?: string }>("close_session", {
           session_name: session.name,
           actual_amounts: amounts,
+          background: 1,
           ...(drawer ? {deposit_amount: Number(deposit)} : {}),
           reviewed_checkouts: Object.fromEntries(checkouts
             .filter(row => row.status === "Failed" && reviewed[row.name] === row.modified)
@@ -646,7 +653,7 @@ export function SessionDialog({
         });
         message =
           result.status === "Closing"
-            ? result.message || t("Consolidation in progress", "جارٍ تجميع الفواتير")
+            ? t("Shift closed. Invoices are saving in the background.", "تم إقفال الوردية. جارٍ حفظ الفواتير في الخلفية.")
             : t("Session closed", "تم إغلاق الوردية");
       } else await rpc("open_session", { store: boot.store.name, opening_amounts: amounts });
       await onChanged(message);
@@ -657,16 +664,37 @@ export function SessionDialog({
       working(false);
     }
   };
+  const retryClosing = async (name: string) => {
+    working(true);
+    showError("");
+    try {
+      await rpc("rms.api.pos.retry_closing", {session_name: name});
+      await onChanged(t("Retrying the previous shift.", "جارٍ إعادة محاولة الوردية السابقة."));
+    } catch (e) {
+      showError(e instanceof Error ? e.message : String(e));
+    } finally {
+      working(false);
+    }
+  };
+  let step = 0;
+  const card = (tone: string, title: string, help: string, field: ComponentChildren, note?: ComponentChildren) => (
+    <label class={"shift-card is-" + tone}>
+      <span class="shift-card-head"><b>{++step}</b><strong>{title}</strong></span>
+      <span class="shift-card-help">{help}</span>
+      {field}
+      {note}
+    </label>
+  );
   return (
     <OrderModal
       title={
         session
-          ? t("Reconcile cashier session", "مطابقة وردية الكاشير")
-          : t("Open cashier session", "فتح وردية الكاشير")
+          ? t("Close your shift", "إقفال الوردية")
+          : t("Open your shift", "فتح الوردية")
       }
-      subtitle={session?.name}
       onClose={onClose}
       busy={busy}
+      locked={locked}
     >
       <form
         class="modal-body order-fields"
@@ -675,25 +703,34 @@ export function SessionDialog({
           void submit();
         }}
       >
-        <label>
-          {t("Store", "الفرع")}
-          <select
-            class="input"
-            disabled={!!session || busy}
-            value={boot.store?.name}
-            onChange={(e) => void onStore(e.currentTarget.value)}
-          >
-            {boot.stores.map((s) => (
-              <option value={s.name}>{s.title}</option>
-            ))}
-          </select>
-        </label>
-        {drawer && <p><strong>{t("Drawer", "الدرج")}: <bdi>{drawer.title}</bdi></strong>
-          {!session && (drawer.carried == null
-            ? <> · {t("First shift on this drawer. The opening cash comes from the main safe.",
-                "أول وردية على هذا الدرج. نقدية الافتتاح من الخزنة الرئيسية.")}</>
-            : <> · {t("Left by the last shift", "المتبقي من الوردية السابقة")} {drawer.carried.toFixed(2)} {profile?.currency}</>)}
-        </p>}
+        {session ? <p class="shift-place"><bdi>{boot.store?.title}</bdi>{drawer && <> · <bdi>{drawer.title}</bdi></>}</p> : <>
+          <label>
+            {t("Store", "الفرع")}
+            <select
+              class="input"
+              disabled={busy}
+              value={boot.store?.name}
+              onChange={(e) => void onStore(e.currentTarget.value)}
+            >
+              {boot.stores.map((s) => (
+                <option value={s.name}>{s.title}</option>
+              ))}
+            </select>
+          </label>
+          {drawer && <p class="shift-place"><bdi>{drawer.title}</bdi>
+            {drawer.carried === null && <> · {t("First shift on this drawer. The opening cash comes from the main safe.",
+              "أول وردية على هذا الدرج. نقدية الافتتاح من الخزنة الرئيسية.")}</>}
+            {drawer.carried != null && <> · {t("Left by the last shift", "المتبقي من الوردية السابقة")} {drawer.carried.toFixed(2)} {profile?.currency}</>}
+          </p>}
+          {boot.pending_closings?.map(row => <div class={"shift-pending" + (row.failed ? " is-failed" : "")} role="status" key={row.name}>
+            <span>{row.failed
+              ? t("The previous shift's invoices were not saved. Retry, or tell your manager.", "لم يتم حفظ فواتير الوردية السابقة. أعد المحاولة أو أبلغ المدير.")
+              : t("The previous shift's invoices are still saving. You can open the new shift now.", "جارٍ حفظ فواتير الوردية السابقة. يمكنك فتح وردية جديدة الآن.")}
+              {row.error && <small>{row.error}</small>}</span>
+            {row.failed && <button type="button" class="button secondary" disabled={busy}
+              onClick={() => void retryClosing(row.name)}>{t("Retry", "إعادة المحاولة")}</button>}
+          </div>)}
+        </>}
         {ws.profileError && <p role="alert">{ws.profileError}</p>}
         {!boot.store && (
           <p>
@@ -704,51 +741,57 @@ export function SessionDialog({
           </p>
         )}
         {methods.map((method) => {
-          const balance = rows.find((r) => r.method === method);
-          const expected = balance?.expected;
-          return (
-            <label>
-              {method}
-              <input
-                class="input"
-                type="number"
-                step="any"
-                min="0"
-                required
-                placeholder={t("Counted amount", "المبلغ الفعلي")}
-                value={counts[method] ?? ""}
-                onInput={(e) => setCounts({ ...counts, [method]: e.currentTarget.value })}
-              />
-              {expected != null && (
-                <small>
-                  {balance?.opening != null && <>
-                    {t("Opening", "رصيد الافتتاح")} {balance.opening.toFixed(2)} · {t("Net movement", "صافي الحركة")} {(expected - balance.opening).toFixed(2)} ·{" "}
-                  </>}
-                  {t("Expected", "المتوقع")} {expected} {profile?.currency}
-                  {counts[method] &&
-                    " · " +
-                      t("Difference", "الفرق") +
-                      " " +
-                      (Number(counts[method]) - expected).toFixed(2)}
-                </small>
-              )}
+          const expected = rows.find((r) => r.method === method)?.expected;
+          const cash = cashMethods.includes(method);
+          const difference = expected != null && counts[method] ? Number(counts[method]) - expected : null;
+          return card(
+            cash ? "cash" : "other",
+            method,
+            session
+              ? cash
+                ? t("Count the notes and coins in your drawer. Type the total.", "عُدّ النقود الورقية والمعدنية في الدرج واكتب الإجمالي.")
+                : t("Add up this shift's receipts for this payment method. Type the total.", "اجمع إيصالات هذه الطريقة خلال الوردية واكتب الإجمالي.")
+              : cash
+                ? t("Count the cash in the drawer before your first sale.", "عُدّ النقدية في الدرج قبل أول عملية بيع.")
+                : t("Amount already recorded on this method. Usually 0.", "الرصيد المسجل مسبقاً على هذه الطريقة. غالباً 0."),
+            <input
+              class="input"
+              type="number"
+              step="any"
+              min="0"
+              required
+              placeholder={t("Counted amount", "المبلغ الفعلي")}
+              value={counts[method] ?? ""}
+              onInput={(e) => setCounts({ ...counts, [method]: e.currentTarget.value })}
+            />,
+            <>
+              {expected != null && <span class="shift-card-note">
+                {t("Expected", "المتوقع")} <b>{expected.toFixed(2)} {profile?.currency}</b>
+                {difference != null && <span class={difference < -0.005 ? "is-short" : difference > 0.005 ? "is-over" : "is-even"}>
+                  {t("Difference", "الفرق")} {difference.toFixed(2)}
+                </span>}
+              </span>}
               {!session && drawer?.carried != null && method === cashMethods[0] &&
-                Number(counts[method]) !== drawer.carried && <small role="status">
+                Number(counts[method]) !== drawer.carried && <span class="shift-card-note" role="status">
                   {t("Difference from the last shift", "الفرق عن الوردية السابقة")} {(Number(counts[method]) - drawer.carried).toFixed(2)}
-                </small>}
-            </label>
+                </span>}
+            </>
           );
         })}
-        {session && drawer && <label>
-          {t("Hand over to the main safe", "توريد إلى الخزنة الرئيسية")} {drawer.main_safe && <bdi>({drawer.main_safe})</bdi>}
+        {session && drawer && card(
+          "safe",
+          t("Hand over to the main safe", "توريد إلى الخزنة الرئيسية"),
+          t("The cash you take out of the drawer and give to the safe. Type 0 to leave it all.",
+            "النقدية التي تخرجها من الدرج وتسلمها للخزنة. اكتب 0 لتركها كلها."),
           <input class="input" type="number" step="any" min="0" max={countedCash} required
             disabled={session.status === "Closing"}
-            value={deposit} onInput={(e) => setDeposit(e.currentTarget.value)} />
-          <small>
+            placeholder={drawer.main_safe}
+            value={deposit} onInput={(e) => setDeposit(e.currentTarget.value)} />,
+          <span class="shift-card-note">
             {t("Stays in the drawer for the next shift", "يتبقى في الدرج للوردية التالية")}{" "}
-            {(countedCash - Number(deposit)).toFixed(2)} {profile?.currency}
-          </small>
-        </label>}
+            <b>{(countedCash - Number(deposit)).toFixed(2)} {profile?.currency}</b>
+          </span>
+        )}
         {checkouts.length > 0 && <section aria-live="polite">
           <strong>{t("Retail checkouts to resolve", "عمليات بيع تحتاج إلى مراجعة")} ({checkouts.length})</strong>
           {checkouts.map(row => <div key={row.name}>
@@ -797,6 +840,10 @@ export function SessionDialog({
             ? t("Close and reconcile", "مطابقة وإقفال")
             : t("Open session", "فتح الوردية")}
         </button>
+        {locked && <div class="shift-exits">
+          <button type="button" disabled={busy} onClick={onSwitchCashier}>{t("Switch cashier", "تبديل الكاشير")}</button>
+          <a href="/app">{t("Open Desk", "فتح المكتب")}</a>
+        </div>}
       </form>
     </OrderModal>
   );

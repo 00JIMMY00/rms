@@ -66,7 +66,7 @@ website_route_rules = [
 	if path or "<" in prefix
 ]
 
-scheduler_events = {"cron": {"* * * * *": ["rms.print_queue.recover", "rms.checkout_queue.recover"]}}
+scheduler_events = {"cron": {"* * * * *": ["rms.print_queue.recover", "rms.checkout_queue.recover", "rms.api.pos.recover_queued_closings"]}}
 
 setup_wizard_success = "rms.streaming_policy.ensure_deletion_defaults"
 after_migrate = ["rms.receipt_format.install", "rms.api.retail_inventory.install_fields", "arab_streaming.onboarding.install_defaults", "rms.setup.ensure_treasury_fields", "rms.setup.ensure_streaming_reference_roles", "rms.setup.ensure_stock_type_translation", "rms.setup.ensure_pos_roles", "rms.branding.apply_branding", "rms.analytics.install.ensure_analytics", "rms.streaming_policy.ensure_defaults", "rms.streaming_policy.ensure_deletion_defaults", "rms.streaming_targets.install"]

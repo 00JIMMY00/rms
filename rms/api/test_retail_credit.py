@@ -241,6 +241,7 @@ class TestRetailCreditCycle(unittest.TestCase):
 			self.settle({sale: 2}, 2)
 			cart["client_id"] = str(uuid4())
 			refund = retail_return.submit(cart, "Refund", total, self.cash)
+			frappe.db.set_value("POS User", {"user": frappe.session.user}, "can_view_expected_amounts", 1)
 			amounts = {r["method"]: r["expected"] for r in retail_register.balances(self.store)}
 			self.assertEqual(amounts[self.cash], 103)
 			self.assertEqual(amounts[card], total)

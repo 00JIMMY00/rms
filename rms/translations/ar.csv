@@ -1729,3 +1729,5 @@ Open the POS from this computer's cashier link,افتح نقطة البيع من
 The links are under POS Configuration on the Store:,الروابط موجودة في إعدادات نقاط البيع في الفرع:
 Enter a Valuation Rate for {0}. It is required when Maintain Stock is on.,أدخل سعر التقييم للمنتج {0}. هذا السعر مطلوب عند تفعيل متابعة المخزون.
 Cost of one unit. Branches receive it with the item.,تكلفة الوحدة الواحدة. تصل إلى الفروع مع الصنف.
+Show Expected Amounts at Shift Close,إظهار المبالغ المتوقعة عند إقفال الوردية
+"If disabled, the cashier counts blind: expected amounts, differences and the cash left by the last shift are hidden.",عند الإيقاف يقوم الكاشير بالجرد دون رؤية المبالغ المتوقعة أو الفروق أو المتبقي من الوردية السابقة.

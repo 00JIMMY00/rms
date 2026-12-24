@@ -7,7 +7,7 @@ import frappe
 from frappe.utils import flt
 
 from rms import registers, treasury
-from rms.api import pos, retail_invoice, retail_till
+from rms.api import pos, retail_invoice, retail_register, retail_till
 from rms.api.drawer_balances import get_balances
 from rms.demo import ensure
 from rms.expenses import create_shift_expense
@@ -180,6 +180,8 @@ class TestTreasuryCycle(unittest.TestCase):
 		self.close(session, 740, 100, 100, deposit_amount=240)  # A retried close posts nothing more.
 		self.assertEqual(self.balance(drawer), 500)
 
+		frappe.set_user("Administrator")
+		frappe.db.set_value("POS User", {"user": self.cashiers[1]}, "can_view_expected_amounts", 1)
 		self.at(0, cashier=1)
 		self.assertEqual(pos.get_bootstrap(self.store.name)["drawer"]["carried"], 500)
 		second = pos.open_session(self.store.name, frappe.as_json({self.cash: 480}))["name"]
@@ -189,6 +191,32 @@ class TestTreasuryCycle(unittest.TestCase):
 		self.at(0, cashier=1)
 		doc = self.close(second, 480)
 		self.assertEqual((doc.cash_left, doc.closing_journal, self.balance(drawer)), (480, None, 480))
+
+	def test_queued_close_frees_the_drawer_before_consolidation(self):
+		self.at(0)
+		first = pos.open_session(self.store.name, frappe.as_json({self.cash: 500}))["name"]
+		sale = self.sell(1, [(self.cash, 100)])
+		self.assertNotIn("expected", retail_register.balances(self.store.name)[0])
+		result = pos.close_session(first, frappe.as_json({self.cash: 600, self.card: 0, self.wallet: 0}),
+			deposit_amount=100, background=1)
+		self.assertEqual((result["status"], result["queued"]), ("Closing", True))
+		boot = pos.get_bootstrap(self.store.name)
+		self.assertIsNone(boot["session"])
+		self.assertEqual([row["name"] for row in boot["pending_closings"]], [first])
+		self.assertNotIn("carried", boot["drawer"])
+		second = pos.open_session(self.store.name, frappe.as_json({self.cash: 500}))["name"]
+		self.assertNotEqual(second, first)
+		# The handover is posted at the count, so an unchanged opening count posts no difference.
+		# The sale reaches the drawer account only with consolidation.
+		self.assertIsNone(frappe.db.get_value("Cashier Session", second, "opening_journal"))
+		self.assertEqual(self.balance(self.drawers[0].cash_account), 400)
+		self.sell(1, [(self.cash, 100)])
+		pos.finish_queued_closing(first)
+		doc = frappe.get_doc("Cashier Session", first)
+		self.assertEqual((doc.status, doc.cash_left), ("Closed", 500))
+		self.assertEqual(self.balance(self.drawers[0].cash_account), 500)
+		self.assertTrue(frappe.db.get_value("POS Invoice", sale.name, "consolidated_invoice"))
+		self.assertEqual(frappe.db.get_value("Cashier Session", second, "status"), "Open")
 
 	def test_setup_rules_and_shifts_without_a_drawer(self):
 		with self.assertRaisesRegex(frappe.ValidationError, "already belongs"):

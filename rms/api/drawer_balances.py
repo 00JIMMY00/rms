@@ -29,7 +29,7 @@ def get_balances():
 	shifts = (
 		frappe.get_all(
 			"Cashier Session",
-			filters={"store": ["in", names], "status": ["in", ["Open", "Closing"]]},
+			filters={"store": ["in", names], "status": ["in", ["Open", "Closing"]], "closed_at": ["is", "not set"]},
 			pluck="name",
 			order_by="opened_at",
 		)

@@ -219,6 +219,11 @@ function App() {
   const session = ws?.boot.session,
     open = session?.status === "Open";
   const kind = ws?.boot.order_types?.find((k) => k.name === draft?.order_type);
+  // Selling needs a shift, so the register holds the opening dialog until there is one.
+  const mustOpenShift = page === "pos" && !!ws?.boot.store && !session && !!ws.boot.permissions.can_checkout;
+  useEffect(() => {
+    if (mustOpenShift && !dialog) show("session");
+  }, [mustOpenShift, dialog]);
   const storeProblem = !ws?.boot.store
     ? t(
         "No store is available to this cashier. Assign a local store in RMS to start selling.",
@@ -1460,6 +1465,8 @@ function App() {
           ws={ws}
           dirty={!!draft.lines.length}
           onClose={close}
+          locked={mustOpenShift}
+          onSwitchCashier={() => void run(switchCashier)}
           onChanged={async (msg) => {
             await start(store, false);
             show(null);

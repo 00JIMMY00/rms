@@ -43,7 +43,7 @@ def previous_shift(treasury):
 	"""The last closed shift on this drawer, whose remaining cash opens the next one."""
 	rows = frappe.get_all(
 		"Cashier Session",
-		filters={"treasury": treasury, "status": "Closed"},
+		filters={"treasury": treasury, "status": ["in", ["Closing", "Closed"]], "closed_at": ["is", "set"]},
 		fields=["name", "cash_left", "user"],
 		order_by="closed_at desc, creation desc",
 		limit=1,
@@ -54,7 +54,7 @@ def previous_shift(treasury):
 def lock_drawer(treasury, exclude=None):
 	"""Allow one shift per drawer, including two cashiers opening at the same moment."""
 	frappe.db.get_value("Treasury", treasury, "name", for_update=True)
-	filters = {"treasury": treasury, "status": ["in", ["Open", "Closing"]]}
+	filters = {"treasury": treasury, "status": ["in", ["Open", "Closing"]], "closed_at": ["is", "not set"]}
 	if exclude:
 		filters["name"] = ["!=", exclude]
 	other = frappe.db.get_value("Cashier Session", filters, ["name", "user"], as_dict=True)

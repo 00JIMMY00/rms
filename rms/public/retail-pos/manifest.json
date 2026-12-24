@@ -1,6 +1,6 @@
 {
-  "_TransactionLayout-D3IuUHlV.js": {
-    "file": "assets/TransactionLayout-D3IuUHlV.js",
+  "_TransactionLayout-BWZR3RTb.js": {
+    "file": "assets/TransactionLayout-BWZR3RTb.js",
     "name": "TransactionLayout",
     "imports": [
       "src/main.tsx"
@@ -18,7 +18,7 @@
     "src": "_secondary-DEIhJkrP.css"
   },
   "src/CameraScan.tsx": {
-    "file": "assets/CameraScan-Cf9jYjma.js",
+    "file": "assets/CameraScan-JtagMn0S.js",
     "name": "CameraScan",
     "src": "src/CameraScan.tsx",
     "isDynamicEntry": true,
@@ -27,27 +27,27 @@
     ]
   },
   "src/InvoiceDetails.tsx": {
-    "file": "assets/InvoiceDetails-BJrze8FQ.js",
+    "file": "assets/InvoiceDetails-B3cCoy8g.js",
     "name": "InvoiceDetails",
     "src": "src/InvoiceDetails.tsx",
     "isDynamicEntry": true,
     "imports": [
       "src/main.tsx",
       "src/RetailDocuments.tsx",
-      "_TransactionLayout-D3IuUHlV.js"
+      "_TransactionLayout-BWZR3RTb.js"
     ],
     "css": [
       "assets/secondary-DEIhJkrP.css"
     ]
   },
   "src/RetailDocuments.tsx": {
-    "file": "assets/RetailDocuments-CntO1k6l.js",
+    "file": "assets/RetailDocuments-L0Llsn_o.js",
     "name": "RetailDocuments",
     "src": "src/RetailDocuments.tsx",
     "isDynamicEntry": true,
     "imports": [
       "src/main.tsx",
-      "_TransactionLayout-D3IuUHlV.js"
+      "_TransactionLayout-BWZR3RTb.js"
     ],
     "css": [
       "assets/RetailDocuments-BeQ55W3Q.css",
@@ -55,20 +55,20 @@
     ]
   },
   "src/Secondary.tsx": {
-    "file": "assets/Secondary-Ds7PlC0u.js",
+    "file": "assets/Secondary-C09C42Tq.js",
     "name": "Secondary",
     "src": "src/Secondary.tsx",
     "isDynamicEntry": true,
     "imports": [
       "src/main.tsx",
-      "_TransactionLayout-D3IuUHlV.js"
+      "_TransactionLayout-BWZR3RTb.js"
     ],
     "css": [
       "assets/secondary-DEIhJkrP.css"
     ]
   },
   "src/SecondaryReturn.tsx": {
-    "file": "assets/SecondaryReturn-rVmgVNjt.js",
+    "file": "assets/SecondaryReturn-DMpwk1Tc.js",
     "name": "SecondaryReturn",
     "src": "src/SecondaryReturn.tsx",
     "isDynamicEntry": true,
@@ -96,7 +96,7 @@
     "src": "src/assets/sans-regular.woff"
   },
   "src/main.tsx": {
-    "file": "assets/main-ByaJ2G79.js",
+    "file": "assets/main-DtDwCbvo.js",
     "name": "main",
     "src": "src/main.tsx",
     "isEntry": true,
@@ -108,7 +108,7 @@
       "src/SecondaryReturn.tsx"
     ],
     "css": [
-      "assets/main-DiBtoQKi.css"
+      "assets/main-D_IEO9uR.css"
     ],
     "assets": [
       "assets/sans-regular-CwZzCAmu.woff",
