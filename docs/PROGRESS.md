@@ -1,5 +1,11 @@
 # Progress
 
+## 2026-12-24 — Live drawer balances
+
+**Management → Daily operations → Drawer Balances** shows the cash in every drawer and refreshes every 15 seconds. An open shift uses the same expected amounts as shift close; a closed drawer shows what its last shift left. It also lists open shifts that have no drawer, card and other tenders for the shift, and, on the Master, the main safe and any branch that has stopped synchronizing.
+
+Not included: mid-shift transfers to the main safe and customer receipts, because those records do not stream to the Master. The page says so on the Master.
+
 ## 2026-12-24 — Treasuries and cashier devices
 
 Each cashier drawer and main safe is now a **Treasury** with its own cash account. **Store → POS Configuration** lists the cashier computers, each with a link, a drawer and an optional printer. This replaces POS Printer Links. A shift belongs to the drawer of the link it was opened from, starts from the cash the last shift left, and hands cash to the main safe at close. Count differences post to a short and over account.
@@ -12,7 +18,6 @@ Remaining:
 
 - On a Slave, a second cashier on the same POS Profile cannot open a shift, because the Slave may not create the automatic profile copy. Give each cashier a POS Profile on the Master.
 - On the Slave, a refund of a stock item fails when it has no stock cost there. Item cost does not stream to the Slave.
-- Live balance screen for all drawers.
 - Mid-shift transfers and customer receipts (Payment Entry and Retail Settlement) do not stream, so a drawer's ledger on the Master differs after either. Shift-close handover does stream.
 - `retail-dev2` on this bench shares the code and needs `migrate`.
 

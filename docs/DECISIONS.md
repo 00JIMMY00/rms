@@ -1,5 +1,9 @@
 # Decisions
 
+## 2026-12-24 — Live drawer balances come from the shift, not the ledger
+
+POS sales reach the ledger only when a shift closes, so a ledger balance is out of date all day. The balance page runs the shift's own reconciliation instead. Main safes have no shifts and use the ledger, on the Master only: a Slave does not hold purchases paid from the safe.
+
 ## 2026-12-24 — One cash account per drawer, and shift handover as a Journal Entry
 
 Cash stays in a drawer between shifts, so each drawer has its own cash account and the ledger can prove what is in it. Other payment methods keep the account on their Mode of Payment unless the treasury lists another. ERPNext resets payment and change accounts from the Mode of Payment and POS Profile whenever an invoice is saved or submitted, so both invoice controllers reapply the drawer.

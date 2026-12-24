@@ -1,0 +1,15 @@
+{
+  "doctype": "Page",
+  "name": "drawer-balances",
+  "page_name": "drawer-balances",
+  "title": "Drawer Balances",
+  "module": "RMS",
+  "standard": "Yes",
+  "system_page": 0,
+  "icon": "money-coins-1",
+  "roles": [
+    { "role": "System Manager" },
+    { "role": "Accounts Manager" },
+    { "role": "POS Manager" }
+  ]
+}

@@ -103,6 +103,8 @@ The first shift on a drawer takes its opening cash from the main safe. Later shi
 
 Cash always posts to the drawer. Other payment methods post to the account on their Mode of Payment, unless the treasury lists a different one. A new payment method therefore needs only its Mode of Payment and POS Profile. Add it while the profile's shifts are closed.
 
+**Drawer Balances**, under Management, shows the cash in every drawer during the day. System Managers see all Stores. POS Managers and Accounts Managers see the Stores assigned to them. If a branch loses its connection, the Master marks its balances as possibly out of date.
+
 Upgrading moves old POS Printer Links rows into the Store when the site has exactly one. With several Stores, the migration prints the rows so you can add them to the right Store.
 
 ## USB receipt printer on the cashier computer

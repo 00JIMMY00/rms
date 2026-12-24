@@ -8,6 +8,7 @@ from frappe.utils import flt
 
 from rms import registers, treasury
 from rms.api import pos, retail_invoice, retail_till
+from rms.api.drawer_balances import get_balances
 from rms.demo import ensure
 from rms.expenses import create_shift_expense
 
@@ -109,6 +110,9 @@ class TestTreasuryCycle(unittest.TestCase):
 			expected_total=qty * 100, print_receipt=0)
 		return frappe.get_doc("POS Invoice", result["pos_invoice"])
 
+	def live(self):
+		return next(row for row in get_balances()["stores"] if row["name"] == self.store.name)
+
 	def balance(self, account):
 		return flt(frappe.db.sql("select sum(debit-credit) from `tabGL Entry` where account=%s and is_cancelled=0", account)[0][0], 2)
 
@@ -128,6 +132,10 @@ class TestTreasuryCycle(unittest.TestCase):
 		self.assertEqual((self.balance(drawer), self.balance(self.safe.cash_account)), (500, -500))
 
 		sale = self.sell(3, [(self.cash, 500)])  # 200 change
+		live = self.live()
+		self.assertEqual([(d["status"], d["cash"]) for d in live["drawers"]], [("Open", 800), ("Unused", 0)])
+		self.assertEqual((live["drawers"][0]["opening"], live["drawers"][0]["movement"], live["cash"]), (500, 300, 800))
+		self.assertEqual(self.balance(drawer), 500)  # The sale is not in the ledger until the shift closes.
 		self.assertEqual((sale.payments[0].account, sale.account_for_change_amount), (drawer, drawer))
 		self.sell(2, [(self.cash, 100), (self.card, 100)])
 		self.sell(1, [(self.wallet, 100)])
@@ -150,7 +158,12 @@ class TestTreasuryCycle(unittest.TestCase):
 		# 500 + 300 + 100 - 50 - 100 = 750 expected; 740 counted.
 		with self.assertRaisesRegex(frappe.ValidationError, "cannot exceed the counted cash"):
 			self.close(session, 740, 100, 100, deposit_amount=741)
+		shown = self.live()["drawers"][0]
+		self.assertEqual((shown["cash"], shown["other"]), (750, [dict(method=self.card, amount=100), dict(method=self.wallet, amount=100)]))
 		doc = self.close(session, 740, 100, 100, deposit_amount=240)
+		live = self.live()
+		self.assertEqual((live["drawers"][0]["status"], live["drawers"][0]["cash"]), ("Closed", 500))
+		self.assertEqual(live["safes"][0]["cash"], self.balance(self.safe.cash_account))
 		self.assertEqual((doc.cash_left, self.balance(drawer)), (500, 500))
 		self.assertEqual(self.balance(self.safe.cash_account), -500 + 100 + 240)
 		self.assertEqual(self.balance(self.drawers[0].difference_account), 10)
@@ -208,6 +221,8 @@ class TestTreasuryCycle(unittest.TestCase):
 		self.at(None)
 		legacy = pos.open_session(self.store.name)["name"]
 		sale = self.sell(1, [(self.cash, 100)])
+		loose = self.live()["drawers"][-1]
+		self.assertEqual((loose["name"], loose["session"], loose["cash"]), (None, legacy, 100))
 		self.assertEqual((sale.rms_treasury, sale.payments[0].account), (None, self.office_cash))
 		self.assertIsNone(self.close(legacy, 100).closing_journal)
 		self.assertEqual(self.balance(self.office_cash), 100)

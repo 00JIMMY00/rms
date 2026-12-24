@@ -16,7 +16,7 @@
       "description": "Orders, shifts, expenses and approvals.",
       "icon": "play",
       "hidden": 0,
-      "link_count": 5
+      "link_count": 6
     },
     {
       "type": "Link",
@@ -31,6 +31,14 @@
       "label": "Cashier Sessions",
       "link_type": "DocType",
       "link_to": "Cashier Session",
+      "hidden": 0,
+      "onboard": 0
+    },
+    {
+      "type": "Link",
+      "label": "Drawer Balances",
+      "link_type": "Page",
+      "link_to": "drawer-balances",
       "hidden": 0,
       "onboard": 0
     },

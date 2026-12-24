@@ -1699,3 +1699,30 @@ Opening float for shift {0} · {1} · {2},عهدة افتتاح الوردية {
 "Shift close {0} · {1} · {2}: handed over {3}, difference {4}",إقفال الوردية {0} · {1} · {2}: المورّد {3}، الفرق {4}
 Treasury setup,إعداد الخزنة
 "Create the store's main safe first, then one drawer for each cashier. Accounts are created automatically when left empty.",أنشئ الخزنة الرئيسية للفرع أولًا، ثم درجًا لكل كاشير. الحسابات تُنشأ تلقائيًا إذا تُركت فارغة.
+Drawer Balances,أرصدة الأدراج
+Cash in all drawers,النقدية في كل الأدراج
+Open shifts,الورديات المفتوحة
+Updated,آخر تحديث
+All stores,كل الفروع
+In drawers,في الأدراج
+Shift open,وردية مفتوحة
+Closing shift,جارٍ إقفال الوردية
+Shift closed,وردية مغلقة
+Not used yet,لم يُستخدم بعد
+Shift without a drawer,وردية بدون درج
+Last cashier,آخر كاشير
+Opened,وقت الفتح
+Closed,مغلق
+Opening cash,رصيد الافتتاح
+Cash movement,حركة النقدية
+Current shift details,تفاصيل الوردية الحالية
+Last shift details,تفاصيل آخر وردية
+No drawers yet,لا توجد أدراج بعد
+"Create a treasury for each cashier drawer, then add the cashier devices to the Store.",أنشئ خزنة لكل درج كاشير، ثم أضف أجهزة الكاشير في الفرع.
+Open Treasuries,فتح الخزن
+The branch is not connected. Balances may be out of date since,الفرع غير متصل. قد تكون الأرصدة قديمة منذ
+This store is not connected to a branch site.,هذا الفرع غير مرتبط بموقع فرع.
+Could not refresh. These balances may be out of date.,تعذر التحديث. قد تكون هذه الأرصدة قديمة.
+Could not load drawer balances. Trying again.,تعذر تحميل أرصدة الأدراج. جارٍ إعادة المحاولة.
+You do not have permission to view drawer balances. Sign in again or ask a manager.,ليست لديك صلاحية لعرض أرصدة الأدراج. سجّل الدخول مرة أخرى أو اطلب من المدير.
+Cash moved to the main safe or collected from customers during an open shift is not counted here. The drawer is corrected when the shift closes. The main safe is not.,النقدية المنقولة للخزنة الرئيسية أو المحصّلة من العملاء أثناء وردية مفتوحة غير محسوبة هنا. رصيد الدرج يتصحح عند إقفال الوردية، أما رصيد الخزنة الرئيسية فلا.
