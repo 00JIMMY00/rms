@@ -94,7 +94,8 @@ Set these up on the Master. They stream to the Store's Slave.
 
 1. Create a **Treasury** of type **Main Safe** for the Store, then one **Cashier Drawer** for each cashier computer. Leave the accounts empty to create them automatically.
 2. Open the Store's **POS Configuration** tab. Add one row per computer with its drawer. Select a **Server CUPS** printer, or leave the printer empty for USB or the cashier's usual printer.
-3. Save, copy each device link and bookmark it on that computer. Links use the connected Slave's address.
+3. Give each cashier who works at the same time a separate POS Profile under **POS User → Assigned Stores**. The Slave cannot create one automatically.
+4. Save, copy each device link and bookmark it on that computer. Links use the connected Slave's address.
 
 Once a Store has a device with a drawer, shifts open only from a device link. This also applies to the restaurant Point of Sale page in Desk. A cashier with an open shift cannot sell from another device. Shifts opened before the devices were added continue on the old accounts until they close.
 

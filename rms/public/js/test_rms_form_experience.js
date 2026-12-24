@@ -228,4 +228,16 @@ console.log(
   UX.selectSection(form, sections[1]);
   assert.deepEqual(shown(), [true, true, false], "a field in an untitled section opens its tab");
   console.log("PASS: untitled sections");
+
+  let active = 0;
+  form.layout.tabs = [[0, 1], [2]].map((members, index) => ({
+    wrapper: { contains: (node) => members.some((i) => sections[i].wrapper === node) },
+    is_active: () => active === index,
+    set_active: () => (active = index),
+  }));
+  UX.selectSection(form, sections[2]);
+  assert.equal(active, 1, "a section in another form tab opens that tab");
+  UX.selectSection(form, sections[0]);
+  assert.equal(active, 0);
+  console.log("PASS: form tabs");
 }

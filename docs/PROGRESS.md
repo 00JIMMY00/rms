@@ -6,8 +6,12 @@ Each cashier drawer and main safe is now a **Treasury** with its own cash accoun
 
 Checked on the development Master in a rolled-back transaction: a full shift cycle covering the opening float, change, card and wallet sales, an expense, a mid-shift transfer, a short count, handover, a repeated close and the next cashier; setup rules; and shifts without a drawer. The related test modules give the same four failures as before this change.
 
+Also checked live on the development Slave through the device links: a first shift (500 float, cash with change, mixed cash and card, a 200 expense, a cash refund, a 50 shortage and a handover leaving 500), a second cashier opening at 500, a blocked second device, a blocked busy drawer, and a receipt accepted by the printer queue from each device. The Slave and Master drawer, safe, card and difference balances match. The first shift exposed that the Master ignored the drawer on replicated invoices; this is fixed, and the two test invoices posted before the fix were corrected on the Master.
+
 Remaining:
 
+- On a Slave, a second cashier on the same POS Profile cannot open a shift, because the Slave may not create the automatic profile copy. Give each cashier a POS Profile on the Master.
+- On the Slave, a refund of a stock item fails when it has no stock cost there. Item cost does not stream to the Slave.
 - Live balance screen for all drawers.
 - Mid-shift transfers and customer receipts (Payment Entry and Retail Settlement) do not stream, so a drawer's ledger on the Master differs after either. Shift-close handover does stream.
 - `retail-dev2` on this bench shares the code and needs `migrate`.

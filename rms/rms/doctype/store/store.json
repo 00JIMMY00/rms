@@ -12,7 +12,6 @@
   "sort_order": "DESC",
   "track_changes": 1,
   "field_order": [
-    "details_tab",
     "identity_section",
     "title",
     "store_code",
@@ -50,11 +49,6 @@
     "pos_device_links"
   ],
   "fields": [
-    {
-      "fieldname": "details_tab",
-      "fieldtype": "Tab Break",
-      "label": "Details"
-    },
     {
       "fieldname": "identity_section",
       "fieldtype": "Section Break",
@@ -301,5 +295,6 @@
       "report": 1
     }
   ],
-  "show_title_field_in_link": 1
+  "show_title_field_in_link": 1,
+  "modified": "2026-12-24 13:30:00.000000"
 }

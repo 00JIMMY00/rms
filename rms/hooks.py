@@ -29,7 +29,7 @@ app_include_js = [
 	"/assets/rms/js/rms_reporting.js?v=analytics-5",
 	"/assets/rms/js/rms_management_workspace.js?v=studio-10",
 	"/assets/rms/js/rms_desk.js?v=desk-a-126",
-	"/assets/rms/js/rms_form_experience.js?v=forms-8",
+	"/assets/rms/js/rms_form_experience.js?v=forms-9",
 	"/assets/rms/js/approval_notifications.js?v=5",
 ]
 app_include_css = [

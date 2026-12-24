@@ -187,6 +187,21 @@
       if (sections[index].df?.label) return sections[index];
     return section;
   }
+  const inTab = (tab, section) =>
+    !!element(tab.wrapper)?.contains?.(element(section.wrapper));
+  // Only the selected section is shown, so the form tab and the section must agree.
+  function followTabs(frm) {
+    const layout = frm.layout;
+    if (!layout?.tabs?.length || layout.__rmsFollowsTabs) return;
+    layout.__rmsFollowsTabs = true;
+    for (const tab of layout.tabs)
+      tab.tab_link?.find(".nav-link").on("shown.bs.tab", () => {
+        const sections = availableSections(frm).filter((s) => inTab(tab, s));
+        if (sections.some((s) => s.df.fieldname === frm.__rmsExperience?.active))
+          return;
+        selectSection(frm, sections[0]);
+      });
+  }
   function selectSection(frm, section, { scroll = false, focus = false } = {}) {
     const ui = frm.__rmsExperience;
     section = section && paneOf(frm, section);
@@ -214,6 +229,8 @@
       if (active && changed)
         button.scrollIntoView?.({ block: "nearest", inline: "nearest" });
     });
+    const tab = frm.layout.tabs?.find((candidate) => inTab(candidate, section));
+    if (tab && !tab.is_active()) tab.set_active();
     if (changed)
       requestAnimationFrame(() => {
         section.fields_list?.forEach((control) => control.grid?.refresh());
@@ -385,6 +402,7 @@
     ui.nav.hidden = sections.length < 2;
     ui.nav.setAttribute("aria-label", __("Form sections"));
     ui.nav.setAttribute("role", "tablist");
+    followTabs(frm);
     selectSection(
       frm,
       sections.find((section) => section.df.fieldname === ui.active) ||
