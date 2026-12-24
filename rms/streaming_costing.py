@@ -61,6 +61,33 @@ def ensure_quantities_only():
 		return
 	for name in frappe.get_all("Company", filters={"enable_perpetual_inventory": 1}, pluck="name"):
 		frappe.db.set_value("Company", name, "enable_perpetual_inventory", 0, update_modified=False)
+	for name in frappe.get_all("Company", pluck="name"):
+		accept_setting_in_checkpoint(name)
+
+
+def accept_setting_in_checkpoint(name):
+	"""Do not let our own change look like a local edit to the next Company event.
+
+	Only a checkpoint that matches the Company in everything else is refreshed, so a
+	real local edit still stops the event for review.
+	"""
+	from arab_streaming.protocol.codec import digest, snapshot, value_digest
+	from arab_streaming.streaming.guards import system_write
+
+	current = snapshot(frappe.get_doc("Company", name))
+	if "enable_perpetual_inventory" not in current:
+		return
+	before = digest(dict(current, enable_perpetual_inventory=1))
+	with system_write():
+		for state in frappe.get_all(
+			"Streaming Record State",
+			filters={"reference_doctype": "Company", "local_name": name, "local_digest": before},
+			pluck="name",
+		):
+			checkpoint = frappe.get_doc("Streaming Record State", state)
+			checkpoint.local_digest = digest(current)
+			checkpoint.local_value_digest = value_digest(current)
+			checkpoint.save(ignore_permissions=True)
 
 
 def value_on_master(doc, method=None):

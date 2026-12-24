@@ -19,6 +19,8 @@
 
 RMS seeds defaults during installation and migration. A connected site can have operator changes or a published policy. Check its active rules for password handling, permissions and copy scope. The November 2026 audit covered a single Master/Slave pair, including offline recovery and ledger comparisons. Multi-Slave relay, independent action restrictions in each direction of a shared rule, and fleet load still need verification for the deployed engine version.
 
+**Stock cost.** Only the Master values stock. RMS keeps **Enable Perpetual Inventory** off on every Slave, during setup and on each migration; do not turn it on there. Give every stock Item a Valuation Rate or a purchase on the Master before a branch sells it. If a branch stops synchronizing with “Valuation Rate … is required”, add the cost on the Master and retry the event. Deploy to the Master before its Slaves. [Costing rules](../rms/streaming_costing.py)
+
 [Default rules and branch resolution](../rms/streaming_policy.py) · [Field exclusions and integration hooks](../rms/hooks.py) · [Replay and closing](../rms/streaming_closing.py)
 
 ## POS and back office

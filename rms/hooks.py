@@ -79,8 +79,6 @@ arab_streaming_local_doctypes = ["Approval Challenge", "Print Dispatch Job", "RM
 arab_streaming_local_fields = {
 	"POS Return": ["approval_challenge"],
 	"Company": [
-		# Off on every Slave and chosen on the Master: see rms.streaming_costing.
-		"enable_perpetual_inventory",
 		"default_employee_advance_account", "default_expense_claim_payable_account",
 		"default_payroll_payable_account", "custom_hr_damage_component",
 		"custom_hr_damage_receivable", "custom_hr_internal_enabled",

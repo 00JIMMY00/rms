@@ -1,5 +1,15 @@
 # Decisions
 
+## 2026-12-24 — Only the Master values stock
+
+A Slave never receives Item costs, so ERPNext could not post a cost of goods sold there and refused to close a shift that sold a stock item. Slaves now keep **Enable Perpetual Inventory** off: they record quantities, sales, tax and payments, and no stock value. RMS enforces this whenever a Slave saves a Company, so a Company update from the Master keeps its own setting and cannot switch the Slave back on.
+
+Sending costs to the Slaves was rejected. They would go stale, expose cost prices at the branch, and still fail for an Item without a cost. **Allow Zero Valuation Rate** was rejected because it streams and makes the Master post no cost.
+
+The Master clears any cost sent by a Slave, finds its own, and keeps it when a later event arrives for the same document. A merged invoice keeps the sum of its rounded receipts, checked against the POS Invoices on the Master, so its cash equals the drawer's.
+
+Consequence: an Item needs a cost or a purchase on the Master before a branch sells it. Otherwise the Master rejects the document and that branch's queue waits. Stock value and margin on a Slave mean nothing.
+
 ## 2026-12-24 — The shared POS address closes where drawers are set up
 
 `/retail-pos` does not identify a drawer or printer, so it now shows a message instead of the register when every Store the cashier can operate on this site has device drawers. It stays open for cashiers with a Store that has no drawers. A connected Master is unchanged: its register already refuses to sell for a Store that a Slave operates. The page does not list device links to choose from, because picking the wrong one would record cash in another drawer.
