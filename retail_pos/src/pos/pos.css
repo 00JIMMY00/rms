@@ -34,6 +34,8 @@
   --rx-tint-c: .035;
   --rx-tint-ink: .43;
   --rx-return: #a8430c;
+  --rx-red: #c62828;
+  --rx-orange: #c2570c;
   --rx-return-soft: #fdeee3;
   --rx-lift: 0 1px 2px #14211b0f, 0 6px 16px #14211b0d;
   --rx-float: 0 4px 12px #14211b14, 0 20px 48px #14211b2e;
@@ -576,12 +578,6 @@
 /* Ticket */
 .rx-ticket-head { display: flex; align-items: center; gap: 8px; padding: 12px 14px 10px 18px; }
 [dir="rtl"] .rx-ticket-head { padding: 12px 18px 10px 14px; }
-.rx-ticket-title {
-  flex: 1;
-  min-width: 0;
-  & h2 { margin: 0; overflow: hidden; font-size: 18px; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
-  & small { color: var(--fx-muted); font-size: 13px; }
-}
 .rx-held {
   display: flex;
   flex: none;
@@ -597,9 +593,12 @@
   cursor: pointer;
   &:hover { background: var(--fx-hover); }
   &.has-orders { color: var(--fx-text); }
-  &.has-orders b { min-width: 22px; padding: 1px 6px; border-radius: 11px; background: var(--rx-lime); color: var(--rx-lime-ink); font-size: 13px; }
+  &.has-orders b { min-width: 22px; padding: 1px 6px; border-radius: 11px; background: #fff; color: var(--rx-orange); font-size: 13px; }
 }
 .rx-top .rx-held { height: 46px; }
+/* Held orders and Hold share one solid color, so the cashier links them at a glance. */
+.rx-held, .rx-held:hover, .rx-held.has-orders { border-color: var(--rx-orange); background: var(--rx-orange); color: #fff; }
+.rx-held:hover { filter: brightness(.92); }
 .rx-return-banner {
   display: flex;
   align-items: center;
@@ -615,7 +614,7 @@
 .rx-exit-return { flex: none; height: 40px; padding: 0 14px; border: 1px solid currentColor; border-radius: var(--rx-radius); background: var(--rx-return-soft); color: var(--rx-return); font-weight: 700; white-space: nowrap; cursor: pointer; }
 .rx-context {
   display: grid;
-  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) auto;
   margin: 0 14px 10px;
   border: 1px solid var(--fx-line);
   border-radius: var(--rx-radius);
@@ -639,8 +638,9 @@
   & small { color: var(--fx-muted); font-size: 12px; }
   & b { font-size: 14px; }
 }
-.rx-customer > span:nth-child(2) { flex: 1; min-width: 0; }
-.rx-customer-icon { display: grid; flex: none; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--fx-accent-soft); color: var(--fx-accent); }
+.rx-customer > span { flex: 1; min-width: 0; }
+.rx-context > .rx-new { justify-content: center; width: 52px; padding: 0; &:disabled { opacity: .45; cursor: default; } }
+.rx-ticket > .rx-context:first-child { margin-top: 14px; }
 .rx-context > .rx-pricelist { flex-direction: column; align-items: stretch; justify-content: center; gap: 0; }
 .rx-lines {
   flex: 1;
@@ -762,8 +762,12 @@
   &:hover:not(:disabled) { background: var(--fx-hover); }
   &:disabled { opacity: .45; cursor: default; }
   &[aria-pressed="true"] { background: var(--fx-accent-soft); color: var(--fx-accent); font-weight: 700; }
-  &.is-return > svg { color: var(--fx-danger); }
-  &.is-return[aria-pressed="true"] { background: var(--fx-danger-soft); color: var(--fx-danger); }
+  &.is-return, &.is-return:hover:not(:disabled) { background: var(--rx-red); color: #fff; }
+  &.is-return[aria-pressed="true"] { box-shadow: inset 0 0 0 3px #fff, 0 0 0 2px var(--rx-red); }
+  &.is-hold, &.is-hold:hover:not(:disabled) { background: var(--rx-orange); color: #fff; }
+  /* Stays solid on an empty cart too; the pointer alone shows it cannot be pressed yet. */
+  &.is-hold:disabled { opacity: 1; }
+  &.is-return:hover:not(:disabled), &.is-hold:hover:not(:disabled) { filter: brightness(.92); }
 }
 .rx-totals {
   display: grid;

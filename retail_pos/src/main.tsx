@@ -1230,16 +1230,6 @@ function App() {
               lang={lang}
               permissions={permitted}
               returnInvoice={open && permitted.can_checkout ? name => void returnFromInvoice(name) : undefined}
-              startReturn={open && permitted.can_checkout ? () => {
-                navigate("pos");
-                if (draft.receiptlessReturn) return;
-                if (draft.returnAgainst) { reset(); return; }
-                if (draft.lines.length || draft.name) {
-                  inform(t("Finish or hold the current sale before starting a return.", "أكمل البيع الحالي أو علّقه قبل بدء المرتجع."));
-                  return;
-                }
-                action("returnMode");
-              } : undefined}
             />
           </Suspense>
         ) : page === "documents" ? (

@@ -778,7 +778,7 @@ export function SessionDialog({
           );
         })}
         {session && drawer && card(
-          t("Hand over to the main safe", "توريد إلى الخزنة الرئيسية"),
+          t("Hand over to the main safe", "المبلغ المسحوب"),
           t("The cash you take out of the drawer and give to the safe. Type 0 to leave it all.",
             "النقدية التي تخرجها من الدرج وتسلمها للخزنة. اكتب 0 لتركها كلها."),
           <input class="input" type="number" step="any" min="0" max={countedCash} required

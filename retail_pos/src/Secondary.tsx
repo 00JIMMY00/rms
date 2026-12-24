@@ -41,7 +41,7 @@ interface Invoice {
   receivable_reduction?: number;
 }
 
-function Invoices({ store, currency, sessionName, lang, permissions, page, startReturn, returnInvoice, route }: SecondaryProps) {
+function Invoices({ store, currency, sessionName, lang, permissions, page, returnInvoice, route }: SecondaryProps) {
   const t: Translate = (en, ar) => (lang === "ar" ? ar : en);
   const data = useResource(() => rpc<Invoice[]>("rms.api.retail_activity.invoices", { store }), [store]);
   const [settling, setSettling] = useState("");
@@ -115,9 +115,7 @@ function Invoices({ store, currency, sessionName, lang, permissions, page, start
   return (
     <section class="secondary-view">
       <TransactionHeading title={t("Invoices", "الفواتير")} icon="receipt"
-        context={[store, `${t("Recent invoices", "الفواتير الأخيرة")} ${list.length}`].join(" · ")}
-        action={startReturn && !receiptName
-          ? { label: t("Return without invoice", "إرجاع بدون فاتورة"), icon: "return", run: startReturn } : undefined} />
+        context={[store, `${t("Recent invoices", "الفواتير الأخيرة")} ${list.length}`].join(" · ")} />
       <div class="secondary-metrics">
         {metrics.map(([icon, label, value, foot], i) => (
           <Metric

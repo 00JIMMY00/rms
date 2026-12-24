@@ -13,7 +13,6 @@ export type SecondaryProps = {
   currency: string;
   lang?: "en" | "ar";
   permissions?: Record<string, boolean>;
-  startReturn?: () => void;
   returnInvoice?: (name: string) => void;
   onBack?: () => void;
 };

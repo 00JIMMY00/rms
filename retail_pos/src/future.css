@@ -1815,18 +1815,17 @@
   display: inline-flex;
   justify-content: center;
   align-items: center;
-  gap: 3px;
-  width: 48px;
-  height: 22px;
+  width: 32px;
+  height: 32px;
   padding: 0;
-  border: 1px solid var(--fx-line, #2b3d4d);
-  border-radius: 4px;
-  background: var(--fx-input, #101b29);
-  color: var(--fx-accent, #5fe4ce);
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fx-muted, #8ba2b7);
 }
 .app-shell.dense-register.future-register .dynamic-cart-add-column:hover {
   background: var(--fx-accent-soft, #153936);
-  border-color: var(--fx-accent, #5fe4ce);
+  color: var(--fx-accent, #5fe4ce);
 }
 .app-shell.dense-register.future-register .dynamic-cart-line-index {
   display: block;
@@ -2073,15 +2072,8 @@
 .app-shell.dense-register.future-register
   .dynamic-cart-actions
   .dynamic-cart-remove {
-  opacity: 0;
-}
-.app-shell.dense-register.future-register
-  .dynamic-cart-row:hover
-  .dynamic-cart-remove,
-.app-shell.dense-register.future-register
-  .dynamic-cart-row:focus-within
-  .dynamic-cart-remove {
-  opacity: 0.8;
+  width: 32px;
+  color: var(--fx-danger, #ff8198);
 }
 .app-shell.dense-register.future-register .dynamic-cart-actions button:hover,
 .app-shell.dense-register.future-register
@@ -2095,6 +2087,7 @@
   .dynamic-cart-actions
   .dynamic-cart-remove:hover {
   color: var(--fx-danger, #ff8198);
+  background: var(--fx-danger-soft, #3a1f27);
 }
 .app-shell.dense-register.future-register
   .dynamic-cart
@@ -2260,11 +2253,6 @@
   margin: 4px 3px;
 }
 @media (hover: none) {
-  .app-shell.dense-register.future-register
-    .dynamic-cart-actions
-    .dynamic-cart-remove {
-    opacity: 0.7;
-  }
   .app-shell.dense-register.future-register .dynamic-cart-column-menu-button {
     opacity: 0.75;
   }

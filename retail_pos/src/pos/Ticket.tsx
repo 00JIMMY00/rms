@@ -56,47 +56,52 @@ export function HeldMenu({ p, t, format }: { p: ShellProps; t: Translate; format
   );
 }
 
-export function TicketHeader({ p, t, format, onClose }: { p: ShellProps; t: Translate; format: Format; onClose?(): void }) {
-  const count = unitCount(p.lines);
-  const newSale = p.lines.length ? t("New sale · holds this one", "بيع جديد · مع تعليق الحالي") : t("New sale", "بيع جديد");
+export function ClearCart({ p, t, className }: { p: ShellProps; t: Translate; className: string }) {
+  return <button type="button" class={className} disabled={!p.lines.length || !isAllowed(p, "clear")}
+    title={t("Clear cart", "إفراغ السلة")} aria-label={t("Clear cart", "إفراغ السلة")} onClick={() => p.onAction("clear")}>
+    <Icon name="x" size={19} /></button>;
+}
+
+function NewSale({ p, t, className }: { p: ShellProps; t: Translate; className: string }) {
+  return <button type="button" class={className} disabled={!isAllowed(p, "new")} aria-label={t("New sale", "بيع جديد")}
+    title={p.lines.length ? t("New sale · holds this one", "بيع جديد · مع تعليق الحالي") : t("New sale", "بيع جديد")}
+    onClick={() => p.onAction("new")}><Icon name="plus" size={19} /></button>;
+}
+
+function ExitReturn({ p, t }: { p: ShellProps; t: Translate }) {
+  return <button type="button" class="rx-exit-return" disabled={p.busy} onClick={() => p.onAction("returnMode")}>
+    {t("Exit return", "إنهاء الإرجاع")}</button>;
+}
+
+
+
+/** Only phones need a header above the ticket: it leads back to the products. */
+export function TicketHeader({ p, t, format, onClose }: { p: ShellProps; t: Translate; format: Format; onClose(): void }) {
   return (
     <header class="rx-ticket-head">
-      {onClose && <button type="button" class="rx-icon" aria-label={t("Back to products", "العودة إلى الأصناف")} onClick={onClose}>
+      <button type="button" class="rx-icon" aria-label={t("Back to products", "العودة إلى الأصناف")} onClick={onClose}>
         <Icon name={p.lang === "ar" ? "arrowRight" : "arrowLeft"} size={20} />
-      </button>}
-      <div class="rx-ticket-title">
-        <h2 dir="auto">{p.returnMode ? t("Return", "مرتجع") : p.order || t("Current sale", "البيع الحالي")}</h2>
-        <small>{p.lines.length
-          ? `${p.lines.length} ${p.lines.length === 1 ? t("line", "صنف") : t("lines", "أصناف")} · ${count} ${count === 1 ? t("unit", "قطعة") : t("units", "قطعة")}`
-          : t("No items yet", "لا توجد أصناف بعد")}</small>
-      </div>
-      {/* Wider screens keep held orders in the top bar. */}
-      {onClose && <HeldMenu p={p} t={t} format={format} />}
+      </button>
+      <HeldMenu p={p} t={t} format={format} />
       {/* While returning, an X reads as "leave the return", so the exit is spelled out instead. */}
-      {p.returnMode
-        ? <button type="button" class="rx-exit-return" disabled={p.busy} onClick={() => p.onAction("returnMode")}>
-          {t("Exit return", "إنهاء الإرجاع")}</button>
-        : <button type="button" class="rx-icon is-outlined is-clear" disabled={!p.lines.length || !isAllowed(p, "clear")}
-          title={t("Clear cart", "إفراغ السلة")} aria-label={t("Clear cart", "إفراغ السلة")} onClick={() => p.onAction("clear")}>
-          <Icon name="x" size={19} /></button>}
-      <button type="button" class="rx-icon is-outlined" disabled={!isAllowed(p, "new")} title={newSale}
-        aria-label={t("New sale", "بيع جديد")} onClick={() => p.onAction("new")}><Icon name="plus" size={19} /></button>
+      {p.returnMode ? <ExitReturn p={p} t={t} /> : <ClearCart p={p} t={t} className="rx-icon is-outlined is-clear" />}
+      <NewSale p={p} t={t} className="rx-icon is-outlined" />
     </header>
   );
 }
 
-export function TicketContext({ p, t }: { p: ShellProps; t: Translate }) {
+export function TicketContext({ p, t, phone }: { p: ShellProps; t: Translate; phone: boolean }) {
   return <>
     {p.returnMode && <div class="rx-return-banner">
       <Icon name="return" size={18} />
       <span>{p.returnInvoice
         ? <>{t("Returning invoice", "إرجاع الفاتورة")} <bdi>{p.returnInvoice}</bdi>. {t("Remove what the customer keeps.", "احذف ما يحتفظ به العميل.")}</>
         : t("Return without invoice. The total is paid back to the customer.", "إرجاع بدون فاتورة. يُرد الإجمالي إلى العميل.")}</span>
+      {!phone && <ExitReturn p={p} t={t} />}
     </div>}
     <div class="rx-context">
       <button type="button" class="rx-customer" disabled={!isAllowed(p, "customer")} onClick={() => p.onAction("customer")}
         aria-keyshortcuts={p.checkoutShortcuts.customer} title={p.customer}>
-        <span class="rx-customer-icon"><Icon name="user" size={18} /></span>
         <span><small>{t("Customer", "العميل")}</small><b dir="auto">{p.customer}</b></span>
         <kbd>{p.checkoutShortcuts.customer}</kbd>
       </button>
@@ -104,6 +109,7 @@ export function TicketContext({ p, t }: { p: ShellProps; t: Translate }) {
         aria-label={t("Price list", "قائمة الأسعار") + " · " + p.priceList} title={p.priceList}>
         <small>{t("Price list", "قائمة الأسعار")}</small><b dir="auto">{p.priceList}</b>
       </button>
+      {!phone && <NewSale p={p} t={t} className="rx-new" />}
     </div>
   </>;
 }
@@ -215,7 +221,7 @@ export function TicketFooter({ p, t, format }: { p: ShellProps; t: Translate; fo
   const rounding = Number((totals.payable - totals.total).toFixed(2));
   const empty = !p.lines.length;
   const action = (id: ShellAction, icon: IconName, label: string, title: string, options: { on?: boolean; off?: boolean; hint?: string } = {}) => (
-    <button type="button" class="rx-action" title={title + (options.hint ? " · " + options.hint : "")} aria-pressed={options.on}
+    <button type="button" class={"rx-action is-" + id} title={title + (options.hint ? " · " + options.hint : "")} aria-pressed={options.on}
       disabled={options.off || !isAllowed(p, id)} onClick={() => p.onAction(id)}>
       <Icon name={icon} size={18} /><span>{label}</span>
     </button>

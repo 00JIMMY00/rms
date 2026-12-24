@@ -9,7 +9,7 @@ import { useKeyboardScanner } from "../useKeyboardScanner";
 import { useLastAdded, useMedia } from "./hooks";
 import { ProductBrowser } from "./ProductBrowser";
 import { parseQuery, useProductMatches } from "./search";
-import { LastItem, TicketContext, TicketFooter, HeldMenu, TicketHeader, TicketLines } from "./Ticket";
+import { ClearCart, LastItem, TicketContext, TicketFooter, HeldMenu, TicketHeader, TicketLines } from "./Ticket";
 
 type Translate = (en: string, ar: string) => string;
 export type RegisterTool = "commands" | "layout";
@@ -181,8 +181,8 @@ export function Register({ p, t, format, tool, onTool }: {
   const status = p.loadingScanner ? t("Loading products…", "جارٍ تحميل الأصناف…")
     : scanned ? (scanned.times > 1 ? scanned.times + " × " : "") + scanned.title : "";
   const ticket = {
-    header: <TicketHeader p={p} t={t} format={format} onClose={phone ? () => setTicketOpen(false) : undefined} />,
-    context: <TicketContext p={p} t={t} />,
+    header: phone && <TicketHeader p={p} t={t} format={format} onClose={() => setTicketOpen(false)} />,
+    context: <TicketContext p={p} t={t} phone={phone} />,
     footer: <TicketFooter p={p} t={t} format={format} />,
   };
   const units = Number(p.lines.reduce((sum, line) => sum + line.qty, 0).toFixed(4));
@@ -250,8 +250,10 @@ export function Register({ p, t, format, tool, onTool }: {
             title={t("A wide cart table for barcode selling", "جدول سلة واسع للبيع بالباركود")}>
             <Icon name="barcode" size={17} /><span>{t("Scan", "مسح")}</span></button>
         </div>}
-        <button type="button" class="rx-top-button" onClick={() => onTool("commands")} aria-label={t("Quick actions", "إجراءات سريعة")}
-          title={t("Quick actions", "إجراءات سريعة") + " · " + keys.commands}><Icon name="command" size={18} /></button>
+        {!phone && !p.returnMode && <ClearCart p={p} t={t} className="rx-top-button" />}
+        {/* Without a keyboard shortcut, phones still need a button for the quick actions. */}
+        {phone && <button type="button" class="rx-top-button" onClick={() => onTool("commands")} aria-label={t("Quick actions", "إجراءات سريعة")}
+          title={t("Quick actions", "إجراءات سريعة")}><Icon name="command" size={18} /></button>}
         {phone && <button type="button" class={"rx-top-button rx-shift" + (p.shiftOpen ? " is-open" : "")} disabled={p.busy || p.allowed?.session === false}
           title={p.shiftActionLabel} onClick={() => p.onAction("session")}>
           <i aria-hidden="true" /><span>{p.shiftActionLabel}</span></button>}

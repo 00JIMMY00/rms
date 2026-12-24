@@ -703,10 +703,10 @@ export function DynamicCart({
               <button
                 class="dynamic-cart-add-column"
                 aria-label={t("Add or configure columns", "إضافة الأعمدة وتخصيصها")}
+                title={t("Add or configure columns", "إضافة الأعمدة وتخصيصها")}
                 onClick={openStudio}
               >
-                <Icon name="plus" size={14} />
-                <Icon name="columns" size={14} />
+                <Icon name="columns" size={17} />
               </button>
             </th>
           </tr>
@@ -761,15 +761,7 @@ export function DynamicCart({
                     aria-label={t("Remove", "حذف") + " " + line.title}
                     onClick={() => p.onQuantity(line.id, 0)}
                   >
-                    <Icon name="trash" size={13} />
-                  </button>
-                  <button
-                    class="dynamic-cart-detail-button"
-                    tabIndex={-1}
-                    aria-label={t("Details for", "تفاصيل") + " " + line.title}
-                    onClick={() => p.onInspect?.(line.id)}
-                  >
-                    <Icon name="more" size={16} />
+                    <Icon name="trash" size={16} />
                   </button>
                 </div>
               </td>
