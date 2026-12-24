@@ -36,7 +36,7 @@ Closing a shift failed on the development Slave with "Valuation Rate … is requ
 
 Checked on the Slave in rolled-back transactions, with perpetual inventory on: a first sale of an item whose rate had arrived posted a cost of 10.00, and one whose rate had not arrived was refused with the original error. The failed closing's merged invoice posted 20.00 of cost on the Master from its own rates, and cash of 3,842.00, equal to the Slave's. All of the Slave's events have applied. A complete new shift has not been closed since.
 
-Deployed to both development sites with Arab Streaming 0.2.28. The 69 stock products without a rate got a test value of 10. A copy of all 1,415 Items to the Slave was started and was still running when this was written.
+Deployed to both development sites with Arab Streaming 0.2.28. The 69 stock products without a rate got a test value of 10. A copy of all 1,415 Items to the Slave finished without failures, and every stock Item's rate is the same on both sites.
 
 Tests: 68 of 73 modules pass on the development Master. `test_pos_pending_items`, `test_retail_inventory`, `test_expenses`, `test_setup_validation` and `test_workspace` fail the same way without these changes.
 
