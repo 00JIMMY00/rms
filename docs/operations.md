@@ -8,6 +8,8 @@
 
 [Arab Streaming operations](https://github.com/00JIMMY00/arab_streaming/blob/develop/README.md) · [Store discovery and pairing](../rms/streaming_targets.py)
 
+**Document IDs.** Set each Store's **Abbreviation** on the Master; it reaches the Slave with the Store. Upgrade the Slave before saving it. Documents the Slave creates afterwards are named like `MAADI-INV-24122026-0001`. [Naming](../rms/document_ids.py)
+
 ## Streaming ownership
 
 | Data | Default behavior |

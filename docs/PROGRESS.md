@@ -1,5 +1,13 @@
 # Progress
 
+## 2026-12-24 — Readable IDs for branch documents
+
+Added a required, unique **Abbreviation** to Store. Every document type a Slave creates and sends to the Master is now named `ABBR-TYPE-DDMMYYYY-####`, POS Order included. See [document_ids.py](../rms/document_ids.py).
+
+Checked on the development Master: migration, the new tests and the naming, display-name, streaming and register tests. All 14 types produced the expected ID with the Slave role simulated in a rolled-back transaction. `test_treasury_cycle` and `test_table_service_cycle` fail the same way without this change.
+
+Not deployed to the Slave; no production deployment. Remaining: deploy both sites, set each Store's abbreviation on the Master, then make a sale and close a shift on the Slave. A Store without one keeps the old `BR-…` IDs.
+
 ## 2026-12-24 — Shift close with stock items
 
 Closing a shift failed on the development Slave with "Valuation Rate … is required" the first time it sold an item that is kept in stock. The Item's Valuation Rate now streams from the Master, and Selling Product and the register's Create item form require it for stock products. Also fixed: a closing that failed once and was retried stopped at the Master, because ERPNext refused to change its stored error text.

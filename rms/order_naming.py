@@ -4,7 +4,8 @@ from frappe.model.naming import getseries
 from frappe.utils import getdate, nowdate
 
 
-def _next_order_sequence(prefix):
+def next_sequence(prefix):
+	"""Number one prefix, creating its counter on first use."""
 	# Seed without a locking read of a missing key. Different branches can start
 	# their daily counters concurrently without competing gap locks in tabSeries.
 	frappe.db.multisql({
@@ -22,4 +23,4 @@ def next_pos_order_name(store):
 	if not code:
 		frappe.throw(_("Set a Store Code before creating an order."))
 	prefix = f"{code}-{getdate(nowdate()).strftime('%d%m%Y')}-"
-	return prefix + _next_order_sequence(prefix), prefix
+	return prefix + next_sequence(prefix), prefix

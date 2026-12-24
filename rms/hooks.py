@@ -144,6 +144,9 @@ for _doctype in _rms_title_masters:
 		"before_validate": "rms.naming.validate_display_title",
 	}
 
+# "*" handlers run after the DocType ones, and RMS loads after Arab Streaming.
+doc_events["*"] = {"autoname": "rms.document_ids.autoname"}
+
 extend_doctype_class = {
 	"POS Invoice": "rms.pos_rounding.POSInvoiceRoundingMixin",
 	"Sales Invoice": "rms.pos_invoice.RetailStockPostingMixin",

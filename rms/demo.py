@@ -156,7 +156,7 @@ def seed(image_manifest, company="TEST", user="Administrator"):
 			"write_off_cost_center": cost_center, "write_off_limit": 1, "account_for_change_amount": cash,
 			"update_stock": 0, "ignore_pricing_rule": 1, "taxes_and_charges": taxes,
 			"payments": [{"mode_of_payment": mode, "default": int(j == 0)} for j, mode in enumerate(["نقدي", "بطاقة بنكية", "محفظة إلكترونية"])]}).name
-		store = ensure("Store", name, {"title": name, "store_code": code, "company": company,
+		store = ensure("Store", name, {"title": name, "store_code": code, "abbreviation": code[:6], "company": company,
 			"default_warehouse": warehouse, "pos_profile": profile, "city": "القاهرة", "state": "القاهرة",
 			"description": "مطعم بيت الشرق", "operating_day_end": "04:00:00",
 			"brands": [{"restaurant_brand": brand.name, "is_default": 1, "sequence_id": 1}],

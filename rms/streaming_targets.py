@@ -43,6 +43,8 @@ def install():
         if not doc.streaming_branch or not frappe.db.get_value(
             "Branch", doc.streaming_branch, "custom_streaming_enabled"
         ):
+            # A migration must not stop on a Store that has no abbreviation yet.
+            doc.flags.ignore_mandatory = True
             doc.save(ignore_permissions=True)
 
 

@@ -142,6 +142,7 @@ class TestTableServiceCycle(unittest.TestCase):
 			{
 				"title": "Floor Test Store",
 				"store_code": "FLOORTEST",
+				"abbreviation": "FLOOR",
 				"company": C,
 				"pos_profile": profile,
 				"default_warehouse": warehouse,

@@ -1,3 +1,5 @@
+import re
+
 import frappe
 from frappe import _
 from frappe.model.document import Document
@@ -11,11 +13,18 @@ class Store(Document):
 
 	def validate(self):
 		self.store_code = (self.store_code or "").strip()
+		self.validate_abbreviation()
 		self.validate_streaming_branch()
 		self.validate_brands()
 		self.validate_defaults()
 		self.validate_order_type_taxes()
 		self.validate_pos_devices()
+
+	def validate_abbreviation(self):
+		self.abbreviation = (self.abbreviation or "").strip().upper()
+		# An empty value is left to the mandatory check.
+		if self.abbreviation and not re.fullmatch(r"[A-Z0-9]{2,6}", self.abbreviation):
+			frappe.throw(_("Abbreviation must be 2 to 6 English letters or digits."))
 
 	def validate_streaming_branch(self):
 		from rms.streaming_targets import ensure_store_scope

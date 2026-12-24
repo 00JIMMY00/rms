@@ -12,7 +12,7 @@ SYNC_SCHEMA_VERSION = 1
 # ERPNext transactions are intentionally excluded from this first journal schema.
 SYNC_SCHEMA = {
 	"Store": {
-		"fields": ["title", "store_code", "enabled", "operating_day_end", "default_preparation_area"],
+		"fields": ["title", "store_code", "abbreviation", "enabled", "operating_day_end", "default_preparation_area"],
 		"children": {
 			"brands": ("Store Brand Assignment", ["restaurant_brand", "is_default", "sequence_id"]),
 			"working_hours": ("Store Working Hour", ["weekday", "from_time", "to_time", "order_type", "enabled"]),

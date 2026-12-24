@@ -66,7 +66,7 @@ class TestTreasuryCycle(unittest.TestCase):
 				cost_of_goods_sold_account=company.default_expense_account)])).name
 		brand = ensure("Restaurant Brand", "Drawer Brand", dict(title="Drawer Brand", enabled=1))
 		self.brand = brand.name
-		self.store = ensure("Store", "Drawer Store", dict(title="Drawer Store", store_code="D/01", company=C, pos_profile=profile,
+		self.store = ensure("Store", "Drawer Store", dict(title="Drawer Store", store_code="D/01", abbreviation="DRW", company=C, pos_profile=profile,
 			default_warehouse=warehouse, enabled=1, brands=[dict(restaurant_brand=brand.name, is_default=1)],
 			order_type_taxes=[dict(order_type=self.kind, sales_taxes_and_charges_template=taxes)]))
 		category = ensure("Product Category", "Drawer Category", dict(title="Drawer Category", enabled=1, is_group=0, item_group="Products")).name

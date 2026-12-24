@@ -562,8 +562,11 @@ class SalePricing:
 
 class POSOrder(SalePricing, Document):
 	def autoname(self):
+		from rms.document_ids import id_prefix
 		from rms.order_naming import next_pos_order_name
 
+		if id_prefix(self):
+			return  # A Slave's readable ID comes from rms.document_ids.autoname.
 		self.name, self.naming_series = next_pos_order_name(self.store)
 
 	def before_insert(self):

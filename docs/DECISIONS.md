@@ -1,5 +1,11 @@
 # Decisions
 
+## 2026-12-24 — Only the Slave uses readable document IDs
+
+Documents a Slave creates are named `ABBR-TYPE-DDMMYYYY-####`, from the Store abbreviation, the creation date and a daily counter. The Master keeps the `BR-…-WR-…` form for its own documents, so the two sites cannot produce the same ID for one Store.
+
+Consequences: the abbreviation must stay unique per Store. A Slave reinstalled from an empty database on the same day it sold would repeat that day's numbers. A Store that has not received an abbreviation keeps the old form, so selling never stops for it. A new streamed transaction type needs a code in [document_ids.py](../rms/document_ids.py); a test enforces it.
+
 ## 2026-12-24 — The Master sends each Item's valuation rate
 
 ERPNext refuses to post the first sale of a stock item without a cost, so a Slave could not close such a shift. **Valuation Rate** now streams with the Item, from the Master to its Slaves. Selling Product asks for it and saves it on its Item, because it creates that Item itself. The Master requires a rate above zero when **Maintain Stock** is on.
