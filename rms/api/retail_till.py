@@ -4,7 +4,7 @@ import frappe
 from frappe import _
 from frappe.utils import nowdate
 
-from rms import expenses
+from rms import expenses, treasury
 from rms.api import retail_credit
 
 
@@ -14,6 +14,10 @@ def deposit_options(session):
 		and all(frappe.has_permission("Payment Entry", p) for p in ("create", "submit"))
 	):
 		return {}
+	drawer = treasury.session_treasury(session)
+	if drawer:
+		safe = frappe.db.get_value("Treasury", drawer.main_safe, "cash_account")
+		return {r.mode_of_payment: [safe] for r in session.payments if treasury.is_cash(r.mode_of_payment)}
 	company = frappe.get_cached_value("Store", session.store, "company")
 	currency = frappe.get_cached_value("Company", company, "default_currency")
 	accounts = frappe.get_list(
@@ -88,7 +92,7 @@ def move(session_name, kind, target, amount, method, request_id, note=None):
 				payment_type="Internal Transfer",
 				company=company,
 				posting_date=nowdate(),
-				paid_from=expenses._get_expense_payment_account(company, method),
+				paid_from=expenses._get_expense_payment_account(company, method, session),
 				paid_to=target,
 				paid_amount=float(value),
 				received_amount=float(value),

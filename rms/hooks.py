@@ -69,8 +69,8 @@ website_route_rules = [
 scheduler_events = {"cron": {"* * * * *": ["rms.print_queue.recover", "rms.checkout_queue.recover"]}}
 
 setup_wizard_success = "rms.streaming_policy.ensure_deletion_defaults"
-after_migrate = ["rms.receipt_format.install", "rms.api.retail_inventory.install_fields", "arab_streaming.onboarding.install_defaults", "rms.setup.ensure_streaming_reference_roles", "rms.setup.ensure_stock_type_translation", "rms.setup.ensure_pos_roles", "rms.branding.apply_branding", "rms.analytics.install.ensure_analytics", "rms.streaming_policy.ensure_defaults", "rms.streaming_policy.ensure_deletion_defaults", "rms.streaming_targets.install"]
-after_install = ["rms.receipt_format.install", "rms.api.retail_documents.install", "rms.api.retail_inventory.install_fields", "rms.setup.ensure_retail_invoice_fields", "arab_streaming.onboarding.install_defaults", "rms.setup.ensure_streaming_reference_roles", "rms.setup.ensure_stock_type_translation", "rms.branding.apply_branding", "rms.streaming_policy.ensure_defaults", "rms.streaming_policy.ensure_deletion_defaults", "rms.streaming_targets.install"]
+after_migrate = ["rms.receipt_format.install", "rms.api.retail_inventory.install_fields", "arab_streaming.onboarding.install_defaults", "rms.setup.ensure_treasury_fields", "rms.setup.ensure_streaming_reference_roles", "rms.setup.ensure_stock_type_translation", "rms.setup.ensure_pos_roles", "rms.branding.apply_branding", "rms.analytics.install.ensure_analytics", "rms.streaming_policy.ensure_defaults", "rms.streaming_policy.ensure_deletion_defaults", "rms.streaming_targets.install"]
+after_install = ["rms.receipt_format.install", "rms.api.retail_documents.install", "rms.api.retail_inventory.install_fields", "rms.setup.ensure_retail_invoice_fields", "arab_streaming.onboarding.install_defaults", "rms.setup.ensure_treasury_fields", "rms.setup.ensure_streaming_reference_roles", "rms.setup.ensure_stock_type_translation", "rms.branding.apply_branding", "rms.streaming_policy.ensure_defaults", "rms.streaming_policy.ensure_deletion_defaults", "rms.streaming_targets.install"]
 
 # Native controllers generate prices, audit journals and print jobs locally.
 arab_streaming_local_doctypes = ["Approval Challenge", "Print Dispatch Job", "RMS Sync Event", "RMS Sync Settings", "Item Price", "Loyalty Point Entry", "POS Invoice Merge Log"]
@@ -161,6 +161,9 @@ company_data_to_be_ignored = [
 	"Store Working Hour",
 	"Store Order Type Tax",
 	"Store User Assignment",
+	"Store POS Device",
+	"Treasury",
+	"Treasury Account",
 	"Dining Area",
 	"Dining Table",
 	"Preparation Area",

@@ -26,7 +26,15 @@ export interface Boot {
     user_full_name: string;
     payments: PaymentMethod[];
     business_date: string;
+    drawer?: Drawer | null;
   };
+  drawer?: Drawer | null;
+}
+export interface Drawer {
+  name: string;
+  title: string;
+  main_safe?: string;
+  carried?: number | null;
 }
 export interface ReceiptPrinter {
   name: string;

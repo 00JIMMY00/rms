@@ -100,7 +100,7 @@ def submit(
 	expected_quote=None,
 	approval: dict | None = None,
 ):
-	from erpnext.accounts.doctype.sales_invoice.sales_invoice import get_bank_cash_account
+	from rms.treasury import invoice_account
 
 	session = current_session(cart["store"])
 	if frappe.db.get_value("Cashier Session", session.name, "status", for_update=True) != "Open":
@@ -170,7 +170,7 @@ def submit(
 		dict(
 			mode_of_payment=method,
 			amount=-amount,
-			account=get_bank_cash_account(method, invoice.company).get("account"),
+			account=invoice_account(method, invoice.company, session.get("treasury")),
 			type=frappe.get_cached_value("Mode of Payment", method, "type"),
 		),
 	)

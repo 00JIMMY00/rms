@@ -2,6 +2,8 @@ import { useEffect, useState } from "preact/hooks";
 import type { Page } from "./Shell";
 
 export const registerId = document.getElementById("app")?.dataset.registerId || "";
+// A device without its own printer keeps the usual printer choices.
+export const registerPrinter = document.getElementById("app")?.dataset.registerPrinter === "1";
 const base = registerId ? "/retail-pos/" + registerId : "/retail-pos";
 const paths: Record<Page, string> = {
   pos: "",

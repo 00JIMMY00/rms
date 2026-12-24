@@ -1,0 +1,59 @@
+{
+  "doctype": "DocType",
+  "name": "Store POS Device",
+  "module": "RMS",
+  "engine": "InnoDB",
+  "istable": 1,
+  "editable_grid": 1,
+  "permissions": [],
+  "field_order": [
+    "device_name",
+    "register_id",
+    "treasury",
+    "printer",
+    "enabled"
+  ],
+  "fields": [
+    {
+      "fieldname": "device_name",
+      "fieldtype": "Data",
+      "label": "Device",
+      "reqd": 1,
+      "in_list_view": 1,
+      "columns": 2
+    },
+    {
+      "fieldname": "register_id",
+      "fieldtype": "Data",
+      "label": "Link ID",
+      "in_list_view": 1,
+      "columns": 2,
+      "description": "Leave empty to generate it from the store code."
+    },
+    {
+      "fieldname": "treasury",
+      "fieldtype": "Link",
+      "label": "Treasury",
+      "options": "Treasury",
+      "in_list_view": 1,
+      "columns": 3
+    },
+    {
+      "fieldname": "printer",
+      "fieldtype": "Link",
+      "label": "Receipt Printer",
+      "options": "Network Printer Settings",
+      "in_list_view": 1,
+      "columns": 2,
+      "description": "Leave empty for a USB printer or the cashier's usual printer."
+    },
+    {
+      "fieldname": "enabled",
+      "fieldtype": "Check",
+      "label": "Enabled",
+      "default": "1",
+      "in_list_view": 1,
+      "columns": 1
+    }
+  ]
+}

@@ -9,6 +9,10 @@
       "Store setup",
       "Choose the company first, assign one default brand, then configure taxes and cashier defaults.",
     ],
+    Treasury: [
+      "Treasury setup",
+      "Create the store's main safe first, then one drawer for each cashier. Accounts are created automatically when left empty.",
+    ],
     "POS User": [
       "Cashier access",
       "Assign stores first. Choose what this person can see and do, then limit their scope if needed.",

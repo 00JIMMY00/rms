@@ -1,5 +1,5 @@
 from frappe.model.document import Document
 
 
-class POSPrinterLink(Document):
+class TreasuryAccount(Document):
 	pass

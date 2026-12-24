@@ -1,5 +1,13 @@
 # Decisions
 
+## 2026-12-24 — One cash account per drawer, and shift handover as a Journal Entry
+
+Cash stays in a drawer between shifts, so each drawer has its own cash account and the ledger can prove what is in it. Other payment methods keep the account on their Mode of Payment unless the treasury lists another. ERPNext resets payment and change accounts from the Mode of Payment and POS Profile whenever an invoice is saved or submitted, so both invoice controllers reapply the drawer.
+
+Opening differences and closing handover are Journal Entries because those already stream to the Master. Payment Entries do not.
+
+Consequence: code that moves register money must pass the shift to `_get_expense_payment_account` or `invoice_account`. This also stops sales from a computer other than the one the shift was opened on.
+
 ## 2026-12-23 — A streamed record is never changed both locally and by its own event
 
 A hook that writes to another streamed record does nothing while a streamed event is being applied, because the sender publishes that record itself. At the source, a write that bypasses the record's save must publish it with `notify_persisted_change`. Arab Streaming rejects the later event when the receiver has already changed its copy, even if only child row names differ.

@@ -50,6 +50,15 @@ def ensure_retail_invoice_fields():
 		fieldtype="Long Text", read_only=1, hidden=1, no_copy=1)]}, update=True)
 
 
+def ensure_treasury_fields():
+	"""ERPNext copies same-named fields when it consolidates POS Invoices, so no_copy must stay off."""
+	from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
+
+	field = dict(fieldname="rms_treasury", label="Treasury", fieldtype="Link", options="Treasury",
+		read_only=1, no_copy=0, print_hide=1, depends_on="rms_treasury", insert_after="pos_profile")
+	create_custom_fields({"POS Invoice": [dict(field)], "Sales Invoice": [dict(field)]}, update=True)
+
+
 def ensure_pos_invoice_links():
 	from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 	create_custom_fields({

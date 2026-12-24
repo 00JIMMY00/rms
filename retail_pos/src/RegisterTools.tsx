@@ -1,5 +1,5 @@
 import type { ComponentChildren } from "preact";
-import { registerId, registerPath, type RegisterRoute } from "./routes";
+import { registerPath, registerPrinter, type RegisterRoute } from "./routes";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { OrderModal } from "./OrderDialogs";
 import { Icon, type IconName } from "./Icon";
@@ -343,7 +343,7 @@ function ReceiptPrinterSettings({ws, onProfile, t}: {
         <div class="settings-print-current-copy">
           <h3 id="receipt-printer-title">{t("Active receipt printer", "طابعة الإيصالات الحالية")}</h3>
           <strong><bdi>{activeLabel}</bdi></strong>
-          <p>{registerId ? registerPath("pos") : activeSource}</p>
+          <p>{registerPrinter ? registerPath("pos") : activeSource}</p>
         </div>
         {canTest && <>
           <button type="button" class="button primary" disabled={busy || hasChange} onClick={testPrinter}>
@@ -353,7 +353,7 @@ function ReceiptPrinterSettings({ws, onProfile, t}: {
           {testError && <p class="settings-print-error" role="alert">{testError}</p>}
         </>}
       </header>
-      {!registerId && <form class="settings-print-form" onSubmit={event => {
+      {!registerPrinter && <form class="settings-print-form" onSubmit={event => {
         event.preventDefault();
         if (hasChange) void changePrinter(choice);
       }}>
@@ -569,27 +569,32 @@ export function SessionDialog({
   const [checkouts, setCheckouts] = useState<ShiftCheckout[]>([]);
   const [reviewed, setReviewed] = useState<Record<string, string>>({});
   const [counts, setCounts] = useState<Record<string, string>>({});
+  const [deposit, setDeposit] = useState("");
   const [busy, working] = useState(false);
   const [error, showError] = useState("");
   const [retry, again] = useState(0);
+  const drawer = session ? session.drawer : boot.drawer;
+  const cashMethods = (profile?.payments || []).filter(r => r.type === "Cash").map(r => r.mode_of_payment);
   useEffect(() => {
     setRows([]);
     setCounts({});
     setCheckouts([]);
     setReviewed({});
+    setDeposit("");
     showError("");
   }, [session?.name, boot.store?.name]);
   useEffect(() => {
     let current = true;
     let timer: ReturnType<typeof setTimeout>;
     if (session && boot.store) {
-      rpc<{balances: Balance[]; checkouts: ShiftCheckout[]}>("rms.api.retail_register.balances", {
+      rpc<{balances: Balance[]; checkouts: ShiftCheckout[]; deposit?: number}>("rms.api.retail_register.balances", {
         store: boot.store.name, include_checkouts: 1,
       })
         .then((result) => {
           if (!current) return;
           setRows(result.balances);
           setCheckouts(result.checkouts);
+          if (session.status === "Closing") setDeposit(String(result.deposit ?? 0));
           if (session.status === "Closing")
             setCounts(Object.fromEntries(result.balances.map((r) => [r.method, String(r.actual ?? "")])));
           if (result.checkouts.some(row => row.status === "Queued"))
@@ -598,7 +603,8 @@ export function SessionDialog({
         .catch((e) => {
           if (current) showError(e.message);
         });
-    } else setCounts(Object.fromEntries((profile?.payments || []).map((r) => [r.mode_of_payment, "0"])));
+    } else setCounts(Object.fromEntries((profile?.payments || []).map((r) =>
+      [r.mode_of_payment, r.mode_of_payment === cashMethods[0] ? String(drawer?.carried ?? 0) : "0"])));
     return () => {
       current = false;
       clearTimeout(timer);
@@ -607,6 +613,7 @@ export function SessionDialog({
   const methods = session
     ? rows.map((r) => r.method)
     : (profile?.payments || []).map((r) => r.mode_of_payment);
+  const countedCash = methods.filter(m => cashMethods.includes(m)).reduce((sum, m) => sum + (Number(counts[m]) || 0), 0);
   const unresolved = checkouts.some(row => row.status === "Queued" || reviewed[row.name] !== row.modified);
   const retryCheckout = async (row: ShiftCheckout) => {
     if (!boot.store || busy) return;
@@ -632,6 +639,7 @@ export function SessionDialog({
         const result = await rpc<{ status: string; message?: string }>("close_session", {
           session_name: session.name,
           actual_amounts: amounts,
+          ...(drawer ? {deposit_amount: Number(deposit)} : {}),
           reviewed_checkouts: Object.fromEntries(checkouts
             .filter(row => row.status === "Failed" && reviewed[row.name] === row.modified)
             .map(row => [row.name, row.modified])),
@@ -680,6 +688,12 @@ export function SessionDialog({
             ))}
           </select>
         </label>
+        {drawer && <p><strong>{t("Drawer", "الدرج")}: <bdi>{drawer.title}</bdi></strong>
+          {!session && (drawer.carried == null
+            ? <> · {t("First shift on this drawer. The opening cash comes from the main safe.",
+                "أول وردية على هذا الدرج. نقدية الافتتاح من الخزنة الرئيسية.")}</>
+            : <> · {t("Left by the last shift", "المتبقي من الوردية السابقة")} {drawer.carried.toFixed(2)} {profile?.currency}</>)}
+        </p>}
         {ws.profileError && <p role="alert">{ws.profileError}</p>}
         {!boot.store && (
           <p>
@@ -718,9 +732,23 @@ export function SessionDialog({
                       (Number(counts[method]) - expected).toFixed(2)}
                 </small>
               )}
+              {!session && drawer?.carried != null && method === cashMethods[0] &&
+                Number(counts[method]) !== drawer.carried && <small role="status">
+                  {t("Difference from the last shift", "الفرق عن الوردية السابقة")} {(Number(counts[method]) - drawer.carried).toFixed(2)}
+                </small>}
             </label>
           );
         })}
+        {session && drawer && <label>
+          {t("Hand over to the main safe", "توريد إلى الخزنة الرئيسية")} {drawer.main_safe && <bdi>({drawer.main_safe})</bdi>}
+          <input class="input" type="number" step="any" min="0" max={countedCash} required
+            disabled={session.status === "Closing"}
+            value={deposit} onInput={(e) => setDeposit(e.currentTarget.value)} />
+          <small>
+            {t("Stays in the drawer for the next shift", "يتبقى في الدرج للوردية التالية")}{" "}
+            {(countedCash - Number(deposit)).toFixed(2)} {profile?.currency}
+          </small>
+        </label>}
         {checkouts.length > 0 && <section aria-live="polite">
           <strong>{t("Retail checkouts to resolve", "عمليات بيع تحتاج إلى مراجعة")} ({checkouts.length})</strong>
           {checkouts.map(row => <div key={row.name}>

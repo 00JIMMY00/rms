@@ -95,7 +95,7 @@ def transact(reservation, kind, amount, mode_of_payment, request_id, remarks=Non
             frappe.throw(_("Enter a reason for this refund."))
     company = frappe.db.get_value("Store", booking.store, "company")
     currency = frappe.db.get_value("Company", company, "default_currency")
-    payment_account = _get_expense_payment_account(company, mode_of_payment)
+    payment_account = _get_expense_payment_account(company, mode_of_payment, session)
     actor = frappe.session.user
     try:
         frappe.set_user("Administrator")

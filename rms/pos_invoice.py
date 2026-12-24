@@ -8,7 +8,39 @@ from frappe.utils import flt
 from rms.pos_rounding import POSInvoiceRoundingMixin
 
 
-class RMSPOSInvoice(POSInvoiceRoundingMixin, POSInvoice):
+class TreasuryAccountMixin:
+    """Post tenders to the drawer that took them instead of the company-wide account."""
+
+    def drawer(self):
+        if self.doctype == "Sales Invoice" and not self.get("is_consolidated"):
+            # A copied or ordinary invoice does not belong to a drawer.
+            self.rms_treasury = None
+        return self.get("rms_treasury")
+
+    def set_pos_fields(self, for_validate=False):
+        profile = super().set_pos_fields(for_validate)
+        # Submitting validates again and reapplies the profile's change account.
+        self.set_drawer_change_account()
+        return profile
+
+    def set_drawer_change_account(self):
+        if drawer := self.drawer():
+            self.account_for_change_amount = frappe.db.get_value("Treasury", drawer, "cash_account")
+
+    def set_account_for_mode_of_payment(self):
+        from rms import treasury
+
+        drawer = self.drawer()
+        if not drawer:
+            return super().set_account_for_mode_of_payment()
+        for row in self.payments:
+            # Consolidation carries the account each POS Invoice was saved with.
+            if not (self.get("is_consolidated") and row.account):
+                row.account = treasury.invoice_account(row.mode_of_payment, self.company, drawer)
+        self.set_drawer_change_account()
+
+
+class RMSPOSInvoice(TreasuryAccountMixin, POSInvoiceRoundingMixin, POSInvoice):
     def validate_change_amount(self):
         if self.is_return and self.flags.rms_account_return:
             self.change_amount = self.base_change_amount = 0
@@ -60,7 +92,7 @@ class RetailStockPostingMixin:
         return super().update_stock_ledger(allow_negative_stock=allow_negative_stock)
 
 
-class RMSConsolidatedSalesInvoice(RetailStockPostingMixin, SalesInvoice):
+class RMSConsolidatedSalesInvoice(TreasuryAccountMixin, RetailStockPostingMixin, SalesInvoice):
     def make_loyalty_point_redemption_gle(self, gl_entries):
         start = len(gl_entries)
         super().make_loyalty_point_redemption_gle(gl_entries)

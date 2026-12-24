@@ -88,9 +88,21 @@ On a **Print Dispatch Job**, managers can use **Actions → Reprint** to submit 
 
 To commission a register, send a marked bilingual sample and inspect the last line and cut on paper. Submit two slips together, then open their job records to verify FIFO sequence and separate receipts.
 
-## Receipt printers by register link
+## Treasuries and cashier devices
 
-Open **POS Printer Links** in Desk and add one row per counter. Enter a register ID such as `counter-1` and select its **Server CUPS** printer. Save the settings and bookmark `/retail-pos/counter-1` on that computer. System Managers and POS Managers can edit the table. On the register, open **Settings → Devices & printing → Test print** to verify the assignment. Each cashier using that URL gets the same printer. Opening the URL on a different computer selects the same printer there.
+Set these up on the Master. They stream to the Store's Slave.
+
+1. Create a **Treasury** of type **Main Safe** for the Store, then one **Cashier Drawer** for each cashier computer. Leave the accounts empty to create them automatically.
+2. Open the Store's **POS Configuration** tab. Add one row per computer with its drawer. Select a **Server CUPS** printer, or leave the printer empty for USB or the cashier's usual printer.
+3. Save, copy each device link and bookmark it on that computer. Links use the connected Slave's address.
+
+Once a Store has a device with a drawer, shifts open only from a device link. This also applies to the restaurant Point of Sale page in Desk. A cashier with an open shift cannot sell from another device. Shifts opened before the devices were added continue on the old accounts until they close.
+
+The first shift on a drawer takes its opening cash from the main safe. Later shifts start from the cash left at the last close. At close, the cashier counts the cash and enters the amount handed to the main safe. A count difference posts to **Cashier Short and Over**.
+
+Cash always posts to the drawer. Other payment methods post to the account on their Mode of Payment, unless the treasury lists a different one. A new payment method therefore needs only its Mode of Payment and POS Profile. Add it while the profile's shifts are closed.
+
+Upgrading moves old POS Printer Links rows into the Store when the site has exactly one. With several Stores, the migration prints the rows so you can add them to the right Store.
 
 ## USB receipt printer on the cashier computer
 

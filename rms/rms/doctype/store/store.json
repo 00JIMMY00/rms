@@ -12,6 +12,7 @@
   "sort_order": "DESC",
   "track_changes": 1,
   "field_order": [
+    "details_tab",
     "identity_section",
     "title",
     "store_code",
@@ -42,9 +43,18 @@
     "rms_column_location_section_1",
     "latitude",
     "longitude",
-    "description"
+    "description",
+    "pos_configuration_tab",
+    "pos_devices_section",
+    "pos_devices",
+    "pos_device_links"
   ],
   "fields": [
+    {
+      "fieldname": "details_tab",
+      "fieldtype": "Tab Break",
+      "label": "Details"
+    },
     {
       "fieldname": "identity_section",
       "fieldtype": "Section Break",
@@ -252,6 +262,28 @@
       "fieldname": "streaming_connection",
       "fieldtype": "HTML",
       "label": "Streaming connection"
+    },
+    {
+      "fieldname": "pos_configuration_tab",
+      "fieldtype": "Tab Break",
+      "label": "POS Configuration"
+    },
+    {
+      "fieldname": "pos_devices_section",
+      "fieldtype": "Section Break",
+      "label": "Cashier devices"
+    },
+    {
+      "fieldname": "pos_devices",
+      "fieldtype": "Table",
+      "label": "Devices",
+      "options": "Store POS Device",
+      "description": "Add one row for each cashier computer, then open its link on that computer. The link selects the drawer and the receipt printer."
+    },
+    {
+      "fieldname": "pos_device_links",
+      "fieldtype": "HTML",
+      "label": "Device links"
     }
   ],
   "permissions": [

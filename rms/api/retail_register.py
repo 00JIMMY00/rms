@@ -10,7 +10,7 @@ import frappe
 from frappe import _
 from frappe.utils import cint, flt
 
-from rms import checkout_queue
+from rms import checkout_queue, registers
 from rms.api import pos
 
 
@@ -99,6 +99,7 @@ def current_session(store):
 	session = pos.get_user_session(store)
 	if not session or session.status != "Open":
 		frappe.throw(_("Open a cashier session for this store first."))
+	registers.assert_device(session)
 	return session
 
 
@@ -160,7 +161,7 @@ def balances(store, include_checkouts=0):
 			payload = frappe.parse_json(row.pop("data") or "{}")
 			row.update(customer=payload.get("cart", {}).get("customer"),
 				total=payload.get("expected_total"), currency=payload.get("expected_currency"))
-		return {"balances": rows, "checkouts": checkouts}
+		return {"balances": rows, "checkouts": checkouts, "deposit": session.deposit_amount}
 	return rows
 
 

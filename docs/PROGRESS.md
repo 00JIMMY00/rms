@@ -1,5 +1,17 @@
 # Progress
 
+## 2026-12-24 — Treasuries and cashier devices
+
+Each cashier drawer and main safe is now a **Treasury** with its own cash account. **Store → POS Configuration** lists the cashier computers, each with a link, a drawer and an optional printer. This replaces POS Printer Links. A shift belongs to the drawer of the link it was opened from, starts from the cash the last shift left, and hands cash to the main safe at close. Count differences post to a short and over account.
+
+Checked on the development Master in a rolled-back transaction: a full shift cycle covering the opening float, change, card and wallet sales, an expense, a mid-shift transfer, a short count, handover, a repeated close and the next cashier; setup rules; and shifts without a drawer. The related test modules give the same four failures as before this change.
+
+Remaining:
+
+- Live balance screen for all drawers.
+- Mid-shift transfers and customer receipts (Payment Entry and Retail Settlement) do not stream, so a drawer's ledger on the Master differs after either. Shift-close handover does stream.
+- `retail-dev2` on this bench shares the code and needs `migrate`.
+
 ## 2026-12-23 — Barcode changes no longer conflict on the Slave
 
 Saving a product's barcodes failed on the Slave: applying the Item event copied the barcodes into the product before the product's own event arrived. That copy is now skipped while an event is applied, and a barcode edit made directly on an Item now publishes the product.

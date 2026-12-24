@@ -1630,3 +1630,72 @@ Retail Discount,خصم التجزئة
 Retail Invoice Return,مرتجع بفاتورة
 Retail Return Without Invoice,مرتجع بدون فاتورة
 Request a current approval code for these details.,اطلب رمز اعتماد جديد لهذه التفاصيل.
+Treasury,الخزنة
+Treasuries,الخزن
+Treasury Name,اسم الخزنة
+Cashier Drawer,درج كاشير
+Main Safe,الخزنة الرئيسية
+"Include the store, for example Downtown - Cashier 1.",اكتب اسم الفرع أيضًا، مثل: وسط البلد - كاشير 1.
+Cash Account,حساب الكاش
+Leave empty to create a cash account for this treasury.,اتركه فارغًا لإنشاء حساب كاش لهذه الخزنة تلقائيًا.
+Receives the cash this drawer hands over at shift close.,تستلم النقدية التي يورّدها هذا الدرج عند إقفال الوردية.
+Short and Over Account,حساب العجز والزيادة
+Leave empty to use the company's Cashier Short and Over account.,اتركه فارغًا لاستخدام حساب عجز وزيادة الكاشير الخاص بالشركة.
+Other payment methods,طرق الدفع الأخرى
+Payment Method Accounts,حسابات طرق الدفع
+Optional. A payment method that is not listed uses the account on its Mode of Payment. Cash always uses this treasury's cash account.,اختياري. أي طريقة دفع غير مدرجة تستخدم الحساب المحدد في طريقة الدفع. النقدية تستخدم دائمًا حساب كاش الخزنة.
+POS Configuration,إعدادات نقاط البيع
+Cashier devices,أجهزة الكاشير
+Devices,الأجهزة
+Device,الجهاز
+Link ID,معرّف الرابط
+Receipt Printer,طابعة الإيصالات
+Leave empty to generate it from the store code.,اتركه فارغًا ليُنشأ من كود الفرع.
+Leave empty for a USB printer or the cashier's usual printer.,اتركها فارغة لطابعة USB أو لطابعة الكاشير المعتادة.
+"Add one row for each cashier computer, then open its link on that computer. The link selects the drawer and the receipt printer.",أضف سطرًا لكل جهاز كاشير، ثم افتح رابطه على الجهاز نفسه. الرابط يحدد الدرج وطابعة الإيصالات.
+Device links,روابط الأجهزة
+Copy link,نسخ الرابط
+Save the Store to get a link for each device.,احفظ الفرع لتحصل على رابط لكل جهاز.
+Drawer handover,توريد الدرج
+Handed to Main Safe,المورّد للخزنة الرئيسية
+Left in Drawer,المتبقي في الدرج
+Opening balance of the next shift on this drawer.,رصيد افتتاح الوردية التالية على هذا الدرج.
+Opening Journal,قيد الافتتاح
+Closing Journal,قيد الإقفال
+Device Link ID,معرّف رابط الجهاز
+This drawer already has an open shift for {0}. Close shift {1} first.,هذا الدرج عليه وردية مفتوحة باسم {0}. أغلق الوردية {1} أولًا.
+This shift has no drawer to hand over cash from.,هذه الوردية ليس لها درج لتوريد النقدية منه.
+The amount handed to the main safe cannot exceed the counted cash.,المبلغ المورّد للخزنة الرئيسية لا يمكن أن يزيد عن النقدية المعدودة.
+The amount handed to the main safe has already been recorded for this shift.,المبلغ المورّد للخزنة الرئيسية مسجل بالفعل لهذه الوردية.
+This cashier link is not active. Check POS Configuration on the Store.,رابط الكاشير هذا غير مفعّل. راجع إعدادات نقاط البيع في الفرع.
+Invalid cashier device link.,رابط جهاز الكاشير غير صحيح.
+The printer of this cashier device is no longer available. Check POS Configuration on the Store.,طابعة هذا الجهاز لم تعد متاحة. راجع إعدادات نقاط البيع في الفرع.
+Open the shift from this computer's cashier link. The links are listed under POS Configuration on the Store.,افتح الوردية من رابط الكاشير الخاص بهذا الجهاز. الروابط موجودة في إعدادات نقاط البيع في الفرع.
+This cashier link belongs to another Store.,رابط الكاشير هذا يخص فرعًا آخر.
+Choose a treasury for device {0} under POS Configuration on the Store.,اختر خزنة للجهاز {0} من إعدادات نقاط البيع في الفرع.
+"Your shift is open on {0}. Continue there, or close it before using this device.",ورديتك مفتوحة على {0}. أكمل من هناك، أو أغلقها قبل استخدام هذا الجهاز.
+Choose an enabled Main Safe from the same Store.,اختر خزنة رئيسية مفعّلة من الفرع نفسه.
+This treasury has shifts or ledger entries. Disable it instead.,هذه الخزنة عليها ورديات أو قيود. عطّلها بدلًا من حذفها.
+"The store, type and cash account cannot change after the treasury has been used.",لا يمكن تغيير الفرع أو النوع أو حساب الكاش بعد استخدام الخزنة.
+Close the open shift on this drawer before disabling it.,أغلق الوردية المفتوحة على هذا الدرج قبل تعطيله.
+This treasury is still used by {0}.,هذه الخزنة ما زالت مستخدمة في {0}.
+Cash account {0} already belongs to treasury {1}.,حساب الكاش {0} مستخدم بالفعل في الخزنة {1}.
+Row {0}: this payment method is already listed.,السطر {0}: طريقة الدفع هذه مدرجة بالفعل.
+Row {0}: cash always uses the treasury's cash account.,السطر {0}: النقدية تستخدم دائمًا حساب كاش الخزنة.
+Account {0} must be an active ledger of the right type in the Store's Company and currency.,الحساب {0} يجب أن يكون حسابًا فرعيًا مفعّلًا من النوع الصحيح وبشركة الفرع وعملتها.
+"An account named {0} already exists. Choose it, or rename the treasury.",يوجد حساب باسم {0} بالفعل. اختره أو غيّر اسم الخزنة.
+"Choose a Cash Account, or set a default Cash Account on Company {0}.",اختر حساب كاش، أو حدد حساب الكاش الافتراضي للشركة {0}.
+Set up expense accounts for Company {0} first.,أنشئ حسابات المصروفات للشركة {0} أولًا.
+Set a default Cost Center on Company {0}.,حدد مركز التكلفة الافتراضي للشركة {0}.
+"Row {0}: use lowercase letters, digits, hyphens or underscores in the Link ID. Existing POS page names are reserved.",السطر {0}: استخدم حروفًا إنجليزية صغيرة أو أرقامًا أو - أو _ في معرّف الرابط. أسماء صفحات نقطة البيع محجوزة.
+Row {0}: Link ID {1} is already used by Store {2}.,السطر {0}: معرّف الرابط {1} مستخدم بالفعل في الفرع {2}.
+"Row {0}: select a Server CUPS printer, or leave the printer empty.",السطر {0}: اختر طابعة Server CUPS أو اترك الطابعة فارغة.
+Row {0}: choose an enabled Cashier Drawer from this Store.,السطر {0}: اختر درج كاشير مفعّلًا من هذا الفرع.
+Row {0}: each device needs its own drawer.,السطر {0}: كل جهاز يحتاج درجًا خاصًا به.
+Close shift {0} before removing or changing its device.,أغلق الوردية {0} قبل حذف جهازها أو تغييره.
+"The Store, cashier, POS Profile, drawer and POS Opening Entry cannot be changed on an existing Cashier Session.",لا يمكن تغيير الفرع أو الكاشير أو ملف نقطة البيع أو الدرج أو قيد الافتتاح في وردية موجودة.
+Drawer count difference when opening shift {0} · {1} · {2},فرق عدّ الدرج عند فتح الوردية {0} · {1} · {2}
+Opening float for shift {0} · {1} · {2},عهدة افتتاح الوردية {0} · {1} · {2}
+"Shift close {0} · {1} · {2}: handed over {3}, difference {4}",إقفال الوردية {0} · {1} · {2}: المورّد {3}، الفرق {4}
+Treasury setup,إعداد الخزنة
+"Create the store's main safe first, then one drawer for each cashier. Accounts are created automatically when left empty.",أنشئ الخزنة الرئيسية للفرع أولًا، ثم درجًا لكل كاشير. الحسابات تُنشأ تلقائيًا إذا تُركت فارغة.

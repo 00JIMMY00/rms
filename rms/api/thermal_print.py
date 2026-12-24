@@ -4,7 +4,7 @@ import json
 import uuid
 
 import frappe
-from rms.rms.doctype.pos_printer_links.pos_printer_links import current_printer
+from rms.registers import current_printer
 from frappe import _
 from frappe.utils import cint
 

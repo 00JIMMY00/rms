@@ -769,7 +769,7 @@ def validate_document(doc, method=None):
 		frappe.throw(_("Payment direction differs from the originating document."))
 	if doc.payment_type == "Pay":
 		pos.require_pos_action("can_payout")
-	account = _get_expense_payment_account(doc.company, doc.mode_of_payment)
+	account = _get_expense_payment_account(doc.company, doc.mode_of_payment, session)
 	if (
 		doc.paid_from if doc.payment_type == "Pay" else doc.paid_to
 	) != account or doc.mode_of_payment not in {r.mode_of_payment for r in session.payments}:

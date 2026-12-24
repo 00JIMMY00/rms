@@ -18,6 +18,8 @@
     "store",
     "store_company",
     "pos_profile",
+    "treasury",
+    "register_id",
     "rms_column_session_section_1",
     "status",
     "business_date",
@@ -25,9 +27,15 @@
     "closed_at",
     "rms_payment_section",
     "payments",
+    "treasury_section",
+    "deposit_amount",
+    "rms_column_treasury_section_1",
+    "cash_left",
     "rms_documents_section",
     "pos_opening_entry",
-    "pos_closing_entry"
+    "pos_closing_entry",
+    "opening_journal",
+    "closing_journal"
   ],
   "fields": [
     {
@@ -155,6 +163,57 @@
       "fieldtype": "Link",
       "label": "POS Closing Document",
       "options": "POS Closing Entry",
+      "read_only": 1
+    },
+    {
+      "fieldname": "treasury",
+      "fieldtype": "Link",
+      "label": "Treasury",
+      "options": "Treasury",
+      "in_standard_filter": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "register_id",
+      "fieldtype": "Data",
+      "label": "Device Link ID",
+      "read_only": 1
+    },
+    {
+      "fieldname": "treasury_section",
+      "fieldtype": "Section Break",
+      "label": "Drawer handover",
+      "depends_on": "treasury"
+    },
+    {
+      "fieldname": "deposit_amount",
+      "fieldtype": "Currency",
+      "label": "Handed to Main Safe",
+      "read_only": 1
+    },
+    {
+      "fieldname": "rms_column_treasury_section_1",
+      "fieldtype": "Column Break"
+    },
+    {
+      "fieldname": "cash_left",
+      "fieldtype": "Currency",
+      "label": "Left in Drawer",
+      "description": "Opening balance of the next shift on this drawer.",
+      "read_only": 1
+    },
+    {
+      "fieldname": "opening_journal",
+      "fieldtype": "Link",
+      "label": "Opening Journal",
+      "options": "Journal Entry",
+      "read_only": 1
+    },
+    {
+      "fieldname": "closing_journal",
+      "fieldtype": "Link",
+      "label": "Closing Journal",
+      "options": "Journal Entry",
       "read_only": 1
     }
   ],

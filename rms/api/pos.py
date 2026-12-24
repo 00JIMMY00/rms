@@ -8,7 +8,7 @@ import secrets
 from decimal import Decimal, InvalidOperation
 
 import frappe
-from rms.rms.doctype.pos_printer_links.pos_printer_links import current_printer
+from rms.registers import assert_device, current_printer, opening_device
 from rms.local_print import kitchen as queue_kitchen_print
 from rms.print_queue import key as print_key
 from frappe import _
@@ -316,6 +316,12 @@ def create_cashier_session_for_opening(store, profile_name, opening, opening_amo
 	for row in doc.payments:
 		row.opening_amount = flt(amounts.get(row.mode_of_payment, 0))
 	doc.insert(ignore_permissions=True)
+	if doc.treasury:
+		from rms.treasury import post_opening
+
+		doc.opening_journal = post_opening(doc)
+		if doc.opening_journal:
+			doc.save(ignore_permissions=True)
 	return doc
 
 
@@ -604,12 +610,22 @@ def get_bootstrap(store=None, allow_store_fallback=0):
 			"brands": get_brands(store),
 			"order_types": get_order_types(store),
 			"session": serialize_session(session) if session else None,
+			"drawer": opening_drawer(store) if not session else None,
 			"currency": frappe.db.get_value("Company", frappe.db.get_value("Store", store, "company"), "default_currency"),
 			"permissions": permissions,
 			"store_selection_reset": selection_reset,
 		}
 	return {"stores": allowed_stores, "default_store": default_store,
 		"store": None, "session": None, "permissions": permissions, "store_selection_reset": selection_reset}
+
+
+def opening_drawer(store):
+	"""Show which drawer this link opens and the cash its last shift left there."""
+	from rms.registers import current_device
+	from rms.treasury import drawer_summary
+
+	device = current_device()
+	return drawer_summary(treasury=device.treasury) if device and device.store == store else None
 
 
 def serialize_session(session):
@@ -619,6 +635,8 @@ def serialize_session(session):
 	data["receipt_printer"] = linked or cashier_printer_settings().default_printer or frappe.db.get_value("POS Profile", session.pos_profile, "rms_receipt_printer")
 	from rms.local_print import selected
 	data["local_usb"] = not linked and selected(data["receipt_printer"])
+	from rms.treasury import drawer_summary
+	data["drawer"] = drawer_summary(session)
 	data["user_full_name"] = frappe.db.get_value("User", session.user, "full_name") or session.user
 	return data
 
@@ -1363,10 +1381,17 @@ def open_session(store, opening_amounts=None):
 	store_doc = assert_store_access(store)
 	existing_session = get_user_session(store_doc.name)
 	if existing_session:
+		assert_device(existing_session)
 		return {**existing_session.as_dict(), "resumed": True}
 	other_session = get_user_session(local_only=True)
 	if other_session:
 		frappe.throw(_("You already have an open cashier session at {0}. Return to that Store to continue it.").format(other_session.store))
+	# Reject a wrong device or a busy drawer before creating any opening document.
+	device = opening_device(store_doc.name)
+	if device and device.treasury:
+		from rms.treasury import lock_drawer
+
+		lock_drawer(device.treasury)
 	amounts = frappe.parse_json(opening_amounts or "{}")
 	user_openings = frappe.get_all("POS Opening Entry", filters={
 		"user": frappe.session.user, "status": "Open", "docstatus": 1,
@@ -1385,7 +1410,7 @@ def open_session(store, opening_amounts=None):
 		if not opening:
 			frappe.throw(_("Your POS Opening Entry {0} is already open on another POS Profile. Return to its Store or ask a manager to reconcile that register before opening another.").format(user_openings[0].name))
 		opening_doc = frappe.get_doc("POS Opening Entry", opening.name)
-		doc = create_cashier_session_for_opening(store_doc.name, profile_name, opening_doc)
+		doc = create_cashier_session_for_opening(store_doc.name, profile_name, opening_doc, amounts)
 		return {**doc.as_dict(), "resumed": True}
 	profile_name = get_profile_for_new_session(store_doc, frappe.session.user)
 	if not profile_name:
@@ -1410,19 +1435,24 @@ def open_session(store, opening_amounts=None):
 
 
 @frappe.whitelist()
-def close_session(session_name, actual_amounts=None, reviewed_checkouts=None):
+def close_session(session_name, actual_amounts=None, reviewed_checkouts=None, deposit_amount=None):
 	require_pos_role()
 	doc = frappe.get_doc("Cashier Session", session_name, for_update=True)
 	assert_store_access(doc.store)
 	if doc.user != frappe.session.user:
 		frappe.throw(_("This Cashier Session belongs to another User."), frappe.PermissionError)
+	assert_device(doc)
 	actual_amounts = _normalize_actual_amounts(
 		actual_amounts,
 		[row.mode_of_payment for row in doc.payments],
 	)
+	from rms.treasury import is_cash, normalize_deposit
+	deposit = normalize_deposit(doc, sum(amount for method, amount in actual_amounts.items() if is_cash(method)), deposit_amount)
 	if doc.pos_closing_entry:
 		if any(flt(row.actual_amount) != actual_amounts[row.mode_of_payment] for row in doc.payments):
 			frappe.throw(_("The tender counts for this closing entry have already been recorded."))
+		if deposit_amount is not None and flt(doc.deposit_amount, 2) != deposit:
+			frappe.throw(_("The amount handed to the main safe has already been recorded for this shift."))
 		if doc.status == "Closed":
 			return {"name": doc.name, "status": doc.status, "pos_closing_entry": doc.pos_closing_entry, "closed_at": doc.closed_at}
 	else:
@@ -1430,6 +1460,7 @@ def close_session(session_name, actual_amounts=None, reviewed_checkouts=None):
 			doc.begin_closing(frappe.parse_json(reviewed_checkouts) if reviewed_checkouts else None)
 		for row in doc.payments:
 			row.actual_amount = actual_amounts[row.mode_of_payment]
+		doc.deposit_amount = deposit
 		doc.save(ignore_permissions=True)
 
 	if not doc.pos_closing_entry:
@@ -3523,7 +3554,8 @@ def pay_order(order_name, payments, guest_breakdown=None, discount_type=None, di
 
 	session = frappe.get_doc("Cashier Session", doc.cashier_session)
 	profile = frappe.get_doc("POS Profile", session.pos_profile)
-	if change_amount and not profile.account_for_change_amount:
+	assert_device(session)
+	if change_amount and not profile.account_for_change_amount and not session.get("treasury"):
 		frappe.throw(_("Set the Account for Change Amount on POS Profile {0} before accepting overpayment.").format(profile.name))
 	customer = doc.customer or profile.customer
 	if not customer:
@@ -4063,7 +4095,7 @@ def _approve_pos_return_document(ret, manager):
 	profile_methods = {row.mode_of_payment for row in profile.payments}
 	if any(row.mode_of_payment not in profile_methods for row in ret.payments):
 		frappe.throw(_("A refund Mode of Payment is no longer enabled on the cashier POS Profile."))
-	from erpnext.accounts.doctype.sales_invoice.sales_invoice import get_bank_cash_account
+	from rms.treasury import invoice_account
 
 	invoice.set("payments", [])
 	for index, payment in enumerate(ret.payments):
@@ -4071,7 +4103,7 @@ def _approve_pos_return_document(ret, manager):
 			"mode_of_payment": payment.mode_of_payment,
 			"amount": -flt(payment.amount),
 			"default": 1 if index == 0 else 0,
-			"account": get_bank_cash_account(payment.mode_of_payment, invoice.company).get("account"),
+			"account": invoice_account(payment.mode_of_payment, invoice.company, session.get("treasury")),
 			"type": frappe.db.get_value("Mode of Payment", payment.mode_of_payment, "type"),
 		})
 	if ret.receivable_reduction or ret.customer_credit or invoice.redeem_loyalty_points:
@@ -4083,7 +4115,7 @@ def _approve_pos_return_document(ret, manager):
 			if not method:
 				frappe.throw(_("Configure a payment method on the POS Profile."))
 			invoice.append("payments", {"mode_of_payment": method, "amount": 0,
-				"account": get_bank_cash_account(method, invoice.company).get("account")})
+				"account": invoice_account(method, invoice.company, session.get("treasury"))})
 	refund_amount = sum(flt(row.amount) for row in ret.payments)
 	invoice.paid_amount = -refund_amount
 	invoice.base_paid_amount = -refund_amount * flt(invoice.conversion_rate or 1)

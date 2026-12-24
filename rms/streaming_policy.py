@@ -53,6 +53,7 @@ MASTER_DATA = (
 	"Dining Table",
 	"Expense Category",
 	"POS Action Reason",
+	"Treasury",
 )
 BOTH_DATA = ("Customer", "Contact", "Address", "Customer Group", "Industry Type")
 ERP_TRANSACTIONS = (
@@ -345,6 +346,8 @@ def resolve_branch(document, config, peer=None, incoming=False):
 		("POS Order", "recipe_stock_entry"),
 		("Cashier Session", "pos_opening_entry"),
 		("Cashier Session", "pos_closing_entry"),
+		("Cashier Session", "opening_journal"),
+		("Cashier Session", "closing_journal"),
 		("Shift Expense", "journal_entry"),
 		("Waste Entry", "stock_entry"),
 		("POS Return", "return_pos_invoice"),

@@ -150,12 +150,28 @@ def validate_session(doc, store):
 		same(closing.status, "Submitted")
 		same(opening.status, "Closed")
 		require(bool(doc.closed_at), "The original session closing date is required.")
+	if doc.get("treasury"):
+		validate_drawer(doc, store)
 	previous = doc.get_doc_before_save()
 	if previous:
-		for field in ("user", "pos_profile", "pos_opening_entry"):
+		for field in ("user", "pos_profile", "pos_opening_entry", "treasury"):
 			same(doc.get(field), previous.get(field))
 		if previous.status == "Closed":
 			same(doc.status, "Closed")
+
+
+def validate_drawer(doc, store):
+	same(linked("Treasury", doc.treasury).store, store.name)
+	for field in ("opening_journal", "closing_journal"):
+		if doc.get(field):
+			journal = linked("Journal Entry", doc.get(field))
+			same(journal.company, store.company)
+			same(journal.docstatus, 1)
+	deposit, left = number(doc.deposit_amount), number(doc.cash_left)
+	if doc.status == "Closed":
+		from rms.treasury import cash_total
+
+		money(left + deposit, cash_total(doc, "actual_amount"))
 
 
 def validate_order(doc, store):

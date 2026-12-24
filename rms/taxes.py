@@ -46,6 +46,7 @@ def validate_rms_cashier_session_pos_opening_entry(invoice, session, user):
 @contextmanager
 def allow_rms_cashier_session_pos_invoice(invoice, session, user):
 	"""Use RMS session-aware opening validation only for this POS Invoice instance."""
+	invoice.rms_treasury = getattr(session, "treasury", None)
 	original_validator = invoice.validate_pos_opening_entry
 	invoice.validate_pos_opening_entry = lambda: validate_rms_cashier_session_pos_opening_entry(
 		invoice, session, user

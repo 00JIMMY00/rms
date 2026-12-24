@@ -1,0 +1,166 @@
+{
+  "doctype": "DocType",
+  "name": "Treasury",
+  "module": "RMS",
+  "engine": "InnoDB",
+  "allow_rename": 1,
+  "autoname": "",
+  "naming_rule": "By script",
+  "title_field": "title",
+  "search_fields": "title,store,treasury_type",
+  "sort_field": "modified",
+  "sort_order": "DESC",
+  "track_changes": 1,
+  "show_title_field_in_link": 1,
+  "permissions": [
+    {
+      "role": "System Manager",
+      "read": 1,
+      "write": 1,
+      "create": 1,
+      "delete": 1,
+      "export": 1,
+      "import": 1,
+      "print": 1,
+      "email": 1,
+      "share": 1,
+      "report": 1
+    },
+    {
+      "role": "POS Manager",
+      "read": 1
+    },
+    {
+      "role": "Accounts Manager",
+      "read": 1,
+      "report": 1
+    }
+  ],
+  "field_order": [
+    "treasury_section",
+    "title",
+    "treasury_type",
+    "rms_column_treasury_section_1",
+    "store",
+    "company",
+    "enabled",
+    "accounts_section",
+    "cash_account",
+    "main_safe",
+    "rms_column_accounts_section_1",
+    "difference_account",
+    "methods_section",
+    "accounts"
+  ],
+  "fields": [
+    {
+      "fieldname": "treasury_section",
+      "fieldtype": "Section Break",
+      "label": "Treasury"
+    },
+    {
+      "fieldname": "title",
+      "fieldtype": "Data",
+      "label": "Treasury Name",
+      "reqd": 1,
+      "in_list_view": 1,
+      "in_standard_filter": 1,
+      "columns": 3,
+      "description": "Include the store, for example Downtown - Cashier 1."
+    },
+    {
+      "fieldname": "treasury_type",
+      "fieldtype": "Select",
+      "label": "Type",
+      "options": "Cashier Drawer\nMain Safe",
+      "default": "Cashier Drawer",
+      "reqd": 1,
+      "in_list_view": 1,
+      "in_standard_filter": 1,
+      "columns": 2
+    },
+    {
+      "fieldname": "rms_column_treasury_section_1",
+      "fieldtype": "Column Break"
+    },
+    {
+      "fieldname": "store",
+      "fieldtype": "Link",
+      "label": "Store",
+      "options": "Store",
+      "reqd": 1,
+      "in_list_view": 1,
+      "in_standard_filter": 1,
+      "columns": 3,
+      "link_filters": "[[\"Store\",\"enabled\",\"=\",\"1\"]]"
+    },
+    {
+      "fieldname": "company",
+      "fieldtype": "Link",
+      "label": "Company",
+      "options": "Company",
+      "fetch_from": "store.company",
+      "read_only": 1
+    },
+    {
+      "fieldname": "enabled",
+      "fieldtype": "Check",
+      "label": "Enabled",
+      "default": "1",
+      "in_list_view": 1,
+      "in_standard_filter": 1,
+      "columns": 1
+    },
+    {
+      "fieldname": "accounts_section",
+      "fieldtype": "Section Break",
+      "label": "Accounts"
+    },
+    {
+      "fieldname": "cash_account",
+      "fieldtype": "Link",
+      "label": "Cash Account",
+      "options": "Account",
+      "in_list_view": 1,
+      "columns": 3,
+      "description": "Leave empty to create a cash account for this treasury.",
+      "link_filters": "[[\"Account\",\"company\",\"=\",\"eval:doc.company\"],[\"Account\",\"is_group\",\"=\",\"0\"],[\"Account\",\"disabled\",\"=\",\"0\"],[\"Account\",\"account_type\",\"in\",[\"Cash\",\"Bank\"]]]"
+    },
+    {
+      "fieldname": "main_safe",
+      "fieldtype": "Link",
+      "label": "Main Safe",
+      "options": "Treasury",
+      "depends_on": "eval:doc.treasury_type=='Cashier Drawer'",
+      "mandatory_depends_on": "eval:doc.treasury_type=='Cashier Drawer'",
+      "link_filters": "[[\"Treasury\",\"store\",\"=\",\"eval:doc.store\"],[\"Treasury\",\"treasury_type\",\"=\",\"Main Safe\"],[\"Treasury\",\"enabled\",\"=\",\"1\"]]",
+      "description": "Receives the cash this drawer hands over at shift close."
+    },
+    {
+      "fieldname": "rms_column_accounts_section_1",
+      "fieldtype": "Column Break"
+    },
+    {
+      "fieldname": "difference_account",
+      "fieldtype": "Link",
+      "label": "Short and Over Account",
+      "options": "Account",
+      "depends_on": "eval:doc.treasury_type=='Cashier Drawer'",
+      "link_filters": "[[\"Account\",\"company\",\"=\",\"eval:doc.company\"],[\"Account\",\"is_group\",\"=\",\"0\"],[\"Account\",\"disabled\",\"=\",\"0\"],[\"Account\",\"root_type\",\"in\",[\"Expense\",\"Income\"]]]",
+      "description": "Leave empty to use the company's Cashier Short and Over account."
+    },
+    {
+      "fieldname": "methods_section",
+      "fieldtype": "Section Break",
+      "label": "Other payment methods",
+      "depends_on": "eval:doc.treasury_type=='Cashier Drawer'"
+    },
+    {
+      "fieldname": "accounts",
+      "fieldtype": "Table",
+      "label": "Payment Method Accounts",
+      "options": "Treasury Account",
+      "description": "Optional. A payment method that is not listed uses the account on its Mode of Payment. Cash always uses this treasury's cash account."
+    }
+  ]
+}

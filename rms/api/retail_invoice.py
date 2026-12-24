@@ -715,7 +715,7 @@ def save(
 	if cart.get("invoice_details") or (prior and json.loads(prior.rms_retail_cart or "{}").get("invoice_details")):
 		from rms.api.retail_documents import apply_invoice_details
 		apply_invoice_details(invoice, cart.get("invoice_details"), session)
-	from erpnext.accounts.doctype.sales_invoice.sales_invoice import get_bank_cash_account
+	from rms.treasury import invoice_account
 
 	invoice.set("payments", [])
 	for r in rows or [dict(mode_of_payment=profile.payments[0].mode_of_payment, amount=0)]:
@@ -726,7 +726,7 @@ def save(
 				mode_of_payment=method,
 				amount=flt(r["amount"]),
 				type=frappe.get_cached_value("Mode of Payment", method, "type"),
-				account=get_bank_cash_account(method, invoice.company).get("account"),
+				account=invoice_account(method, invoice.company, session.get("treasury")),
 			),
 		)
 	invoice.flags.rms_pos_rounding_method = rule

@@ -3,7 +3,7 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import flt, now_datetime
 
-from rms import checkout_queue
+from rms import checkout_queue, registers, treasury
 from rms.streaming_replica import upstream, validate as validate_replica
 
 from rms.utils import get_business_date
@@ -23,6 +23,14 @@ class CashierSession(Document):
 		self.opened_at = now_datetime()
 		self.business_date = get_business_date(self.store)
 		self.load_payment_methods()
+		self.assign_drawer()
+
+	def assign_drawer(self):
+		device = registers.opening_device(self.store)
+		self.register_id = device.register_id if device else None
+		self.treasury = device.treasury if device else None
+		if self.treasury:
+			treasury.lock_drawer(self.treasury)
 
 	def validate(self):
 		if upstream(self):
@@ -67,9 +75,9 @@ class CashierSession(Document):
 		previous = self.get_doc_before_save()
 		if previous and any(
 			self.get(field) != previous.get(field)
-			for field in ("store", "user", "pos_profile", "pos_opening_entry")
+			for field in ("store", "user", "pos_profile", "pos_opening_entry", "treasury")
 		):
-			frappe.throw(_("The Store, cashier, POS Profile and POS Opening Entry cannot be changed on an existing Cashier Session."))
+			frappe.throw(_("The Store, cashier, POS Profile, drawer and POS Opening Entry cannot be changed on an existing Cashier Session."))
 		store = frappe.db.get_value("Store", self.store, ["company", "pos_profile", "enabled"], as_dict=True)
 		if not store or not store.enabled:
 			frappe.throw(_("Choose an enabled Store."))
@@ -287,6 +295,11 @@ class CashierSession(Document):
 	def finish_closing(self):
 		if self.status != "Closing":
 			frappe.throw(_("The session must be in Closing status."))
+		if self.treasury and not self.closing_journal:
+			# Same transaction as the status change, so a retried close cannot post twice.
+			self.update_expected_amounts()
+			self.closing_journal = treasury.post_closing(self)
+			self.cash_left = flt(treasury.cash_total(self, "actual_amount") - flt(self.deposit_amount), 2)
 		self.status = "Closed"
 		self.save(ignore_permissions=True)
 

@@ -59,8 +59,14 @@ def get_manager_pending_shift_expenses():
 	return rows
 
 
-def _get_expense_payment_account(company, mode_of_payment):
-	account = frappe.db.get_value("Mode of Payment Account", {
+def _get_expense_payment_account(company, mode_of_payment, session=None):
+	"""The shift's treasury account, or the Mode of Payment account when none is set."""
+	from rms import registers, treasury
+
+	if session:
+		registers.assert_device(session)
+	account = treasury.treasury_account(treasury.session_treasury(session), mode_of_payment) if session else None
+	account = account or frappe.db.get_value("Mode of Payment Account", {
 		"parent": mode_of_payment, "parenttype": "Mode of Payment", "company": company,
 	}, "default_account")
 	if not account:
@@ -117,7 +123,7 @@ def create_shift_expense(expense_category, amount, mode_of_payment, remarks=None
 			["company", "is_group"], as_dict=True)
 		if not cost_center or cost_center.company != company or cost_center.is_group:
 			frappe.throw(_("The Expense Category must map to an active Cost Center in the Store's Company."))
-	payment_account = _get_expense_payment_account(company, mode_of_payment)
+	payment_account = _get_expense_payment_account(company, mode_of_payment, session)
 	if attachment and frappe.db.get_value("File", {"file_url": attachment}, "owner") != frappe.session.user:
 		frappe.throw(_("Attach a receipt uploaded by your User."), frappe.PermissionError)
 	can_post = _can_post_expense_directly(frappe.session.user)

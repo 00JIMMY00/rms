@@ -300,7 +300,7 @@ def settle(
 			"Mode of Payment", mode_of_payment, "type"
 		) not in ("Cash", "Bank"):
 			frappe.throw(_("Choose a payment method from the open cashier session."))
-		bank = _get_expense_payment_account(company, mode_of_payment)
+		bank = _get_expense_payment_account(company, mode_of_payment, session)
 		payment = frappe.get_doc(
 			{
 				"doctype": "Payment Entry",

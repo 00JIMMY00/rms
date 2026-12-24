@@ -181,7 +181,7 @@ def _pay(doc, session, mode, amount, reference):
 	from erpnext.accounts.doctype.payment_entry.payment_entry import get_payment_entry
 	from rms.expenses import _get_expense_payment_account
 
-	account = _get_expense_payment_account(doc.company, mode)
+	account = _get_expense_payment_account(doc.company, mode, session)
 	entry = get_payment_entry(doc.doctype, doc.name, bank_account=account)
 	if entry.paid_to_account_currency != doc.currency or entry.paid_from_account_currency != doc.currency:
 		frappe.throw(_("Select a supplier payable account in the register currency."))
