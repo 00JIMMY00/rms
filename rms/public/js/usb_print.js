@@ -2,7 +2,7 @@
 (() => {
 	"use strict";
 	if (window.rmsUSB) return;
-	const isPOS = () => /^\/(retail-pos|app\/(point-of-sale|table-management|print-dispatch-queue))(\/|$)/.test(location.pathname);
+	const isPOS = () => /^\/(retail-pos|app\/print-dispatch-queue)(\/|$)/.test(location.pathname);
 	function identify() {
 		if (/(?:^|; )rms_usb_workstation=[a-f0-9]{32}(?:;|$)/.test(document.cookie)) return;
 		const token = Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, "0")).join("");

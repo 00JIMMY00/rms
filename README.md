@@ -1,6 +1,6 @@
 # RMS
 
-RMS is the restaurant and retail operations app for ERPNext. It manages store menus, cashier sessions, orders, kitchen tickets, table service and back-office reporting.
+RMS is the retail operations app for ERPNext. It manages store catalogs, cashier sessions, sales, returns, purchasing, stock and back-office reporting.
 
 ## Installation
 

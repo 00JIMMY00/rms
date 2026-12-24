@@ -21,7 +21,7 @@ vm.runInContext(
   context
 );
 const UX = context.window.RMSFormExperience;
-assert.equal(Object.keys(registrations).length, 24);
+assert.equal(Object.keys(registrations).length, 20);
 const registered = {};
 const frm = {
   doctype: "POS User",
@@ -30,7 +30,6 @@ const frm = {
     stores: {},
     allowed_brands: {},
     allowed_order_types: {},
-    allowed_preparation_areas: {},
   },
   set_query: (name, table, fn) => (registered[table + "." + name] = fn),
 };
@@ -45,10 +44,6 @@ assert.equal(
     .stores[0],
   "B",
   "each row uses its own store"
-);
-assert.equal(
-  registered["allowed_preparation_areas.preparation_area"]().filters.kds_only,
-  1
 );
 frm.doc.stores = [{ store: "C" }];
 assert.equal(

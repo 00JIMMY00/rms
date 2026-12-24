@@ -3,13 +3,6 @@ import unittest
 from unittest.mock import patch
 
 import frappe
-from rms.rms.doctype.store.store import Store
-from rms.rms.doctype.store_menu.store_menu import StoreMenu
-from rms.rms.doctype.restaurant_brand.restaurant_brand import RestaurantBrand
-from rms.rms.doctype.dining_area.dining_area import DiningArea
-from rms.rms.doctype.dining_table.dining_table import DiningTable
-from rms.rms.doctype.preparation_area.preparation_area import PreparationArea
-from rms.rms.doctype.order_type.order_type import OrderType
 from rms.rms.doctype.pos_action_reason.pos_action_reason import validate_pos_action_reason
 
 
@@ -41,12 +34,6 @@ class TestSetupValidation(unittest.TestCase):
 		with patch("frappe.db.get_value", return_value=frappe._dict(company="C1", is_group=0, disabled=0)):
 			store.validate_defaults()
 
-	def test_store_preparation_area_cannot_point_at_another_store(self):
-		store = self.doc("Store", name="S1", default_preparation_area="A")
-		with patch("frappe.db.get_value", return_value=frappe._dict(store="S2", enabled=1)):
-			with self.assertRaisesRegex(frappe.ValidationError, "belong to this Store"):
-				store.validate_defaults()
-
 	def test_store_tax_template_must_belong_to_store_company(self):
 		store = self.doc("Store", company="C1", order_type_taxes=[dict(order_type="OT", sales_taxes_and_charges_template="T")])
 		with patch("frappe.db.get_value", side_effect=lambda dt, *a, **k: 1 if dt == "Order Type" else "C2"):
@@ -77,34 +64,6 @@ class TestSetupValidation(unittest.TestCase):
 		with patch("frappe.db.get_value", return_value=("B", 1)):
 			brand.validate()
 
-	def test_dining_area_requires_assigned_brand(self):
-		area = self.doc("Dining Area", store="S", restaurant_brand="B")
-		with patch("frappe.db.get_value", return_value=1), patch("frappe.db.exists", return_value=False):
-			with self.assertRaisesRegex(frappe.ValidationError, "assigned to this Store"):
-				area.validate()
-
-	def test_dining_table_requires_matching_area_and_positive_capacity(self):
-		table = self.doc("Dining Table", store="S", dining_area="A", capacity=4)
-		with patch("frappe.db.get_value", return_value="OTHER"):
-			with self.assertRaisesRegex(frappe.ValidationError, "selected Store"):
-				table.validate()
-		table.capacity = 0
-		with patch("frappe.db.get_value", return_value="S"):
-			with self.assertRaisesRegex(frappe.ValidationError, "at least one"):
-				table.validate()
-
-	def test_preparation_requires_enabled_printer_and_clears_unused_link(self):
-		area = self.doc("Preparation Area", has_printer=1)
-		with self.assertRaisesRegex(frappe.ValidationError, "receipt printer"):
-			area.validate()
-		area.print_device = "PRINTER"
-		with patch("frappe.db.exists", return_value=False):
-			with self.assertRaisesRegex(frappe.ValidationError, "existing"):
-				area.validate()
-		area.has_printer = 0
-		area.validate()
-		self.assertIsNone(area.print_device)
-
 	def test_order_type_account_must_be_matching_company_leaf_and_root(self):
 		order_type = self.doc("Order Type")
 		for account in (dict(company="C2", root_type="Income", is_group=0), dict(company="C1", root_type="Income", is_group=1), dict(company="C1", root_type="Expense", is_group=0)):
@@ -119,17 +78,3 @@ class TestSetupValidation(unittest.TestCase):
 					validate_pos_action_reason("R", "Return")
 		with patch("frappe.get_doc", return_value=frappe._dict(enabled=1, applies_to="Both", reason="Reason")):
 			self.assertEqual(validate_pos_action_reason("R", "Return"), "Reason")
-
-	def test_dining_table_rejects_a_disabled_area_in_the_same_store(self):
-		table = self.doc("Dining Table", store="S", dining_area="A", capacity=4)
-		with patch("frappe.db.get_value", side_effect=["S", 0]):
-			with self.assertRaisesRegex(frappe.ValidationError, "enabled"):
-				table.validate()
-
-	def test_kitchen_ticket_rejects_zero_or_negative_line_quantities(self):
-		from rms.rms.doctype.kitchen_ticket.kitchen_ticket import KitchenTicket
-		for qty in (0, -1):
-			ticket = self.doc("Kitchen Ticket", pos_order="O", items=[dict(pos_order_item="LINE", selling_product="P", qty=qty)])
-			with patch("frappe.get_all", return_value=["LINE"]):
-				with self.assertRaisesRegex(frappe.ValidationError, "greater than zero"):
-					ticket.validate_items()

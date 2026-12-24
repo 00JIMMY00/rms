@@ -24,7 +24,7 @@ class RMSPrintDispatchQueue {
 		this.page.main.html(`<main class="rms-print-queue-shell">
 			<header class="rms-print-queue-header">
 				<div class="rms-print-queue-brand"><span class="rms-print-queue-mark">R</span><div><b>RMS Operations</b><small>${__("Back Office")}</small></div></div>
-				<div class="rms-print-queue-title"><h1>${__("Print Dispatch Queue")}</h1><p>${__("Track thermal receipts and kitchen tickets.")}</p></div>
+				<div class="rms-print-queue-title"><h1>${__("Print Dispatch Queue")}</h1><p>${__("Track thermal receipts and labels.")}</p></div>
 				<button class="btn btn-default" data-action="refresh">${__("Refresh")}</button>
 			</header>
 			<section class="rms-print-queue-summary">
@@ -117,12 +117,12 @@ class RMSPrintDispatchQueue {
 			const status = this.escape(submitted ? __("Submitted · output unverified") :
 				job.status === "Printed" && !job.format_version ? __("Printed (legacy)") : __(job.status));
 			return `<tr><td><a href="/app/print-dispatch-job/${encodeURIComponent(job.name)}">${this.escape(job.name)}</a><small>${this.escape(job.document_type)} · ${this.escape(job.document_name)}</small></td>
-				<td>${this.escape(job.store)}<small>${this.escape(job.preparation_area || "")}</small></td>
+				<td>${this.escape(job.store)}</td>
 				<td>${this.escape(job.destination_printer || job.print_device)}<small>${this.escape([job.delivery_channel && __(job.delivery_channel), job.destination_printer && job.print_device].filter(Boolean).join(" · "))}</small></td><td><span class="rms-print-status is-${this.escape(job.status.toLowerCase().replaceAll(" ", "-"))}">${status}</span><small>${this.escape(job.delivery_phase || "")}</small></td>
 				<td>${this.escape(job.attempt_count || 0)}</td><td>${job.last_error ? `<span class="rms-print-error" title="${this.escape(job.last_error)}">${this.escape(job.last_error)}</span>` : "—"}</td>
 				<td>${this.escape(job.queued_at || "—")}${job.next_attempt_at ? `<small>${__("Next attempt")} · ${this.escape(job.next_attempt_at)}</small>` : ""}</td><td>${job.format_version ? `<button class="btn btn-default btn-xs" data-preview="${this.escape(job.name)}">${__("View slip")}</button>` : ""}${["Check printer", "Submitted", "Sent to printer", "Printed", "Print dialog requested"].includes(job.status) && job.format_version ? `<button class="btn btn-default btn-xs" data-copy="${this.escape(job.name)}">${__("Print copy")}</button>` : ""}${canRetry ? `<button class="btn btn-default btn-xs" data-retry-job="${this.escape(job.name)}">${__("Retry")}</button>` : "—"}</td></tr>`;
 		}).join("");
-		this.page.main.find('[data-role="content"]').html(`<table class="rms-print-queue-table"><thead><tr><th>${__("Job / Source")}</th><th>${__("Store / Area")}</th><th>${__("Printer / queue")}</th><th>${__("Status")}</th><th>${__("Attempts")}</th><th>${__("Last error")}</th><th>${__("Queued")}</th><th></th></tr></thead><tbody>${rows}</tbody></table>`);
+		this.page.main.find('[data-role="content"]').html(`<table class="rms-print-queue-table"><thead><tr><th>${__("Job / Source")}</th><th>${__("Store")}</th><th>${__("Printer / queue")}</th><th>${__("Status")}</th><th>${__("Attempts")}</th><th>${__("Last error")}</th><th>${__("Queued")}</th><th></th></tr></thead><tbody>${rows}</tbody></table>`);
 	}
 
 	async retry(name) {

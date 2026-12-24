@@ -84,17 +84,6 @@ export interface Discount {
   reason: string;
 }
 
-export interface GuestCheck {
-  name: string;
-  guest_name: string;
-  status: string;
-  grand_total: number;
-  discount_value?: number;
-  discount_type?: Discount["type"];
-  discount_reason?: string;
-  pos_invoice?: string;
-}
-
 export interface OrderDraft extends OrderContext {
   price_list?: string;
   customer: string;
@@ -107,8 +96,6 @@ export interface OrderDraft extends OrderContext {
   stock_warning?: string;
   cashier_session?: string;
   pos_invoice?: string;
-  dining_table?: string;
-  dining_area?: string;
   external_reference?: string;
   order_notes?: string;
   subtotal?: number;
@@ -121,8 +108,6 @@ export interface OrderDraft extends OrderContext {
   discount_reason?: string;
   pendingDiscount?: Discount;
   discountApproval?: string;
-  reservation_deposit_balance?: number;
-  guest_checks?: GuestCheck[];
 }
 
 export function getConfig(

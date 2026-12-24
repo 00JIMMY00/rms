@@ -28,14 +28,6 @@ interface ExpenseContext {
   }[];
   approvers: { user: string; full_name: string }[];
 }
-interface Booking {
-  name: string;
-  guest_name: string;
-  dining_table: string;
-  starts_at: string;
-  status: string;
-}
-
 function PendingApproval({
   expense,
   approvers,
@@ -137,22 +129,19 @@ export function PaymentActivity({
   openSession,
   lang,
   currency,
-  permissions,
   page,
   route,
 }: SecondaryProps) {
   const t: Translate = (en, ar) => (lang === "ar" ? ar : en);
-  const canReceive = permissions?.can_view_tables !== false && permissions?.can_checkout !== false;
   const requestedMode = route.section;
-  const direction = requestedMode === "deposit" ? "deposit"
-    : requestedMode === "pay" || page === "expenses" || !canReceive ? "pay" : "receive";
+  const isDeposit = requestedMode === "deposit";
   const [party, setParty] = useState("");
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
   const [method, setMethod] = useState("");
   const activity = route.params.get("activity");
   const filter = activity === "received" ? "receive" : activity === "paid" ? "pay" : "all";
-  const entry = ["receive", "pay", "deposit"].includes(requestedMode) || page === "expenses";
+  const entry = ["pay", "deposit"].includes(requestedMode) || page === "expenses";
   const reference = route.params.get("record");
   const [search, setSearch] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
@@ -178,17 +167,10 @@ export function PaymentActivity({
   );
   const expenses = useResource(
     () =>
-      entry && sessionName && direction === "pay"
+      entry && sessionName && !isDeposit
         ? rpc<ExpenseContext>("get_expense_context")
         : Promise.resolve(null),
-    [entry, sessionName, direction]
-  );
-  const bookings = useResource(
-    () =>
-      entry && sessionName && direction === "receive" && canReceive
-        ? rpc<Booking[]>("rms.api.table_service.get_reservations", { store })
-        : Promise.resolve(null),
-    [entry, store, sessionName, direction, canReceive]
+    [entry, sessionName, isDeposit]
   );
   const movements = ledger.value?.movements || [];
   const received = movements.filter((row) => row.amount > 0),
@@ -204,18 +186,11 @@ export function PaymentActivity({
   const shown = filtered.filter(row => !term || [row.reference, row.title, row.method].some(value => value?.toLocaleLowerCase().includes(term)));
   const record = movements.filter(row => row.reference === reference);
   const money = (value: number) => fmt.format(value) + " " + currency;
-  const isDeposit = direction === "deposit";
   const methods = isDeposit ? Object.keys(ledger.value?.deposit_options || {}) : ledger.value?.methods || [];
   const mode = methods.includes(method) ? method : methods[0] || "";
-  const isReceive = direction === "receive";
-  const choices = isReceive
-    ? bookings.value
-        ?.filter((r) => r.status === "Reserved")
-        .map((r) => ({
-          name: r.name,
-          title: r.guest_name + " · " + r.dining_table + " · " + r.starts_at.slice(0, 16),
-        }))
-    : isDeposit ? (ledger.value?.deposit_options?.[mode] || []).map(name=>({name,title:name})) : expenses.value?.categories;
+  const choices = isDeposit
+    ? (ledger.value?.deposit_options?.[mode] || []).map((name) => ({ name, title: name }))
+    : expenses.value?.categories;
 
   async function save() {
     if (lock.current || !sessionName || !mode || !party || Number(amount) <= 0) return;
@@ -224,8 +199,7 @@ export function PaymentActivity({
     setError("");
     setNotice("");
     try {
-      let message: string;
-      const fingerprint = JSON.stringify([sessionName, direction, party, amount, mode, note]);
+      const fingerprint = JSON.stringify([sessionName, isDeposit, party, amount, mode, note]);
       if (requestId.current?.fingerprint !== fingerprint) {
         requestId.current = {
           fingerprint,
@@ -234,32 +208,22 @@ export function PaymentActivity({
           ).join(""),
         };
       }
-      if (isReceive) {
-        const result = await rpc<{ name: string }>("rms.reservation_payments.transact", {
-          reservation: party,
-          kind: "Receive",
-          amount: Number(amount),
-          mode_of_payment: mode,
-          request_id: requestId.current.id,
-          remarks: note,
-        });
-        message = t("Deposit recorded", "تم تسجيل العربون") + " · " + result.name;
-        requestId.current = undefined;
-      } else {
-        const result = await rpc<{ name: string; requires_approval: boolean }>("rms.api.retail_till.move", {
-          kind:isDeposit ? "Till Deposit" : "Till Expense",session_name:sessionName,request_id:requestId.current.id,target:party,
-          amount: Number(amount),
-          method: mode,
-          note,
-        });
-        message =
-          (result.requires_approval
-            ? t("Pending manager approval", "بانتظار اعتماد المدير")
-            : isDeposit ? t("Till deposit posted","تم ترحيل الإيداع") : t("Expense posted", "تم ترحيل المصروف")) +
-          " · " +
-          result.name;
-        expenses.reload();
-      }
+      const result = await rpc<{ name: string; requires_approval: boolean }>("rms.api.retail_till.move", {
+        kind: isDeposit ? "Till Deposit" : "Till Expense",
+        session_name: sessionName,
+        request_id: requestId.current.id,
+        target: party,
+        amount: Number(amount),
+        method: mode,
+        note,
+      });
+      const message =
+        (result.requires_approval
+          ? t("Pending manager approval", "بانتظار اعتماد المدير")
+          : isDeposit ? t("Till deposit posted", "تم ترحيل الإيداع") : t("Expense posted", "تم ترحيل المصروف")) +
+        " · " +
+        result.name;
+      expenses.reload();
       requestId.current = undefined;
       setAmount("");
       setNote("");
@@ -282,7 +246,7 @@ export function PaymentActivity({
     setNote("");
     setError("");
     setNotice("");
-  }, [direction, requestedMode]);
+  }, [requestedMode]);
   useEffect(() => setShowCount(30), [filter, search]);
   const setMode = (value: string) => route.go(paymentPath(value, filter));
   return (
@@ -291,7 +255,7 @@ export function PaymentActivity({
       <TransactionHeading heading={heading} title={reference || (entry ? t("New payment", "دفعة جديدة") : t("Payments", "المدفوعات"))}
         context={[store, sessionName].filter(Boolean).join(" · ")} icon="wallet"
         action={!entry && !reference && sessionName
-          ? { label: t("New payment", "دفعة جديدة"), run: () => setMode(canReceive ? "receive" : "pay") } : undefined}>
+          ? { label: t("New payment", "دفعة جديدة"), run: () => setMode("pay") } : undefined}>
         {openSession && <button type="button" class="button secondary" disabled={busy} onClick={openSession}>
           {t("Cashier session", "وردية الكاشير")}
         </button>}
@@ -354,16 +318,7 @@ export function PaymentActivity({
             <div class="secondary-direction">
               <button
                 type="button"
-                aria-pressed={isReceive} class={isReceive ? "is-active" : ""}
-                disabled={!canReceive || busy}
-                onClick={() => setMode("receive")}
-              >
-                <Icon name="plus" size={17} />
-                {t("Receive", "قبض")}
-              </button>
-              <button
-                type="button"
-                aria-pressed={direction === "pay"} class={direction==="pay" ? "is-active" : ""}
+                aria-pressed={!isDeposit} class={!isDeposit ? "is-active" : ""}
                 disabled={busy}
                 onClick={() => setMode("pay")}
               >
@@ -374,9 +329,7 @@ export function PaymentActivity({
             </div>
             <label class="secondary-field">
               <span>
-                {isReceive
-                  ? t("Reservation deposit", "عربون الحجز")
-                  : isDeposit ? t("Destination account","حساب الإيداع") : t("Expense category", "نوع المصروف")}
+                {isDeposit ? t("Destination account","حساب الإيداع") : t("Expense category", "نوع المصروف")}
               </span>
               <div class="secondary-select-wrap">
                 <select
@@ -386,9 +339,7 @@ export function PaymentActivity({
                   onChange={(e) => setParty(e.currentTarget.value)}
                 >
                   <option value="">
-                    {isReceive
-                      ? t("Select reservation", "اختَر حجزًا")
-                      : isDeposit ? t("Select destination account","اختر حساب الإيداع") : t("Select category", "اختَر نوع المصروف")}
+                    {isDeposit ? t("Select destination account","اختر حساب الإيداع") : t("Select category", "اختَر نوع المصروف")}
                   </option>
                   {choices?.map((row) => (
                     <option value={row.name} key={row.name}>
@@ -399,18 +350,10 @@ export function PaymentActivity({
                 <Icon name="chevronDown" size={15} />
               </div>
             </label>
-            {(isReceive ? bookings.error : expenses.error) && (
-              <Problem
-                message={isReceive ? bookings.error : expenses.error}
-                t={t}
-                retry={isReceive ? bookings.reload : expenses.reload}
-              />
-            )}
+            {expenses.error && <Problem message={expenses.error} t={t} retry={expenses.reload} />}
             {choices?.length === 0 && (
               <p class="secondary-form-message">
-                {isReceive
-                  ? t("No upcoming reservations at this store.", "لا توجد حجوزات قادمة في هذا الفرع.")
-                  : isDeposit ? t("Set up a separate back-office Cash or Bank account in this company’s currency.", "أضف حساب خزينة أو بنك منفصلاً بعملة الشركة.") : t("No expense categories are configured.", "لم يتم إعداد أنواع المصروفات.")}
+                {isDeposit ? t("Set up a separate back-office Cash or Bank account in this company’s currency.", "أضف حساب خزينة أو بنك منفصلاً بعملة الشركة.") : t("No expense categories are configured.", "لم يتم إعداد أنواع المصروفات.")}
               </p>
             )}
             <label class="secondary-field secondary-amount-field">
@@ -474,7 +417,7 @@ export function PaymentActivity({
                 )}
               </a>
             )}
-            {direction==="pay" &&
+            {!isDeposit &&
               expenses.value?.pending_expenses.map((row) => (
                 <PendingApproval
                   key={row.name}
@@ -494,7 +437,7 @@ export function PaymentActivity({
               disabled={busy || !mode}
             >
               <Icon name="check" size={18} />
-              {isReceive ? t("Record receipt", "تسجيل سند قبض") : isDeposit ? t("Post deposit","ترحيل الإيداع") : t("Record payment", "تسجيل سند صرف")}
+              {isDeposit ? t("Post deposit","ترحيل الإيداع") : t("Record payment", "تسجيل سند صرف")}
             </button>
             </TransactionFooter>
           </form>

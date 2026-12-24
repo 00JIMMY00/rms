@@ -35,7 +35,7 @@ assert.equal(shell.workspacePath(pages[1]), 'selling');
 assert.equal(shell.label({name:'ERPNext Settings'}), 'Business settings');
 assert.equal(cache.get('saved-cart'), 'keep');
 assert.equal(cache.has('_page:point-of-sale'), false);
-for (const name of ['point-of-sale', 'kitchen-display', 'table-management']) {
+for (const name of ['point-of-sale']) {
  route = [name]; context.window.location.pathname = '/app/' + name;
  assert.equal(shell.routeState().active, false, name + ' keeps its existing fullscreen layout');
  route = []; assert.equal(shell.routeState().active, false, 'URL fallback protects initial page load');

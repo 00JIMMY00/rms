@@ -81,19 +81,7 @@ class SellingProduct(Document):
 		if not warehouse:
 			warehouse = store_doc.default_warehouse
 
-		preparation_areas = [
-			row.preparation_area for row in self.print_routes if row.store == store
-		]
-		if not preparation_areas and category.default_preparation_area:
-			category_store = frappe.db.get_value(
-				"Preparation Area", category.default_preparation_area, "store"
-			)
-			if category_store == store:
-				preparation_areas = [category.default_preparation_area]
-		if not preparation_areas and store_doc.default_preparation_area:
-			preparation_areas = [store_doc.default_preparation_area]
-
-		return {"warehouse": warehouse, "preparation_areas": preparation_areas}
+		return {"warehouse": warehouse}
 
 	def create_erpnext_item(self):
 		if self.item:
@@ -606,19 +594,6 @@ class SellingProduct(Document):
 				frappe.throw(_("Order Type exclusions must reference an enabled Store."))
 			if not frappe.db.get_value("Order Type", order_type, "enabled"):
 				frappe.throw(_("Order Type exclusions must reference an enabled Order Type."))
-
-		for row in self.print_routes:
-			area = frappe.db.get_value(
-				"Preparation Area", row.preparation_area, ["store", "enabled", "has_kds", "has_printer"], as_dict=True
-			)
-			if not area or area.store != row.store or not area.enabled:
-				frappe.throw(_("Preparation Area must belong to the Store selected on its print route."))
-			if not area.has_kds and not area.has_printer:
-				frappe.throw(_("Preparation Area must have KDS or Printer output enabled before it can be routed."))
-
-		pairs = [(row.store, row.preparation_area) for row in self.print_routes]
-		if len(pairs) != len(set(pairs)):
-			frappe.throw(_("A Store and Preparation Area print route can only appear once."))
 
 	def validate_modifiers(self):
 		for row in self.modifier_groups:

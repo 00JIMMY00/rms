@@ -62,13 +62,6 @@ class Store(Document):
 			if not warehouse or warehouse.company != self.company or warehouse.is_group or warehouse.disabled:
 				frappe.throw(_("Default Warehouse must be an enabled leaf Warehouse belonging to the selected Company."))
 
-		if self.default_preparation_area:
-			area = frappe.db.get_value(
-				"Preparation Area", self.default_preparation_area, ["store", "enabled"], as_dict=True
-			)
-			if not area or area.store != self.name or not area.enabled:
-				frappe.throw(_("Default Preparation Area must belong to this Store."))
-
 		if self.pos_profile:
 			profile_company = frappe.db.get_value("POS Profile", self.pos_profile, "company")
 			profile_disabled = frappe.db.get_value("POS Profile", self.pos_profile, "disabled")

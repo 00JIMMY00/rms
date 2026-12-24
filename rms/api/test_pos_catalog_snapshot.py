@@ -5,7 +5,7 @@ from unittest.mock import Mock, patch
 
 import frappe
 
-from rms.api.pos import _catalog_rows, get_catalog
+from rms.api.pos import _catalog_rows
 
 
 class TestPOSCatalogSnapshot(unittest.TestCase):
@@ -39,15 +39,6 @@ class TestPOSCatalogSnapshot(unittest.TestCase):
 		return SimpleNamespace(**payload, resolve_price=lambda store, order_type, brand, strict=False: {
 			"selling_price": 25 if order_type == "Takeaway" else 32, "price_list": "Standard Selling"})
 
-	def test_snapshot_includes_products_after_200_with_current_context_prices(self):
-		for order_type, price in (("Takeaway", 25), ("Delivery", 32)):
-			rows = get_catalog("Maadi", "East", order_type, full_menu=1)
-			self.assertEqual(len(rows), 251)
-			self.assertEqual(rows[-1]["name"], "Product 250")
-			self.assertTrue(all(row["price"] == price for row in rows))
-			self.assertTrue(all("item" not in row for row in rows))
-		self.role.assert_called()
-		self.access.assert_called_with("Maadi")
 
 	def test_scanner_preloads_all_products_with_one_shared_price_list_lookup(self):
 		currency = Mock(return_value=["EGP"])
@@ -63,20 +54,6 @@ class TestPOSCatalogSnapshot(unittest.TestCase):
 		self.assertEqual(rows[-1]["price_list"], "Retail Price")
 		price_list.assert_called_once_with({"store": "Maadi", "order_type": "", "restaurant_brand": ""}, "EGP")
 		currency.assert_called_once_with("Maadi")
-
-	def test_existing_bounded_catalog_keeps_its_200_limit(self):
-		self.assertEqual(len(get_catalog("Maadi", "East", "Takeaway", limit=1000)), 200)
-
-	def test_snapshot_keeps_store_brand_and_order_type_access_checks(self):
-		self.access.side_effect = frappe.PermissionError
-		with self.assertRaises(frappe.PermissionError):
-			get_catalog("Other", "East", "Takeaway", full_menu=1)
-		self.get_all.assert_not_called()
-		self.access.side_effect = None
-		for brand, order_type in (("Other", "Takeaway"), ("East", "Other")):
-			with self.assertRaises(frappe.PermissionError):
-				get_catalog("Maadi", brand, order_type, full_menu=1)
-		self.get_all.assert_not_called()
 
 
 if __name__ == "__main__":

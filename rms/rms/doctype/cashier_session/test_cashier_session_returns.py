@@ -83,7 +83,7 @@ class TestCashierSessionReturns(unittest.TestCase):
 		session.append("payments", {"mode_of_payment": "Cash", "opening_amount": 500, "actual_amount": 0})
 
 		def get_all(doctype, **kwargs):
-			if doctype in ("POS Invoice", "Reservation Payment"):
+			if doctype == "POS Invoice":
 				return []
 			if doctype in ("POS Order", "POS Return"):
 				return []
@@ -105,7 +105,7 @@ class TestCashierSessionReturns(unittest.TestCase):
 		session.append("payments", {"mode_of_payment": "Card", "opening_amount": 0, "actual_amount": 55})
 
 		def get_all(doctype, **kwargs):
-			if doctype in ("POS Invoice", "Reservation Payment"):
+			if doctype == "POS Invoice":
 				return []
 			if doctype == "POS Order":
 				return ["ORDER-1"]
@@ -135,7 +135,7 @@ class TestCashierSessionReturns(unittest.TestCase):
 		session.append("payments", {"mode_of_payment": "Card", "opening_amount": 0})
 
 		def get_all(doctype, **kwargs):
-			if doctype in ("POS Invoice", "Reservation Payment"):
+			if doctype == "POS Invoice":
 				return []
 			if doctype == "POS Order":
 				return ["ORDER-1"]
@@ -187,4 +187,3 @@ class TestCashierSessionReturns(unittest.TestCase):
 		query = sql.call_args.args[0]
 		self.assertIn("ret.status in ('Pending Approval', 'Approved')", query)
 		self.assertIn("ret.docstatus < 2", query)
-

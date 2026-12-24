@@ -182,9 +182,6 @@ class CashierSession(Document):
 				paid_by_method.get(expense.mode_of_payment, 0) - (expense.amount or 0)
 			)
 
-		if frappe.db.exists("DocType", "Reservation Payment"):
-			for event in frappe.get_all("Reservation Payment", filters={"cashier_session": self.name, "kind": ["in", ["Receive", "Refund"]]}, fields=["kind", "mode_of_payment", "amount"]):
-				paid_by_method[event.mode_of_payment] = paid_by_method.get(event.mode_of_payment, 0) + (1 if event.kind == "Receive" else -1) * flt(event.amount)
 		for row in self.payments:
 			row.expected_amount = (row.opening_amount or 0) + paid_by_method.get(row.mode_of_payment, 0)
 			row.difference = (
@@ -197,7 +194,7 @@ class CashierSession(Document):
 		if not frappe.db.exists("POS Order", filters):
 			return
 		# The retired retail register left order-only carts behind. Its creation
-		# receipt identifies them even when the same till also serves a restaurant.
+		# receipt identifies them, unlike an order that a cashier still has to finish.
 		blocking = frappe.db.sql("""
 			select o.name from `tabPOS Order` o
 			where o.cashier_session = %s and o.status not in ('Paid', 'Cancelled')
@@ -205,10 +202,8 @@ class CashierSession(Document):
 				select 1 from `tabIntegration Request` r where r.reference_doctype = 'POS Order'
 				and r.reference_docname = o.name and r.integration_request_service = 'RMS Retail POS'
 				and r.status = 'Completed'
-			) or coalesce(o.pos_invoice, '') != '' or coalesce(o.table_reservation, '') != ''
-			or exists (select 1 from `tabPOS Order Payment` p where p.parent = o.name and p.amount != 0)
-			or exists (select 1 from `tabPOS Order Guest Check` g where g.parent = o.name
-				and (g.status = 'Paid' or coalesce(g.pos_invoice, '') != '')))
+			) or coalesce(o.pos_invoice, '') != ''
+			or exists (select 1 from `tabPOS Order Payment` p where p.parent = o.name and p.amount != 0))
 			order by o.name limit 1
 		""", self.name)
 		if blocking:

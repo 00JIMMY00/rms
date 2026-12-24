@@ -21,14 +21,6 @@
     "rms_column_order_section_1",
     "customer",
     "external_reference",
-    "dining_area",
-    "dining_table",
-    "check_label",
-    "guest_count",
-    "expected_departure",
-    "table_reservation",
-    "bill_requested_at",
-    "merged_into",
     "business_date",
     "order_notes",
     "items_section",
@@ -45,15 +37,13 @@
     "grand_total",
     "payment_section",
     "payments",
-    "guest_checks",
     "cancellation_history_section",
     "item_cancellations",
     "rms_documents_section",
     "cashier_session",
     "sales_taxes_and_charges_template",
     "pos_invoice",
-    "recipe_stock_entry",
-    "table_check_group"
+    "recipe_stock_entry"
   ],
   "fields": [
     {
@@ -137,34 +127,6 @@
       "label": "External Reference",
       "read_only": 1,
       "description": "Entered in POS when the selected Order Type requires an external reference."
-    },
-    {
-      "fieldname": "dining_area",
-      "fieldtype": "Link",
-      "label": "Dining Area",
-      "options": "Dining Area",
-      "read_only": 1,
-      "description": "Set from the selected dining table in POS.",
-      "link_filters": "[[\"Dining Area\",\"store\",\"=\",\"eval:doc.store\"],[\"Dining Area\",\"enabled\",\"=\",\"1\"]]"
-    },
-    {
-      "fieldname": "dining_table",
-      "fieldtype": "Link",
-      "label": "Dining Table",
-      "options": "Dining Table",
-      "read_only": 1,
-      "description": "Select or transfer tables from the POS Tables screen.",
-      "link_filters": "[[\"Dining Table\",\"store\",\"=\",\"eval:doc.store\"],[\"Dining Table\",\"dining_area\",\"=\",\"eval:doc.dining_area\"],[\"Dining Table\",\"enabled\",\"=\",\"1\"]]",
-      "search_index": 1
-    },
-    {
-      "fieldname": "check_label",
-      "fieldtype": "Data",
-      "label": "Guest / Check Label",
-      "length": 60,
-      "read_only": 1,
-      "depends_on": "eval:doc.dining_table",
-      "description": "Optional label that identifies a guest's separate check at this table."
     },
     {
       "fieldname": "business_date",
@@ -271,7 +233,7 @@
       "fieldname": "payment_section",
       "fieldtype": "Section Break",
       "label": "Payments",
-      "depends_on": "eval:doc.status == 'Paid' || (doc.guest_checks && doc.guest_checks.length)"
+      "depends_on": "eval:doc.status == 'Paid'"
     },
     {
       "depends_on": "eval:doc.status == 'Paid'",
@@ -282,14 +244,6 @@
       "label": "Payments",
       "read_only": 1,
       "description": "Created by POS checkout and matched to the submitted POS Invoice."
-    },
-    {
-      "fieldname": "guest_checks",
-      "fieldtype": "Table",
-      "label": "Guest Checks",
-      "options": "POS Order Guest Check",
-      "read_only": 1,
-      "description": "Separate item-level checks and their submitted POS Invoices."
     },
     {
       "fieldname": "cancellation_history_section",
@@ -303,7 +257,7 @@
       "label": "Cancellation History",
       "options": "POS Order Item Cancellation",
       "read_only": 1,
-      "description": "Append-only record of manager-approved cancellations after kitchen confirmation."
+      "description": "Record of manager-approved cancellations."
     },
     {
       "fieldname": "rms_documents_section",
@@ -346,50 +300,6 @@
       "label": "Recipe Stock Entry",
       "options": "Stock Entry",
       "read_only": 1
-    },
-    {
-      "fieldname": "table_check_group",
-      "fieldtype": "Data",
-      "label": "Table Check Group",
-      "hidden": 1,
-      "read_only": 1,
-      "no_copy": 1
-    },
-    {
-      "fieldname": "guest_count",
-      "fieldtype": "Int",
-      "label": "Guests",
-      "read_only": 1,
-      "non_negative": 1
-    },
-    {
-      "fieldname": "table_reservation",
-      "fieldtype": "Link",
-      "label": "Table Reservation",
-      "options": "Table Reservation",
-      "read_only": 1
-    },
-    {
-      "fieldname": "bill_requested_at",
-      "fieldtype": "Datetime",
-      "label": "Bill requested at",
-      "read_only": 1,
-      "no_copy": 1
-    },
-    {
-      "fieldname": "merged_into",
-      "fieldtype": "Link",
-      "label": "Merged into order",
-      "options": "POS Order",
-      "read_only": 1,
-      "no_copy": 1
-    },
-    {
-      "fieldname": "expected_departure",
-      "fieldtype": "Datetime",
-      "label": "Expected departure",
-      "read_only": 1,
-      "no_copy": 1
     }
   ],
   "permissions": [

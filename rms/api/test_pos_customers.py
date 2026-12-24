@@ -6,7 +6,7 @@ from unittest.mock import MagicMock, patch
 
 import frappe
 
-from rms.api.pos import create_customer, get_customer_details, save_customer_details, update_customer
+from rms.api.pos import create_customer, get_customer_details, save_customer_details
 
 
 class TestPOSCustomers(unittest.TestCase):
@@ -106,55 +106,16 @@ class TestPOSCustomers(unittest.TestCase):
 		self.assertEqual([row["is_shipping_address"] for row in created], [1, 0])
 		self.customer.db_set.assert_called_once_with("customer_primary_address", "ADDRESS-1")
 
-	def configure_update(self, shared=False):
+	def configure_update(self):
 		contact = MagicMock()
 		contact.name = "CONTACT-1"
 		contact.links = [SimpleNamespace(link_doctype="Customer", link_name=self.customer.name)]
-		if shared:
-			contact.links.append(SimpleNamespace(link_doctype="Customer", link_name="OTHER-CUSTOMER"))
 		contact.phone_nos = [SimpleNamespace(name="PHONE-1", phone="02344324", is_primary_mobile_no=1)]
 		contact.append.side_effect = lambda field, row: contact.phone_nos.append(SimpleNamespace(**row))
 		def save(**kwargs):
 			contact.mobile_no = next(row.phone for row in contact.phone_nos if row.is_primary_mobile_no)
 		contact.save.side_effect = save
-		self.get_doc.side_effect = lambda doctype, *args: self.customer if doctype == "Customer" else contact
 		return contact
-
-	def test_update_preserves_existing_phone_and_primary_address_and_adds_new_details(self):
-		contact = self.configure_update()
-		self.customer.customer_primary_address = "OLD-ADDRESS"
-		address_doc = MagicMock()
-		address_doc.name = "NEW-ADDRESS"
-		self.get_doc.side_effect = lambda doctype, *args: (
-			address_doc if isinstance(doctype, dict) else self.customer if doctype == "Customer" else contact)
-		result = update_customer("CUSTOMER-1", "Ahmed Ali", "01012345678", "STORE-1",
-			additional_phones='["01011111111", "010 1111 1111"]',
-			addresses='[{"address_line1": "Office", "city": "Cairo"}]')
-		self.assertEqual(result["customer_name"], "Ahmed Ali")
-		self.assertEqual(result["mobile_no"], "01012345678")
-		self.assertEqual([row.phone for row in contact.phone_nos], ["02344324", "01012345678", "01011111111"])
-		self.assertEqual([row.is_primary_mobile_no for row in contact.phone_nos], [0, 1, 0])
-		contact.save.assert_called_once_with(ignore_permissions=True)
-		self.customer.save.assert_called_once_with(ignore_permissions=True)
-		self.customer.db_set.assert_not_called()
-		payload = self.get_doc.call_args.args[0]
-		self.assertEqual(payload["links"], [{"link_doctype": "Customer", "link_name": "CUSTOMER-1"}])
-		self.assertEqual(payload["is_primary_address"], 0)
-
-	def test_shared_contact_is_not_modified(self):
-		shared_contact = self.configure_update(shared=True)
-		new_contact = MagicMock()
-		new_contact.name = "DEDICATED-CONTACT"
-		new_contact.mobile_no = "01012345678"
-		new_contact.phone_nos = []
-		new_contact.append.side_effect = lambda field, row: new_contact.phone_nos.append(SimpleNamespace(**row))
-		self.get_doc.side_effect = lambda doctype, *args: (
-			new_contact if isinstance(doctype, dict) else self.customer if doctype == "Customer" else shared_contact)
-		update_customer("CUSTOMER-1", "Ahmed", "01012345678", "STORE-1")
-		shared_contact.save.assert_not_called()
-		shared_contact.append.assert_not_called()
-		new_contact.insert.assert_called_once_with(ignore_permissions=True)
-		self.assertEqual(self.customer.customer_primary_contact, "DEDICATED-CONTACT")
 
 	def test_customer_details_include_all_linked_phones_and_addresses(self):
 		with patch("rms.api.pos.frappe.get_all", side_effect=[
@@ -171,22 +132,12 @@ class TestPOSCustomers(unittest.TestCase):
 			"parenttype": "Contact", "link_doctype": "Customer", "link_name": "CUSTOMER-1"})
 		self.assertEqual(get_all.call_args_list[2].kwargs["filters"]["parenttype"], "Address")
 
-	def test_invalid_update_is_rejected_before_saving(self):
-		for kwargs in ({"addresses": '[{"city": "Cairo"}]'}, {"addresses": "{}"},
-			{"additional_phones": "oops"}, {"additional_phones": '[42]'}):
-			with self.subTest(kwargs=kwargs):
-				contact = self.configure_update()
-				with self.assertRaises(frappe.ValidationError):
-					update_customer("CUSTOMER-1", "Ahmed", "01012345678", "STORE-1", **kwargs)
-				contact.save.assert_not_called()
-				self.customer.save.assert_not_called()
-
 	def test_store_permissions_are_required_for_read_and_update(self):
 		with patch("rms.api.pos.assert_store_access", side_effect=frappe.PermissionError):
 			with self.assertRaises(frappe.PermissionError):
 				get_customer_details("CUSTOMER-1", "DENIED")
 			with self.assertRaises(frappe.PermissionError):
-				update_customer("CUSTOMER-1", "Ahmed", "01012345678", "DENIED")
+				save_customer_details("Ahmed", "DENIED", [], customer="CUSTOMER-1")
 		self.get_doc.assert_not_called()
 
 	def test_disabled_customers_cannot_be_read_or_updated(self):
@@ -194,7 +145,7 @@ class TestPOSCustomers(unittest.TestCase):
 		with self.assertRaises(frappe.ValidationError):
 			get_customer_details("CUSTOMER-1", "STORE-1")
 		with self.assertRaises(frappe.ValidationError):
-			update_customer("CUSTOMER-1", "Ahmed", "01012345678", "STORE-1")
+			save_customer_details("Ahmed", "STORE-1", [], customer="CUSTOMER-1")
 		self.customer.save.assert_not_called()
 
 	def test_editor_requires_one_default_phone_and_one_default_address(self):

@@ -18,7 +18,6 @@ interface Receipt {
   invoice: string;
   store: string;
   customer: string;
-  guest?: string;
   date: string;
   time: string;
   currency: string;
@@ -122,7 +121,7 @@ export function ReceiptDialog({
             </span>
           </div>
           <div class="receipt-customer">
-            {[details.customer, details.guest].filter(Boolean).join(" · ")}
+            {details.customer}
           </div>
           <div class="receipt-items">
             {details.items.map((line, i) => (

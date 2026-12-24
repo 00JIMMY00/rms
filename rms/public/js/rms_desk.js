@@ -84,7 +84,7 @@
 			const route = (frappe.get_route?.() || []).map(String);
 			const part = (route[0] || "").toLowerCase();
 			const path = window.location.pathname.toLowerCase();
-			const excluded = ["point-of-sale", "table-management", "kitchen-display"];
+			const excluded = ["point-of-sale"];
 			const active = !excluded.some(name => part === name || (!route.length
 				&& (path === `/app/${name}` || path.startsWith(`/app/${name}/`))));
 			const workspace = !part || ["workspaces", "workspace", "private"].includes(part)

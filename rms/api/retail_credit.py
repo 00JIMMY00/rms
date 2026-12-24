@@ -555,9 +555,6 @@ def include_preposted_sales_in_closing(closing, session):
 			union
 			select pos_invoice as invoice from `tabPOS Order` where cashier_session=%(session)s
 			union
-			select g.pos_invoice from `tabPOS Order Guest Check` g join `tabPOS Order` o on g.parent=o.name
-			where o.cashier_session=%(session)s
-			union
 			select return_pos_invoice from `tabPOS Return` where cashier_session=%(session)s and status='Approved'
 		) local on i.name=local.invoice
 		where i.docstatus=1 and ifnull(i.consolidated_invoice,'')!=''

@@ -29,7 +29,7 @@ class TestManagementWorkspace(unittest.TestCase):
 		self.assertEqual(len({b['id'] for b in blocks}), len(blocks))
 		cards = [r['label'] for r in self.definition['links'] if r['type'] == 'Card Break']
 		shortcuts = [r['label'] for r in self.definition['shortcuts']]
-		self.assertEqual(len(cards), 9)
+		self.assertEqual(len(cards), 8)
 		for block in blocks:
 			key = 'card_name' if block['type'] == 'card' else 'shortcut_name'
 			self.assertIn(block['data'][key], cards if block['type'] == 'card' else shortcuts)

@@ -157,7 +157,6 @@ Learn Manufacturing,تعلّم التصنيع
 Learn Procurement,تعلّم المشتريات
 Learn Project Management,تعلّم إدارة المشروعات
 Accounts by company,الحسابات حسب الشركة
-Acknowledge Kitchen Cancellations,تأكيد الاطلاع على إلغاءات المطبخ
 Actual Amount,المبلغ الفعلي
 Add Items to Other Cashiers’ Open Orders,إضافة أصناف لطلبات كاشير آخر
 Additional Recipe,مكونات إضافية
@@ -165,7 +164,6 @@ Allow Collapse,السماح بطي المجموعة
 Allow Multiple Selections,السماح باختيار أكثر من عنصر
 Allowed Brands,العلامات التجارية المسموح بها
 Allowed Order Types,أنواع الطلبات المسموح بها
-Allowed Preparation Areas,مناطق التحضير المسموح بها
 Allowed Users,المستخدمون المسموح لهم
 Allowlisted Payload,البيانات المسموح بمزامنتها
 Applies To,ينطبق على
@@ -215,20 +213,15 @@ Category essentials,بيانات القسم
 Closed At,وقت الإغلاق
 Collapsed By Default,مطوية افتراضيًا
 Conditional Selling Prices,أسعار بيع بشروط
-Confirmed to Preparation,من التأكيد إلى التحضير
 Connection settings,إعدادات الاتصال
 Consumed At,وقت استخدام الموافقة
 Cost of Goods Sold Account,حساب تكلفة المبيعات
 Create and Complete Sales,إنشاء المبيعات وإتمامها
 Default Brand,العلامة الافتراضية
-Default Preparation Area,منطقة التحضير الافتراضية
 Default Store,الفرع الافتراضي
 Delivery Included,يشمل التوصيل
 Delivery details,تفاصيل الإرسال
 Device Name,اسم الجهاز
-Dining Area,منطقة الجلوس
-Dining Table,طاولة
-Dining area,منطقة الجلوس
 Disabled Order Types by Store,أنواع الطلبات المستبعدة حسب الفرع
 Discount Reason,سبب الخصم
 Discount Scope,نطاق الخصم
@@ -254,9 +247,6 @@ Frappe User,حساب المستخدم
 Group Name,اسم المجموعة
 Group essentials,بيانات المجموعة
 Guest,الضيف
-Guest / Check Label,اسم الضيف أو الحساب
-Guest Checks,حسابات الضيوف
-Has KDS,تفعيل شاشة المطبخ
 Has Options,له أحجام أو اختيارات
 Has Printer,تفعيل الطباعة
 Host / IP Address,عنوان الجهاز أو IP
@@ -268,11 +258,6 @@ Is Waste,هالك
 Is Waste (Legacy),هالك — سجل سابق
 Item Cancellation Notice,إشعار إلغاء صنف
 Items to prepare,الأصناف المطلوب تحضيرها
-Kitchen Ticket,تذكرة المطبخ
-Kitchen Ticket Item,صنف تذكرة المطبخ
-Kitchen access,صلاحيات المطبخ
-Kitchen display and printing,شاشة المطبخ والطباعة
-Kitchen ticket,تذكرة المطبخ
 Last Error,آخر خطأ
 Limit brands and order types,تحديد العلامات وأنواع الطلبات
 Linked accounting documents,المستندات المحاسبية المرتبطة
@@ -282,14 +267,12 @@ Location and notes,الموقع والملاحظات
 Manager Approval,موافقة المدير
 Manager approval password,كلمة مرور اعتماد المدير
 Manual Discount Applies On,يُطبّق الخصم اليدوي على
-Mark Orders Picked Up,تأكيد استلام الطلبات
 Maximum Manual Discount (%),أقصى خصم يدوي (%)
 Maximum Selections,الحد الأقصى للاختيارات
 Menu Name,اسم قائمة البيع
 Menu essentials,بيانات قائمة البيع
 Menus,قوائم البيع
 Menus available for this brand,قوائم البيع الخاصة بالعلامة
-Merge Draft Orders,دمج الطلبات المسودة
 Minimum Selections,الحد الأدنى للاختيارات
 Modifier Group,مجموعة إضافات
 Modifier Groups,مجموعات الإضافات
@@ -322,7 +305,6 @@ Order overview,ملخص الطلب
 Order type essentials,بيانات نوع الطلب
 POS Action Reason,سبب إجراء نقطة البيع
 POS Order,طلب نقطة البيع
-POS Order Guest Check,حساب ضيف بالطلب
 POS Order Item,صنف طلب نقطة البيع
 POS Order Item Cancellation,إلغاء صنف بالطلب
 POS Order Item Modifier,إضافة على صنف الطلب
@@ -335,21 +317,14 @@ POS Rounding Method,طريقة تقريب نقطة البيع
 POS User,مستخدم نقطة البيع
 POS User Brand,علامة مسموحة للمستخدم
 POS User Order Type,نوع طلب مسموح للمستخدم
-POS User Preparation Area,منطقة تحضير مسموحة للمستخدم
 POS User Store,فرع المستخدم
 Parent Category,القسم الرئيسي
 Payload SHA-256,بصمة البيانات SHA-256
 Payload Schema Version,إصدار بنية البيانات
-Picked At,وقت الاستلام
-Preparation Area,منطقة التحضير
-Preparation and printing,التحضير والطباعة
-Preparation area,منطقة التحضير
-Preparation timeline,التسلسل الزمني للتحضير
 Print Device,طابعة
 Print Dispatch Job,مهمة طباعة
 Print Method,طريقة الطباعة
 Print Payload,بيانات الطباعة
-Print Routes,مسارات الطباعة
 Print job,مهمة الطباعة
 Printed At,وقت الطباعة
 Printer essentials,بيانات الطابعة
@@ -376,7 +351,6 @@ Rejection Reason,سبب الرفض
 Reprint Receipts,إعادة طباعة الإيصالات
 Requested By,طلبه
 Require External Reference,مرجع خارجي إلزامي
-Require Table,الطاولة إلزامية
 Resolved accounts,الحسابات المحددة تلقائيًا
 Restaurant Brand,علامة تجارية
 Return Items as Waste Without Approval,إرجاع الأصناف كهالك دون موافقة
@@ -397,7 +371,6 @@ Selling Product Modifier Group,مجموعة إضافات الصنف
 Selling Product Modifier Option,اختيار إضافة للصنف
 Selling Product Option,اختيار فرعي للصنف
 Selling Product Price Rule,قاعدة تسعير الصنف
-Selling Product Print Route,مسار تحضير الصنف
 Selling Product Recipe Line,مكونات وصفة الصنف
 Selling Product Store Availability,إتاحة الصنف في فرع
 Selling Product Store Order Type Exclusion,استبعاد نوع طلب للصنف في فرع
@@ -410,8 +383,6 @@ Source Modified,آخر تعديل للمصدر
 Source POS Invoice,فاتورة البيع الأصلية
 Source POS Invoice Item,بند الفاتورة الأصلية
 Source document,المستند المصدر
-Split Table Checks,تقسيم حسابات الطاولة
-Start and Prepare Kitchen Orders,بدء تحضير طلبات المطبخ
 Stock document,مستند المخزون
 Stock to be written off,المخزون المراد تسجيله كهالك
 Store,الفرع
@@ -432,22 +403,14 @@ Stores and cashier profiles,الفروع وملفات الكاشير
 Sub Recipe,وصفة فرعية
 Synchronization event,حدث المزامنة
 System details,تفاصيل النظام
-Table Check Group,مجموعة حسابات الطاولة
-Table Name / Number,اسم الطاولة أو رقمها
-Table essentials,بيانات الطاولة
 Taxes and checkout,الضرائب وإتمام البيع
 Technical payload,البيانات التقنية
 Totals and discount,الإجماليات والخصم
-Transfer Orders Between Tables,نقل الطلبات بين الطاولات
 User essentials,بيانات المستخدم
 View Closed Sales History,عرض سجل المبيعات المغلقة
 View All Cashiers' Invoices,عرض فواتير جميع الكاشيرات
 "If enabled, the user sees every invoice of the Store in the POS. If disabled, only invoices from their own shifts.","عند التفعيل يرى المستخدم كل فواتير الفرع في نقطة البيع. وعند التعطيل يرى فواتير وردياته فقط."
-View Dining Tables,عرض الطاولات
-View Kitchen Display,عرض شاشة المطبخ
 View Open Orders,عرض الطلبات المفتوحة
-Void Confirmed Items Without Approval,إلغاء أصناف مؤكدة دون موافقة
-Void Items as Waste Without Approval,إلغاء الأصناف كهالك دون موافقة
 Warehouse and POS defaults,إعدادات المخزون ونقطة البيع
 Waste,الهالك
 Waste Entry,تسجيل هالك
@@ -469,9 +432,6 @@ Modifier rules,قواعد الإضافات
 Organize your catalog,تنظيم أقسام المنتجات
 Brand setup,إعداد العلامة التجارية
 Build a menu,إنشاء قائمة بيع
-Dining layout,تنظيم مناطق الجلوس
-Table setup,إعداد الطاولة
-Kitchen and preparation,المطبخ والتحضير
 Printer connection,اتصال الطابعة
 Order behavior,سلوك نوع الطلب
 Expense accounts,حسابات المصروف
@@ -479,7 +439,6 @@ Operational reasons,أسباب الإجراءات
 Order record,سجل الطلب
 Return review,مراجعة المرتجع
 Expense review,مراجعة المصروف
-Kitchen progress,متابعة المطبخ
 Stock write-off,تسجيل الهالك المخزني
 Print delivery,متابعة الطباعة
 Synchronization log,سجل المزامنة
@@ -499,8 +458,6 @@ Use a parent group for navigation and leaf categories for products. Defaults are
 "Set the brand identity and rounding preference, then assign its menus.",أدخل بيانات العلامة وطريقة التقريب، ثم اربط قوائم البيع بها.
 "Choose its brand, then add categories in the order you want customers and cashiers to see them.",اختر العلامة، ثم أضف الأقسام بالترتيب المطلوب للعملاء والكاشير.
 "Choose the store, then optionally limit this area to one of its brands.",اختر الفرع، ويمكنك تخصيص المنطقة لإحدى علاماته التجارية.
-"Choose the store and dining area, then set the table capacity.",اختر الفرع ومنطقة الجلوس، ثم حدد عدد المقاعد بالطاولة.
-"Choose the store and enable the kitchen display, printing, or both.",اختر الفرع، ثم فعّل شاشة المطبخ أو الطباعة أو كليهما.
 Choose the printing method. Only the relevant connection settings are shown.,اختر طريقة الطباعة، وستظهر إعدادات الاتصال الخاصة بها فقط.
 "Choose the information this order type needs, then map its accounts by company.",حدد البيانات المطلوبة لهذا النوع من الطلبات، ثم اربط حساباته حسب الشركة.
 Choose the company first. Available expense accounts and cost centers follow that company.,اختر الشركة أولًا. ستظهر حسابات المصروف ومراكز التكلفة التابعة لها.
@@ -509,7 +466,6 @@ Use the cashier screen to open and close sessions. This record shows balances an
 "Review items, totals and payments here. Manage the order from the cashier screen.",راجع الأصناف والإجماليات والمدفوعات هنا، وأدر الطلب من شاشة الكاشير.
 "Review returned quantities, refund payments and the manager approval history.",راجع الكميات المرتجعة ودفعات الاسترداد وسجل موافقة المدير.
 "Review the expense, its resolved accounts and approval status. Cashiers create requests from POS.",راجع المصروف وحساباته وحالة الموافقة. ينشئ الكاشير الطلب من نقطة البيع.
-Track preparation and cancellation notices. Kitchen actions are performed from the kitchen display.,تابع التحضير وإشعارات الإلغاء. تُنفذ إجراءات المطبخ من شاشته المخصصة.
 "Choose the product, quantity and warehouse. The stock movement remains linked to this record.",اختر الصنف والكمية والمخزن. تظل حركة المخزون مرتبطة بهذا السجل.
 Review the requested operation and approval status. Codes and authorization are handled by the existing approval flow.,راجع العملية المطلوبة وحالة الموافقة. تُدار الأكواد والتصاريح من مسار الاعتماد المخصص.
 "Review the printer, source document and delivery result. Existing retry actions remain available.",راجع الطابعة والمستند المصدر ونتيجة الإرسال. تظل إجراءات إعادة المحاولة متاحة.
@@ -529,7 +485,6 @@ Choose the groups offered with this product. Default uses the group minimum; Opt
 Add only modifier products from the groups selected above. Prices in these rows apply to this product only.,أضف أصناف الإضافات للمجموعات المختارة بالأعلى فقط. أسعار هذه الصفوف تخص هذا الصنف فقط.
 Quantities are for one product unit. Ingredient units and costs are resolved from the linked stock item.,الكميات لوحدة واحدة من المنتج. تُجلب وحدات المكونات وتكلفتها من الصنف المخزني المرتبط.
 "Extra ingredients used only for the selected order types, such as takeaway packaging.",مكونات إضافية تُستهلك مع أنواع الطلبات المحددة فقط، مثل عبوات السفري.
-Route this product to preparation areas in each selected store. Empty routes inherit category/store defaults.,حدد مناطق تحضير الصنف بكل فرع. عند تركه فارغًا تُستخدم إعدادات القسم والفرع الافتراضية.
 Add each brand once and select exactly one default brand.,أضف كل علامة مرة واحدة وحدد علامة افتراضية واحدة فقط.
 Used for users without a POS User assignment. Cashier access is configured in POS User stores.,للمستخدمين غير المسجلين كمستخدم نقطة بيع. صلاحيات الكاشير تحدد من فروع مستخدم نقطة البيع.
 Each order type has one tax template from this store company.,لكل نوع طلب قالب ضريبة واحد تابع لشركة الفرع.
@@ -549,7 +504,6 @@ Effective account roles. POS permissions can restrict access; they do not replac
 Assign a separate accounting POS Profile when this Store needs concurrent cashier sessions. Leave blank to use the Store default.,خصص ملف نقطة بيع مستقلًا عند الحاجة لورديات كاشير متزامنة في الفرع. اتركه فارغًا لاستخدام ملف الفرع الافتراضي.
 Basic required fields complete,الحقول الأساسية المطلوبة مكتملة
 "Record operating time ranges for each day, optionally by order type.",سجل فترات العمل لكل يوم، ويمكن تخصيصها حسب نوع الطلب.
-"Save the store first, then select one of its preparation areas.",احفظ الفرع أولًا، ثم اختر إحدى مناطق التحضير التابعة له.
 Remove the recipe rows before turning off the recipe. Your ingredients have been kept.,احذف صفوف المكونات أولًا قبل إلغاء تفعيل الوصفة. تم الاحتفاظ بمكوناتك.
 Advanced price rules,قواعد تسعير متقدمة
 Enabled,مفعّل
@@ -565,9 +519,6 @@ Insert Above,إدراج صف بالأعلى
 Insert Below,إدراج صف بالأسفل
 Optional groups can start collapsed. Required groups start open so the cashier can see the required choices.,يمكن أن تبدأ المجموعات الاختيارية مطوية. تبدأ المجموعات الإجبارية مفتوحة ليشاهد الكاشير الاختيارات المطلوبة.
 Allow POS sales when this item's available stock is insufficient.,السماح ببيع الصنف من نقطة البيع عند عدم كفاية رصيده المخزني.
-"Allows adding items and confirming them for preparation. The cashier who opened the order remains responsible for payment, cancellation and session accounting.",يسمح بإضافة الأصناف وتأكيدها للتحضير. يظل الكاشير الذي فتح الطلب مسؤولًا عن الدفع والإلغاء وحسابات الوردية.
-"Also requires a POS Cashier, POS Manager, System Manager, or Kitchen Operator role.",يتطلب أيضًا دور كاشير أو مدير نقطة بيع أو مدير نظام أو مسؤول مطبخ.
-Append-only record of manager-approved cancellations after kitchen confirmation.,سجل تراكمي للإلغاءات المعتمدة من المدير بعد تأكيد الطلب للمطبخ.
 Approved,معتمد
 Assigned through the POS cashier session; change Store by starting a new POS session.,يُحدد من وردية الكاشير. لتغيير الفرع ابدأ وردية جديدة في نقطة البيع.
 Attribute displayed as the choice heading in POS. Set an Attribute Value for every option.,الخاصية التي تظهر كعنوان للاختيار في نقطة البيع. أدخل قيمة للخاصية في كل اختيار.
@@ -589,34 +540,25 @@ In Preparation,قيد التحضير
 Inherited from the Cashier Session when the POS order is created.,يُجلب من وردية الكاشير عند إنشاء طلب نقطة البيع.
 Leave empty to allow all Brands available in the assigned Stores.,اتركه فارغًا للسماح بكل العلامات المتاحة في الفروع المخصصة.
 Leave empty to allow all Order Types available in the assigned Stores.,اتركه فارغًا للسماح بكل أنواع الطلبات المتاحة في الفروع المخصصة.
-Leave empty to allow all Preparation Areas in the assigned Stores.,اتركه فارغًا للسماح بكل مناطق التحضير المتاحة في الفروع المخصصة.
 Maximum discount this POS User can apply without approval. Larger discounts require authorization from a POS Manager.,أقصى خصم يستطيع المستخدم تطبيقه دون موافقة. الخصومات الأعلى تتطلب اعتماد مدير نقطة البيع.
 Nearest,لأقرب عدد صحيح
 Network Socket,اتصال شبكي مباشر
 No Rounding,دون تقريب
-Optional label that identifies a guest's separate check at this table.,اسم اختياري يميز الحساب المنفصل لأحد ضيوف الطاولة.
 POS opens this Store by default when the cashier has no active session. Assign one default Store per POS User.,يفتح هذا الفرع افتراضيًا عندما لا توجد وردية نشطة للكاشير. حدد فرعًا افتراضيًا واحدًا لكل مستخدم نقطة بيع.
 Pending Confirmation,بانتظار التأكيد
-Picked,تم الاستلام
 Printed,تمت الطباعة
 Ready,جاهز
 Recorded text snapshot retained for return history.,نص السبب المحفوظ وقت العملية للاحتفاظ بسجل المرتجع.
 Records approved RMS master changes in the local journal. Events are not sent to another site.,يسجل تغييرات بيانات RMS الأساسية المسموح بها في السجل المحلي، ولا يرسل الأحداث إلى موقع آخر.
 Required,إجباري
 Resolved from Store and Order Type tax settings; managed by POS.,يُحدد من ضرائب الفرع ونوع الطلب، وتديره نقطة البيع.
-"Restricts cancellation acknowledgement. Acknowledging tickets also requires the Kitchen Operator, POS Manager, or System Manager role.",يقيّد تأكيد الاطلاع على الإلغاءات. يتطلب الإجراء أيضًا دور مسؤول مطبخ أو مدير نقطة بيع أو مدير نظام.
-"Restricts kitchen preparation actions. Starting or preparing tickets also requires the Kitchen Operator, POS Manager, or System Manager role.",يقيّد إجراءات التحضير. يتطلب بدء التحضير أيضًا دور مسؤول مطبخ أو مدير نقطة بيع أو مدير نظام.
-"Restricts pickup actions. Marking tickets picked up also requires the Kitchen Operator, POS Manager, or System Manager role.",يقيّد تأكيد الاستلام. يتطلب الإجراء أيضًا دور مسؤول مطبخ أو مدير نقطة بيع أو مدير نظام.
 "Review items here. Add, edit, or confirm them through the cashier POS.",راجع الأصناف هنا، وأضفها أو عدّلها أو أكدها من شاشة الكاشير.
 Round Down,تقريب لأسفل
 Round Up,تقريب لأعلى
 Select enabled Order Types. Choices are loaded from the Order Type records.,اختر أنواع الطلبات المفعلة. تُجلب الاختيارات من سجلات أنواع الطلبات.
-Select or transfer tables from the POS Tables screen.,اختر الطاولات أو انقلها من شاشة الطاولات بنقطة البيع.
 Select the login account. Display name and effective roles are fetched from this User.,اختر حساب تسجيل الدخول. يُجلب الاسم المعروض والأدوار الفعلية من الحساب.
 Selected for the sale in POS and locked on this order record.,يُختار أثناء البيع في نقطة البيع، ويُقفل للتعديل في سجل الطلب.
-Separate item-level checks and their submitted POS Invoices.,الحسابات المنفصلة على مستوى الأصناف وفواتير البيع المعتمدة المرتبطة بها.
 Set and validated through POS checkout. The discount scope comes from Store settings.,تُحدد وتُراجع من شاشة الدفع. يأتي نطاق الخصم من إعدادات الفرع.
-Set from the selected dining table in POS.,يُحدد من الطاولة المختارة في نقطة البيع.
 Set through the POS checkout discount controls.,يُحدد من أدوات الخصم بشاشة الدفع.
 Set when POS creates the order; keeps the sale attributed to its cashier session.,يُحدد عند إنشاء الطلب، ويحافظ على ربط البيع بوردية الكاشير.
 System Queue,قائمة انتظار النظام
@@ -632,7 +574,6 @@ A Product Category can only appear once in a Menu.,لا يمكن تكرار ال
 A Product Category cannot be its own parent.,لا يمكن أن يكون القسم تابعًا لنفسه.
 A Product Category cannot be moved under one of its own descendants.,لا يمكن نقل القسم ليصبح تابعًا لأحد أقسامه الفرعية.
 A Store and Order Type exclusion can only appear once.,لا يمكن تكرار استبعاد نوع الطلب لنفس الفرع.
-A Store and Preparation Area print route can only appear once.,لا يمكن تكرار مسار الطباعة لنفس الفرع ومنطقة التحضير.
 A Store can only be assigned once.,لا يمكن تخصيص نفس الفرع أكثر من مرة.
 A brand can only be added once to a Store.,لا يمكن إضافة العلامة التجارية لنفس الفرع أكثر من مرة.
 A conditional price condition set can only appear once.,لا يمكن تكرار نفس شروط السعر البديل.
@@ -662,14 +603,9 @@ Choose at least one Order Type for each Additional Recipe row.,اختر نوع �
 "Choose both Store and Warehouse, or leave both empty to use fallback defaults.",اختر الفرع والمخزن معًا، أو اتركهما فارغين لاستخدام الإعدادات الافتراضية.
 Choose either a stock Item or a Recipe; a product cannot be both.,اختر متابعة المخزون أو وصفة المكونات، ولا يمكن الجمع بينهما لنفس الصنف.
 Collapsed By Default requires Allow Collapse.,لتفعيل الطي الافتراضي، فعّل السماح بطي المجموعة أولًا.
-Default Preparation Area must be enabled.,يجب تفعيل منطقة التحضير الافتراضية.
-Default Preparation Area must belong to this Store.,يجب أن تكون منطقة التحضير الافتراضية تابعة لهذا الفرع.
 Default Warehouse must be an enabled leaf Warehouse belonging to the selected Company.,يجب أن يكون المخزن الافتراضي مخزنًا نهائيًا مفعّلًا تابعًا للشركة المختارة.
 Default Warehouse must be an enabled leaf Warehouse belonging to the selected Store's Company.,يجب أن يكون المخزن الافتراضي مخزنًا نهائيًا مفعّلًا تابعًا لشركة الفرع المختار.
 Default Warehouse must be an enabled leaf Warehouse.,يجب أن يكون المخزن الافتراضي مخزنًا نهائيًا مفعّلًا.
-Dining Area must belong to an enabled Store.,يجب أن تتبع منطقة الجلوس فرعًا مفعّلًا.
-Dining Area must belong to the selected Store.,يجب أن تكون منطقة الجلوس تابعة للفرع المختار.
-Dining Table must belong to an enabled Store.,يجب أن تكون الطاولة تابعة لفرع مفعّل.
 Each Order Type can have only one tax template per Store.,لكل نوع طلب قالب ضريبة واحد فقط في الفرع.
 Each Selling Product must own a unique ERPNext Item.,يجب ربط كل صنف بيع بصنف مخزني مستقل.
 Each assigned Menu must be enabled and belong to this Brand.,يجب أن تكون كل قائمة بيع مرتبطة مفعلة وتابعة لهذه العلامة.
@@ -697,9 +633,6 @@ Order Type {0} is disabled.,نوع الطلب {0} غير مفعّل.
 POS Profile must be enabled and belong to the Store Company.,يجب أن يكون ملف نقطة البيع مفعّلًا وتابعًا لشركة الفرع.
 Parent Product Category must be enabled and marked Is Group.,يجب أن يكون القسم الرئيسي مفعّلًا ومحددًا كقسم رئيسي.
 Port must be between 1 and 65535.,يجب أن يكون رقم المنفذ بين 1 و65535.
-Preparation Area must belong to an enabled Store.,يجب أن تكون منطقة التحضير تابعة لفرع مفعّل.
-Preparation Area must belong to the Store selected on its print route.,يجب أن تكون منطقة التحضير تابعة للفرع المحدد في مسار الطباعة.
-Preparation Area must have KDS or Printer output enabled before it can be routed.,فعّل شاشة المطبخ أو الطباعة في منطقة التحضير قبل إضافتها لمسار التحضير.
 Price rule Brand must be assigned to its Store.,يجب أن تكون العلامة المحددة في قاعدة السعر مرتبطة بالفرع.
 Price rules cannot target a disabled Brand.,لا يمكن تخصيص سعر لعلامة تجارية غير مفعلة.
 Price rules cannot target a disabled Order Type.,لا يمكن تخصيص سعر لنوع طلب غير مفعّل.
@@ -747,8 +680,6 @@ Products and menus,المنتجات والمنيو
 "Build your catalog, variations and modifier choices.",تنظيم الأصناف والأحجام وخيارات الإضافات.
 Stores and cashier access,الفروع وصلاحيات الكاشير
 "Brands, stores, order types and cashier assignments.",العلامات التجارية والفروع وأنواع الطلب وربط الكاشير.
-Dining and preparation,الصالات والتحضير
-"Dining spaces, preparation areas and kitchen progress.",تنظيم الصالات والترابيزات ومناطق التحضير ومتابعة المطبخ.
 Payments and operational rules,الدفع وقواعد التشغيل
 "Payment methods, expense accounts and operation reasons.",طرق الدفع وحسابات المصروفات وأسباب الإلغاء والمرتجعات.
 Stock and waste,المخزون والهالك
@@ -762,7 +693,6 @@ System and synchronization,النظام والمزامنة
 Approval Requests,طلبات الموافقة
 POS Orders,طلبات نقطة البيع
 POS Returns,مرتجعات نقطة البيع
-Kitchen Tickets,تذاكر المطبخ
 Cashier POS Profiles,إعدادات الكاشير
 Option Attributes,خصائص الخيارات
 Units of Measure,وحدات القياس
@@ -785,17 +715,12 @@ Find a screen or setting,ابحث عن شاشة أو إعداد
 No matching screens. Try another name.,لا توجد شاشات مطابقة. جرّب اسمًا آخر.
 "Your RMS operations and setup, organized in one place.",تشغيل وإعدادات RMS، منظمة في مكان واحد.
 Point of Sale,نقطة البيع
-Table Management,إدارة الترابيزات
-Kitchen Display,شاشة المطبخ
 Selling Products,الأصناف البيعية
 Cashier Sessions,شيفتات الكاشير
 Stores,الفروع
 Product Categories,أقسام المنتجات
 Store Menus,قوائم المنيو
 POS Users,مستخدمو نقطة البيع
-Dining Areas,الصالات
-Dining Tables,الترابيزات
-Preparation Areas,مناطق التحضير
 Expense Categories,تصنيفات المصروفات
 Shift Expenses,مصروفات الشيفت
 Print Devices,الطابعات
@@ -838,8 +763,6 @@ RMS Payment Mix,توزيع طرق الدفع
 RMS Customer Performance,أداء العملاء
 RMS Customer Value,قيمة العملاء
 RMS Cashier Performance,أداء الكاشير
-RMS Area Performance,أداء صالات البيع
-RMS Table Performance,أداء الطاولات
 RMS Category Revenue,إيرادات الأقسام
 RMS Product Revenue,إيرادات الأصناف
 RMS Product Sales Ledger,سجل بيع الأصناف
@@ -849,8 +772,6 @@ RMS Return Review,مراجعة المرتجعات
 RMS Daily Operations,ملخص يوم التشغيل
 RMS Order Notes,ملاحظات الطلبات
 RMS Item Cancellations,إلغاءات الأصناف
-RMS Table Occupancy,إشغال الطاولات
-RMS Kitchen Performance,أداء المطبخ
 RMS Print Activity,نشاط الطباعة
 RMS Product Margin,ربحية الأصناف الفعلية
 RMS Margin Movement,تغير هوامش الربح
@@ -876,7 +797,6 @@ RMS Payment Distribution,توزيع تحصيلات RMS
 RMS Product Leaders,الأصناف الأعلى إيرادًا
 RMS Category Leaders,الأقسام الأعلى إيرادًا
 RMS Cashier Leaders,أداء فريق الكاشير
-RMS Table Leaders,الطاولات الأعلى إيرادًا
 RMS Order Type Mix,توزيع إيرادات أنواع الطلب
 RMS Business Review,لوحة أداء الأعمال
 RMS Insights,تقارير وتحليلات RMS
@@ -942,7 +862,6 @@ Cancelled Item Value,قيمة الصنف الملغى
 Ready Tickets,تذاكر جاهزة
 Cancelled Tickets,تذاكر ملغاة
 Average Queue Minutes,متوسط الانتظار بالدقائق
-Average Preparation Minutes,متوسط التحضير بالدقائق
 Average Handoff Minutes,متوسط التسليم بالدقائق
 Tickets Above Analysis Target,تذاكر تجاوزت الزمن المحدد للتحليل
 Analysis Target Minutes,زمن التحضير المستهدف للتحليل بالدقائق
@@ -952,7 +871,6 @@ Attempts,المحاولات
 Available Minutes,الدقائق المتاحة
 Occupied Minutes,دقائق الإشغال
 Utilization %,نسبة الإشغال
-Table Visits,دورات استخدام الطاولة
 Missing Closing Timestamps,إغلاقات بلا توقيت محفوظ
 Use Configured Working Hours,احتساب مواعيد العمل المحددة فقط
 Quantity per Product,الكمية لكل صنف
@@ -1051,12 +969,8 @@ Dormant days must be greater than zero.,أيام الركود يجب أن تكو
 Target minutes must be zero or greater.,الزمن المستهدف يجب أن يساوي صفرًا أو أكثر.
 Choose one business day for Daily Operations.,اختر يوم تشغيل واحدًا لملخص التشغيل اليومي.
 This business day still has open orders or cashier sessions.,يوم التشغيل ما زال يحتوي على طلبات أو شيفتات مفتوحة.
-Kitchen Ticket quantities must be greater than zero.,كميات تذكرة المطبخ يجب أن تكون أكبر من صفر.
-Dining Area must be enabled and belong to the selected Store.,صالة الطاولات يجب أن تكون مفعلة وتابعة للفرع المحدد.
 Planning uses the current recipe and Item valuation. Choose a Store and Order Type to include their price rules and packaging.,التخطيط يستخدم الوصفة وتقييم المكونات الحاليين. حدد الفرع ونوع الطلب لتضمين أسعارهما والتغليف.
 Actual margin uses posted stock valuations. Pending consolidation or missing historical movement allocations remain blank.,الربح الفعلي يعتمد على تقييمات المخزون المرحلة. تظل القيمة فارغة عند انتظار التجميع أو غياب بيانات التكلفة التاريخية.
-Delay uses the optional analysis target entered above. Blank means no target; historical product preparation targets are not stored in RMS.,يُقاس التأخير مقابل الزمن الذي تحدده للتحليل. تركه فارغًا يعني عدم تحديد زمن مستهدف؛ لا يحتفظ RMS حاليًا بأزمنة تحضير تاريخية لكل صنف.
-Overlapping checks count as one occupied period. Closures without a saved event timestamp are counted separately. Working-hours filtering uses the current configured schedule.,الفواتير المتداخلة تُحسب فترة إشغال واحدة. تُوضح الإغلاقات التي لا تحمل توقيتًا محفوظًا بشكل مستقل. فلتر المواعيد يستخدم جدول العمل الحالي.
 Consumption is attributed from saved recipe quantities and posted stock movements. Unvalued movements are excluded; waste is included only when selected.,يُربط الاستهلاك بكميات الوصفات المحفوظة وحركات المخزون المرحلة. تُستبعد الحركات غير المقيمة، ويُضمَّن الهالك عند اختياره فقط.
 Purchases Quantity,كمية المشتريات
 Purchases Value,قيمة المشتريات
@@ -1210,7 +1124,6 @@ Stock Reconciliation,تسوية مخزون
 Stock UOM,وحدة المخزون
 Stock Value,قيمة المخزون
 Supplier,المورد
-Table Name,اسم الطاولة
 Taxes,الضرائب
 To Date,إلى تاريخ
 UOM,وحدة القياس
@@ -1315,25 +1228,19 @@ Store connection settings are managed automatically.,يتم إدارة إعدا�
 Choose {0} when linking this connection.,اختر {0} عند ربط هذا الجهاز.
 Restaurant Management System,نظام إدارة المطاعم
 A clear view of every table and every check.,تابع كل طاولة وشيك من مكان واحد.
-Table details,تفاصيل الطاولة
 "Select a table to see its checks, order details and available actions.",اختر طاولة لعرض الشيكات وتفاصيل الطلب والإجراءات المتاحة.
 Table status refreshes every 30 seconds.,يتم تحديث حالة الطاولات كل ٣٠ ثانية.
-Try refreshing the tables.,حاول تحديث الطاولات مرة أخرى.
 {0} min,{0} د
 {0} h {1} min,{0} س {1} د
-{0} checks,{0} شيكات
 Order time,وقت الطلب
 Close details,إغلاق التفاصيل
-This table has an active order,يوجد طلب مفتوح على هذه الطاولة
 Order details are not available with your current permissions.,صلاحياتك الحالية لا تسمح بعرض تفاصيل الطلب.
-Start a new check when your guests are seated.,ابدأ شيكًا جديدًا عند جلوس الضيوف.
 Your POS profile does not allow creating orders.,ملف صلاحيات نقطة البيع لا يسمح بإنشاء طلبات.
 Current order,الطلب الحالي
 Loading order…,جارٍ تحميل الطلب…
 Could not load order details,تعذّر تحميل تفاصيل الطلب
 No items on this check yet.,لا توجد أصناف في هذا الشيك حتى الآن.
 Order notes,ملاحظات الطلب
-No notes on this check.,لا توجد ملاحظات على هذا الشيك.
 Continue order,استكمال الطلب
 Quick actions,إجراءات سريعة
 View details,عرض التفاصيل
@@ -1347,202 +1254,82 @@ Back to POS,نقطة البيع
 Cancel order,إلغاء الطلب
 Cancel this open order?,هل تريد إلغاء هذا الطلب المفتوح؟
 Capacity,السعة
-"Change the area, status or search term to see more tables.",غيّر المنطقة أو الحالة أو عبارة البحث لعرض طاولات أخرى.
-Checks merged,تم دمج الشيكات
 Confirm the order before printing or payment,أكد الطلب قبل الطباعة أو الدفع
 Continue this order from its cashier session,استكمل هذا الطلب من وردية الكاشير الخاصة به
-Could not load table status,تعذّر تحميل حالة الطاولات
 Create split check,إنشاء شيك منفصل
 Current guest / check,الضيف / الشيك الحالي
-Destination table,الطاولة الجديدة
-Guest 1,الضيف ١
-Guest 2,الضيف ٢
-Loading tables…,جارٍ تحميل الطاولات…
-Merge checks,دمج الشيكات
 Merge this check into,الشيك المراد دمجه
 Move order,نقل الطلب
 Move order to another table,نقل الطلب إلى طاولة أخرى
-Move table,نقل الطاولة
 New check created,تم إنشاء الشيك الجديد
 New guest / check,الضيف / الشيك الجديد
 No assigned Store,لم يتم تعيين فرع
 No other open check on this table can be merged.,لا يوجد شيك مفتوح آخر قابل للدمج على هذه الطاولة.
-No tables match these filters,لا توجد طاولات تطابق الفلاتر
-Open checks,الشيكات المفتوحة
 Open order,فتح الطلب
-Open your cashier session before creating a table order.,افتح وردية الكاشير أولًا لإنشاء طلب على الطاولة.
 Order cancelled,تم إلغاء الطلب
 Order details,تفاصيل الطلب
 Order moved,تم نقل الطلب
-Print check,طباعة الشيك
-Ready for the next guests,جاهزة لاستقبال الضيوف
-Search tables or checks,ابحث عن طاولة أو شيك
 Session open,الوردية مفتوحة
-Split check,تقسيم الشيك
 Split table check,تقسيم شيك الطاولة
 Start an order,بدء طلب
-Table check,شيك الطاولة
-Table management,إدارة الطاولات
-Table status,حالة الطاولة
 Tables,الطاولات
 Take payment,تحصيل الدفع
 The operation could not be completed.,تعذّر إتمام العملية.
-There are no available destination tables.,لا توجد طاولات متاحة لنقل الطلب.
-seats,مقاعد
 Busy,مشغولة
-Reserved,محجوزة
 Bill requested,مطلوب الحساب
-Reservations,الحجوزات
 Reservation,الحجز
-Reserve table,حجز طاولة
-Open table,فتح طاولة
-Seat guests,وصول الضيوف
-Guests,عدد الضيوف
-guests,أفراد
 Check name,اسم الشيك
 Open and add items,فتح وإضافة أصناف
 Add items,إضافة أصناف
 Confirm order,تأكيد الطلب
-Order confirmed and sent to preparation,تم تأكيد الطلب وإرساله للتحضير
-Close table,إغلاق الطاولة
-Close this empty table?,هل تريد إغلاق هذه الطاولة الفارغة؟
-Edit reservation,تعديل الحجز
-Reservation time,موعد الحجز
 End time,وقت الانتهاء
 Save reservation,حفظ الحجز
-Reservation saved,تم حفظ الحجز
 Loading reservations…,جارٍ تحميل الحجوزات…
-New reservation,حجز جديد
 No reservations for this date.,لا توجد حجوزات في هذا اليوم.
-Cancel reservation,إلغاء الحجز
-Cancel this reservation?,هل تريد إلغاء هذا الحجز؟
-Mark this reservation as No Show?,هل تريد تسجيل عدم حضور العميل؟
-No Show,لم يحضر
-Seated,تم الوصول
 Completed,مكتمل
 Choose the check to add here,اختر الشيك المراد إضافته إلى هذا الشيك
-No compatible open check is available to merge.,لا يوجد شيك مفتوح متوافق للدمج.
-Only an upcoming reservation can be changed.,يمكن تعديل الحجوزات التي لم يصل أصحابها فقط.
-This reservation status change is not allowed.,لا يمكن تغيير حالة الحجز بهذه الطريقة.
-A new reservation must start Reserved.,يجب أن يبدأ الحجز الجديد بحالة محجوزة.
-Choose a reservation that ends in the future.,اختر حجزًا ينتهي في وقت لاحق.
-This table already has a reservation during the selected time.,الطاولة محجوزة بالفعل خلال الفترة المختارة.
-This table is busy now. Choose a future reservation time.,الطاولة مشغولة حاليًا. اختر موعدًا لاحقًا للحجز.
-The reservation must be linked to its table order.,يجب ربط الحجز بطلب الطاولة الخاص به.
-Complete payment before completing the reservation.,أكمل الدفع أولًا لإنهاء الحجز.
-Close the table order before cancelling this reservation.,أغلق طلب الطاولة قبل إلغاء هذا الحجز.
-Cancel reservations instead of deleting their history.,ألغِ الحجز للاحتفاظ بسجله.
-Enter a guest name of up to 140 characters.,أدخل اسم العميل بحد أقصى ١٤٠ حرفًا.
 Enter a contact phone number of up to 40 characters.,أدخل رقم تليفون للتواصل بحد أقصى ٤٠ حرفًا.
-Guest count must fit the table capacity.,يجب أن يكون عدد الضيوف صحيحًا وألا يتجاوز سعة الطاولة.
-Reservation end time must be after its start time.,يجب أن ينتهي الحجز بعد موعد بدايته.
 Enter a note of up to 2000 characters.,أدخل ملاحظة بحد أقصى ٢٠٠٠ حرف.
-This table already has an active order.,يوجد طلب مفتوح بالفعل على هذه الطاولة.
-This table is reserved now. Seat its reservation or choose another table.,الطاولة محجوزة حاليًا. سجّل وصول أصحاب الحجز أو اختر طاولة أخرى.
-Combined check details changed during the merge.,تغيرت بيانات الشيك أثناء الدمج.
-Combined check item snapshots changed during the merge.,تغيرت بيانات الأصناف المحفوظة أثناء الدمج.
-Enter reservation details.,أدخل بيانات الحجز.
-Only an upcoming reservation can be cancelled or marked No Show.,يمكن إلغاء الحجز أو تسجيل عدم الحضور قبل وصول العميل فقط.
-The reservation changed. Refresh it before trying again.,تغيرت بيانات الحجز. حدّثه قبل المحاولة مرة أخرى.
-Open your Cashier Session before opening a table.,افتح وردية الكاشير قبل فتح طاولة.
-Choose an upcoming reservation for this table.,اختر حجزًا لم يصل أصحابه لهذه الطاولة.
 Seat a reservation during its time or up to 30 minutes before it starts.,يمكن تسجيل الوصول خلال فترة الحجز أو قبل بدايته بنصف ساعة.
-Choose an allowed Brand and a table Order Type.,اختر علامة تجارية ونوع طلب للطاولات متاحين لك.
-Refresh the order before printing its check.,حدّث الطلب قبل طباعة الحساب.
-Merge checks from your own open Cashier Session.,يمكنك دمج شيكات ورديتك المفتوحة فقط.
-Only active unpaid checks can be merged.,يمكن دمج الشيكات المفتوحة غير المسددة فقط.
-Checks with payments or allocated guest bills cannot be merged.,لا يمكن دمج شيك عليه دفعات أو تقسيمات محفوظة للضيوف.
-"Choose checks with the same Store, Brand, customer, Order Type and discount settings.",اختر شيكات بنفس الفرع والعلامة التجارية والعميل ونوع الطلب وإعدادات الخصم.
-Choose two table orders.,اختر طلبين مرتبطين بطاولات.
-Only an empty unpaid table can be closed here. Use payment or order cancellation for an existing check.,يمكن إغلاق الطاولة الفارغة فقط من هنا. استخدم الدفع أو إلغاء الطلب إذا كان بها أصناف.
-Mark No Show only after the reservation start time.,يمكن تسجيل عدم الحضور بعد موعد الحجز فقط.
-Choose a destination table that fits this party.,اختر طاولة جديدة تتسع لعدد الضيوف.
 Bill requested at,وقت طلب الحساب
-Table Reservation,حجز طاولة
 Merged into order,تم الدمج في طلب
 Rounding,تسوية التقريب
-Seat the reservation when your guests arrive.,سجّل وصول أصحاب الحجز عند حضورهم.
 NEW ORDER,طلب جديد
 New order,طلب جديد
 Confirm and open order,تأكيد وفتح الطلب
 Walk-in customer,عميل نقدي
 Search by name or phone. Leave empty for the default customer.,ابحث بالاسم أو الهاتف أو اتركه للعميل الافتراضي.
-"Enter a whole number of guests between 1 and {0}.",أدخل عدد ضيوف صحيحًا من 1 إلى {0}.
-Fewer guests,تقليل عدد الضيوف
-More guests,زيادة عدد الضيوف
 Dine In,داخل المطعم
 Confirm unconfirmed items,تأكيد الأصناف غير المؤكدة
 Confirm or remove unconfirmed items before using order actions.,أكّد الأصناف غير المؤكدة أو احذفها أولًا لإظهار إجراءات الطلب.
 Item confirmation,تأكيد الأصناف
-Split to table,فصل لطاولة
-Split to another table,فصل الطلب لطاولة أخرى
 Split to selected table,فصل إلى الطاولة المختارة
-From table,من طاولة
-To table,إلى طاولة
-Choose a table below,اختر طاولة من القائمة
-Available tables,الطاولات المتاحة
-Search tables,بحث عن طاولة
-Compatible checks,الطلبات المتوافقة
-Merge tables,دمج الطاولات
-Keep this table,الإبقاء على هذه الطاولة
-Add another check,إضافة طلب آخر
-Check to add,الطلب المراد إضافته
-Merge into one check,دمج في شيك واحد
-One combined check,شيك واحد مجمع
 Items to move,الأصناف المراد نقلها
-Guests moving,الضيوف المنتقلون
 Moving,سيتم نقل
 Items remaining,الأصناف المتبقية
-No matching tables,لا توجد طاولات مطابقة
-Move to selected table,نقل إلى الطاولة المختارة
-Choose quantities for the other table. The remaining items stay here.,اختر كميات الأصناف للطاولة الأخرى. ستبقى باقي الأصناف هنا.
-Both orders will become one check on this table.,سيتم جمع الطلبين في شيك واحد على هذه الطاولة.
-Select a table and the items to move.,اختر الطاولة والأصناف المراد نقلها.
-The whole order and its guests move together.,سيتم نقل الطلب بالكامل مع ضيوفه إلى الطاولة المختارة.
-Selected items moved to the other table,تم نقل الأصناف المختارة إلى الطاولة الأخرى
-Choose items and quantities to move to the other table.,اختر الأصناف وكمياتها لنقلها إلى الطاولة الأخرى.
 Use Void with a reason and authorization to cancel confirmed items.,لإلغاء أصناف مؤكدة، استخدم Void مع تحديد السبب والحصول على الموافقة المطلوبة.
 Confirmed items must be voided; only unconfirmed items can be removed or edited.,الأصناف المؤكدة تتطلب Void. يمكن حذف أو تعديل الأصناف غير المؤكدة فقط.
-This check cannot be edited from the dining floor.,لا يمكن تعديل هذا الطلب من شاشة الطاولات.
 The order changed. Refresh it before trying again.,تم تعديل الطلب. حدّثه قبل المحاولة مرة أخرى.
 Enter a valid quantity.,أدخل كمية صحيحة.
 Enter a whole quantity for this item.,أدخل كمية غير كسرية لهذا الصنف.
-Choose a different available destination table.,اختر طاولة أخرى متاحة للنقل.
-Checks with payments or allocated guest bills cannot be split between tables.,لا يمكن فصل طلب عليه مدفوعات أو فواتير ضيوف مؤكدة بين الطاولات.
 Each split quantity must fit the remaining confirmed quantity.,يجب ألا تتجاوز كمية الفصل الكمية المؤكدة المتبقية.
-Leave at least one item on the source table. Use Move table to move the whole order.,اترك صنفًا واحدًا على الأقل على الطاولة الحالية. لنقل الطلب بالكامل استخدم نقل الطاولة.
-Leave at least one guest on the source table.,اترك ضيفًا واحدًا على الأقل على الطاولة الحالية.
-This check has fixed charges that cannot be split between tables. Split its guest bills instead.,هذا الطلب عليه رسوم ثابتة لا يمكن توزيعها بين الطاولات. يمكنك تقسيم فواتير الضيوف داخل الطلب.
 All statuses,كل الحالات
-Table actions,إجراءات الطاولة
 Tomorrow,غدًا
-Open table before reservation,فتح الطاولة قبل موعد الحجز
 Arrival can be recorded 30 minutes before the reservation.,يمكن تسجيل الحضور قبل الحجز بنصف ساعة.
 "Seat this booking, or finish any earlier walk-in before its arrival time.",سجّل حضور الحجز، أو أنهِ أي طلب سابق قبل موعده.
-When & guests,الموعد والضيوف
-Table & booking,الطاولة والحجز
 Arrival time,موعد الحضور
 Other time,وقت آخر
-Reservation date,تاريخ الحجز
 Collect a deposit,تحصيل عربون
 Optional · deducted from the final bill,اختياري · يُخصم من الحساب النهائي
-Upcoming & seated,القادمة والحاضرة
 Awaiting arrival,في انتظار الحضور
 No deposit,بدون عربون
 Unused deposit,العربون المتبقي
-Reservation deposit applied,العربون المخصوم
 Bill total,إجمالي الحساب
-Choose a table,اختر طاولة
 Choose items,اختر الأصناف
-Confirm reservation,تأكيد الحجز
 Save changes,حفظ التعديلات
-No reservations here yet,لا توجد حجوزات
-Create a booking with or without a deposit.,أضف حجزًا بعربون أو من غير عربون.
 Too small,السعة غير كافية
-Reserved at this time,محجوزة في هذا الموعد
 Busy now,مشغولة حاليًا
 Refund deposit,رد العربون
-Refund reservation deposit,رد عربون الحجز
 Refund amount,المبلغ المراد رده
 Confirm refund,تأكيد رد المبلغ
 Refund to,طريقة رد المبلغ
@@ -1550,32 +1337,16 @@ Refunded,تم رده
 Applied,تم خصمه
 Earlier times,أوقات سابقة
 Later times,أوقات لاحقة
-Finding available tables…,جارٍ البحث عن الطاولات المتاحة…
 1 hour,ساعة
 1½ hours,ساعة ونصف
 2 hours,ساعتان
 3 hours,٣ ساعات
 The unused deposit remains recorded until a manager explicitly refunds it.,يبقى العربون المتبقي مسجّلًا لحين ردّه بإجراء صريح من المدير.
 Early arrival,حضور مبكر
-Seat guests early,تسجيل الحضور المبكر
 Expected departure,موعد المغادرة المتوقع
 Stay time exceeded,تجاوز وقت القعدة
-Reserved at {0},محجوزة الساعة {0}
-Available for {0} minutes. Choose how long these guests will stay.,متاحة لمدة {0} دقيقة. اختر مدة قعدة الضيوف.
 Until {0},حتى {0}
-Need more time? Choose another table,محتاج وقت أطول؟ اختر طاولة تانية
-Choose another table,اختر طاولة أخرى
-Choose a stay that ends before the reservation.,اختر مدة قعدة تنتهي قبل الحجز.
-No unreserved table fits these guests. Use a shorter stay or wait for a table.,لا توجد طاولة غير محجوزة تستوعب الضيوف. اختر مدة أقصر أو انتظر طاولة مناسبة.
-Early arrivals can be seated if a suitable table is free. Any earlier walk-in must finish before this booking.,يمكن تسجيل الحضور المبكر لو فيه طاولة مناسبة فاضية. أي قعدة قبل الحجز لازم تنتهي قبل موعده.
-This reservation has ended. Review its time before seating guests.,انتهى موعد الحجز. راجع الميعاد قبل تسجيل الحضور.
-This reservation has ended. Edit its time before seating the guests.,انتهى موعد الحجز. عدّل الميعاد قبل تسجيل الحضور.
-This reservation is no longer available for arrival. Edit its time or choose another booking.,الحجز غير متاح لتسجيل الحضور. عدّل موعده أو اختر حجزًا آخر.
 Choose a departure time after now.,اختر موعد مغادرة بعد الوقت الحالي.
-This table has an upcoming reservation. Open it from Tables and choose a stay that ends before the booking.,الطاولة عليها حجز قادم. افتحها من شاشة الطاولات واختر مدة قعدة تنتهي قبل الحجز.
-This stay overlaps another reservation. Shorten the visit or choose another table.,مدة القعدة تتداخل مع حجز آخر. اختر مدة أقصر أو طاولة أخرى.
-This table has guests expected to stay into that time. Choose a later time or another table.,يوجد ضيوف متوقع استمرار قعدتهم في هذا الموعد. اختر وقتًا لاحقًا أو طاولة أخرى.
-Guests are staying at this time,فيه ضيوف في الموعد ده
 Currently busy; confirm it will be free before arrival.,مشغولة حاليًا؛ تأكد أنها هتفضى قبل الحضور.
 Start a new order before changing its Order Type.,ابدأ طلبًا جديدًا قبل تغيير نوع الطلب.
 Purchase Payment Methods,طرق دفع المشتريات
@@ -1741,9 +1512,6 @@ Selling,البيع
 Discounts and approvals,الخصومات والموافقات
 Returns and voids,المرتجعات والإلغاءات
 Expenses and purchasing,المصروفات والمشتريات
-Open orders and tables,الطلبات المفتوحة والطاولات
-Kitchen,المطبخ
-"Limit to certain brands, order types or kitchens",تحديد علامات أو أنواع طلبات أو مطابخ معينة
 "Choose the account and its stores first, then set everything this person may do under Permissions.",اختر الحساب وفروعه أولًا، ثم حدد كل ما يمكن لهذا الشخص فعله في تبويب الصلاحيات.
 Product,المنتج
 Sizes and Prices,الأحجام والأسعار
@@ -1763,3 +1531,9 @@ New {0},{0} جديد
 Search or jump to…,ابحث أو انتقل إلى…
 Searching…,جارٍ البحث…
 No results for {0},لا توجد نتائج لـ {0}
+Limit to certain brands or order types,حصر العمل على براندات أو أنواع طلب محددة
+Open orders,الطلبات المفتوحة
+Stores and Availability,الفروع والتوافر
+Track thermal receipts and labels.,تابع الإيصالات الحرارية والملصقات.
+Record of manager-approved cancellations.,سجل الإلغاءات المعتمدة من المدير.
+Separate encrypted approval password for discounts and returns. This is not your sign-in password.,كلمة مرور مشفرة ومستقلة لاعتماد الخصومات والمرتجعات، وليست كلمة مرور تسجيل الدخول.

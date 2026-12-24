@@ -26,7 +26,7 @@ def invoice_facts(ctx):
 		 x.base_amount, x.base_net_amount, x.base_price_list_rate, x.base_rate,
 		 x.pos_invoice_item AS source_invoice_item, quantities.absolute_qty,
 		 o.name AS order_name, o.store, o.restaurant_brand AS brand, o.order_type,
-		 pi.customer, pi.customer_name, pi.customer_group, o.dining_area, o.dining_table,
+		 pi.customer, pi.customer_name, pi.customer_group,
 		 o.order_notes, o.recipe_stock_entry, o.cashier_session, cs.user AS cashier,
 		 l.name AS order_item, l.selling_product AS parent_product, l.item AS parent_item,
 		 l.qty AS order_qty, l.cancelled_qty, l.recipe_snapshot, l.modifiers, l.notes,

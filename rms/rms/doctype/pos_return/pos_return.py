@@ -213,10 +213,6 @@ class POSReturn(Document):
 		if brand:
 			return frappe.get_cached_value("Restaurant Brand",brand,"pos_rounding_method") or "Nearest"
 		order_name = frappe.db.get_value("POS Order", {"pos_invoice": self.source_pos_invoice}, "name")
-		if not order_name:
-			order_name = frappe.db.get_value("POS Order Guest Check", {
-				"pos_invoice": self.source_pos_invoice, "status": "Paid",
-			}, "parent")
 		brand = frappe.db.get_value("POS Order", order_name, "restaurant_brand") if order_name else None
 		return (frappe.db.get_value("Restaurant Brand", brand, "pos_rounding_method") if brand else None) or "Nearest"
 

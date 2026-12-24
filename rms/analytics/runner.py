@@ -143,26 +143,13 @@ def execute(key, filters=None, _previous=False):
 		from rms.analytics.derived import dormant
 
 		columns, data = dormant(ctx)
-	elif family in {"notes", "cancellations", "returns", "kitchen", "printing", "occupancy"}:
+	elif family in {"notes", "cancellations", "returns", "printing"}:
 		from rms.analytics import operations
 
 		columns, data = getattr(operations, family)(ctx)
-		if family == "kitchen":
-			message = _(
-				"Delay uses the optional analysis target entered above. Blank means no target; historical product preparation targets are not stored in RMS."
-			)
-			chart = sales.chart(
-				[{**r, "label": r["preparation_area"]} for r in data],
-				"prep_minutes",
-				"Average Preparation Minutes",
-			)
 		if family == "printing":
 			chart = sales.chart(
 				[{**r, "label": r["print_device"]} for r in data], "submitted", "Submitted"
-			)
-		if family == "occupancy":
-			message = _(
-				"Overlapping checks count as one occupied period. Closures without a saved event timestamp are counted separately. Working-hours filtering uses the current configured schedule."
 			)
 	else:
 		facts = sales.invoice_facts(ctx)

@@ -1,5 +1,13 @@
 # Progress
 
+## 2026-12-24 — Restaurant features removed
+
+RMS no longer has table service, reservations, a kitchen display, kitchen tickets, preparation areas or guest checks. Removed: the Table Management and Kitchen Display pages; the old Point of Sale page in Desk, which now opens the register; ten record types; four reports and one chart; the Kitchen Operator role; the kitchen, table and void permissions on POS User; the restaurant demo setup and menu pictures; and reservation deposits in the register's Payments screen. Order Type, its report, recipes, sizes, modifiers, returns, waste and held carts stay. [remove_restaurant_records.py](../rms/migrations/remove_restaurant_records.py) cleans each site's pages, reports, workspaces and streaming rules during migration. Old database tables are left in place.
+
+Checked on the development Master, which was backed up and migrated. The backend suite has only failures that existed before the change. Rolled-back transactions covered sales, drawer money, a return with and without an invoice, and closing shifts. In a headless browser the main Desk pages and the register opened without errors, and paying an expense and a drawer deposit worked with sample data. `retail_fast_checkout_browser.py` fails with and without this change, because it looks for a "Quick actions" button that only phones show.
+
+Remaining: the Slave needs this code and a migration soon; see [Decisions](DECISIONS.md). The sales reports still read only POS Order, so retail invoices do not appear in them. Three older reports (Cashier Session Reconciliation, POS Sales Summary and Product Sales Summary) do not open, because their folder names do not match their report names.
+
 ## 2026-12-24 — One menu, one header and one search window
 
 The desk frame is reorganised:

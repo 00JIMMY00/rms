@@ -53,14 +53,8 @@ def historical_spool_id(phase):
 
 def freeze(job):
 	settings = frappe.get_doc("Network Printer Settings", job.print_device)
-	if not job.cashier_session:
-		order = None
-		if job.document_type == "Kitchen Ticket":
-			order = frappe.db.get_value("Kitchen Ticket", job.document_name, "pos_order")
-		elif job.document_type == "POS Order":
-			order = job.document_name
-		if order:
-			job.cashier_session = frappe.db.get_value("POS Order", order, "cashier_session")
+	if not job.cashier_session and job.document_type == "POS Order":
+		job.cashier_session = frappe.db.get_value("POS Order", job.document_name, "cashier_session")
 	channel = settings.get("rms_delivery_channel")
 	if channel == "Workstation USB":
 		# Old clients or custom integrations can still insert a dispatch record.
@@ -90,7 +84,7 @@ def freeze(job):
 	job.dot_width = job.dot_width or int(settings.get("rms_dot_width") or 512)
 	job.format_version = job.format_version or "RMS thermal v1"
 	if not job.snapshot:
-		job.snapshot = frappe.as_json(thermal.kitchen_lines(job))
+		job.snapshot = frappe.as_json(thermal.source_lines(job))
 
 
 def wake(endpoint):
@@ -105,8 +99,8 @@ def wake(endpoint):
 def wake_after_commit(endpoint):
 	if endpoint.startswith("usb:"):
 		return
-	# A kitchen order can enqueue several tickets for the same endpoint in
-	# one transaction. A single drain picks all of them up in sequence.
+	# One transaction can enqueue several slips for the same endpoint.
+	# A single drain picks all of them up in sequence.
 	pending = frappe.flags.setdefault("rms_print_wake_endpoints", set())
 	if endpoint in pending:
 		return

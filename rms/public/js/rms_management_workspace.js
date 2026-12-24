@@ -749,7 +749,6 @@
         "Daily operations": "overview",
         "Products and menus": "sales",
         "Stores and cashier access": "people",
-        "Dining and preparation": "tools",
         "Payments and operational rules": "finance",
         "Stock and waste": "inventory",
         "Printing and devices": "tools",

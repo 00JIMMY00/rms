@@ -7,7 +7,6 @@ from frappe.utils import flt
 from rms import retail_approval
 from rms.api import pos, retail_credit, retail_invoice, retail_pricing
 from rms.api.retail_register import current_session
-from rms.reservation_payments import DEPOSIT_METHOD
 from rms.stock import create_material_receipt
 from rms.taxes import prevent_pos_item_price_autoinsert
 
@@ -63,7 +62,7 @@ def prepare(cart, session):
 	amount = -flt(invoice.rounded_total, 2)
 	if amount <= 0:
 		frappe.throw(_("The return must have a positive value."))
-	tenders = {r.mode_of_payment for r in session.payments} - {DEPOSIT_METHOD}
+	tenders = {r.mode_of_payment for r in session.payments}
 	methods = [
 		r.mode_of_payment
 		for r in profile.payments

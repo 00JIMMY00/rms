@@ -278,7 +278,7 @@ def availability(ctx):
 def daily_operations(ctx, facts):
 	if ctx.from_date != ctx.to_date:
 		frappe.throw(_("Choose one business day for Daily Operations."))
-	orders = ctx.query("""SELECT o.name,o.status,o.grand_total,o.restaurant_brand AS brand,o.order_type,o.customer,o.dining_area,o.dining_table
+	orders = ctx.query("""SELECT o.name,o.status,o.grand_total,o.restaurant_brand AS brand,o.order_type,o.customer
 	 FROM `tabPOS Order` o JOIN `tabStore` s ON s.name=o.store WHERE s.company=%(company)s
 	 AND o.store IN %(stores)s AND o.business_date=%(from_date)s""")
 	orders = [r for r in orders if ctx.accepts(r)]

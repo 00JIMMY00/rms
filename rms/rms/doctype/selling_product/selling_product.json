@@ -54,9 +54,7 @@
     "default_warehouse",
     "rms_availability_section",
     "store_availability",
-    "store_order_type_exclusions",
-    "printing_section",
-    "print_routes"
+    "store_order_type_exclusions"
   ],
   "fields": [
     {
@@ -305,7 +303,7 @@
     {
       "fieldname": "stores_tab",
       "fieldtype": "Tab Break",
-      "label": "Stores and Printing"
+      "label": "Stores and Availability"
     },
     {
       "fieldname": "defaults_section",
@@ -363,18 +361,6 @@
       "label": "Disabled Order Types by Store",
       "options": "Selling Product Store Order Type Exclusion",
       "description": "Exclude only the selected store and order-type combinations."
-    },
-    {
-      "fieldname": "printing_section",
-      "fieldtype": "Section Break",
-      "label": "Preparation and printing"
-    },
-    {
-      "fieldname": "print_routes",
-      "fieldtype": "Table",
-      "label": "Print Routes",
-      "options": "Selling Product Print Route",
-      "description": "Route this product to preparation areas in each selected store. Empty routes inherit category/store defaults."
     }
   ],
   "permissions": [

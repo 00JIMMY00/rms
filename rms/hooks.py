@@ -15,7 +15,7 @@ add_to_apps_screen = [
 		"logo": "/assets/rms/images/rms-mark.svg",
 		"title": "RMS",
 		# Desk routes are validated as Workspaces by the app launcher.
-		# Use our entry page so Point of Sale (a Page) is not replaced by a workspace.
+		# Use our entry page, which opens the retail till.
 		"route": "/rms",
 		"sequence_id": 10,
 	}
@@ -25,19 +25,18 @@ app_include_js = [
 	"/assets/frappe/node_modules/js-sha256/build/sha256.min.js",
 	"/assets/frappe/node_modules/qz-tray/qz-tray.js",
 	"/assets/rms/js/local_print.js?v=7",
-	"/assets/rms/js/usb_print.js?v=7",
-	"/assets/rms/js/rms_reporting.js?v=analytics-5",
-	"/assets/rms/js/rms_management_workspace.js?v=studio-10",
+	"/assets/rms/js/usb_print.js?v=8",
+	"/assets/rms/js/rms_reporting.js?v=analytics-6",
+	"/assets/rms/js/rms_management_workspace.js?v=studio-11",
 	"/assets/rms/js/rms_search.js?v=3",
 	"/assets/rms/js/rms_desk.js?v=desk-a-130",
-	"/assets/rms/js/rms_form_experience.js?v=forms-12",
+	"/assets/rms/js/rms_form_experience.js?v=forms-13",
 	"/assets/rms/js/rms_form_layout.js?v=2",
-	"/assets/rms/js/approval_notifications.js?v=5",
+	"/assets/rms/js/approval_notifications.js?v=6",
 ]
 app_include_css = [
 	"/assets/rms/css/rms_desk.css?v=desk-a-20",
-	"/assets/rms/css/point_of_sale.css?v=pos-a-119",
-	"/assets/rms/css/table_management.css?v=tables-21",
+	"/assets/rms/css/rms_operations.css?v=1",
 	"/assets/rms/css/rms_management_studio.css?v=studio-20",
 	"/assets/rms/css/rms_form_experience.css?v=forms-26",
 	"/assets/rms/css/rms_reporting.css?v=analytics-4",
@@ -55,7 +54,7 @@ website_route_rules = [
 		"invoices/<any(paid,partial,unpaid,returned):status>",
 		"invoices/view/<string:invoice_name>",
 		"payments",
-		"payments/<any(receive,pay,deposit):mode>",
+		"payments/<any(pay,deposit):mode>",
 		"settings",
 		"settings/devices",
 		"purchasing",
@@ -135,7 +134,6 @@ doc_events["POS Profile"]["validate"] = ([_profile_validators] if isinstance(_pr
 
 _payment_cancel = doc_events["Payment Entry"].get("before_cancel", [])
 doc_events["Payment Entry"]["before_cancel"] = ([_payment_cancel] if isinstance(_payment_cancel, str) else list(_payment_cancel)) + ["rms.api.retail_documents.validate_document"]
-doc_events["POS Order"] = {**doc_events.get("POS Order", {}), "on_update": "rms.table_service.finish_reservation"}
 
 _item_update = doc_events.setdefault("Item", {}).get("on_update", [])
 doc_events["Item"]["on_update"] = ([_item_update] if isinstance(_item_update, str) else list(_item_update)) + ["rms.rms.doctype.selling_product.selling_product.mirror_item_valuation_rate", "rms.rms.doctype.selling_product.selling_product.mirror_item_barcodes"]
@@ -178,16 +176,12 @@ company_data_to_be_ignored = [
 	"Store POS Device",
 	"Treasury",
 	"Treasury Account",
-	"Dining Area",
-	"Dining Table",
-	"Preparation Area",
 	"Modifier Group",
 	"Order Type",
 	"Order Type Account Mapping",
 	"POS User",
 	"POS User Store",
 	"POS User Brand",
-	"POS User Preparation Area",
 	"POS User Order Type",
 	"Expense Category",
 	"RMS Sync Settings",
@@ -210,8 +204,6 @@ doctype_js = {
 }
 
 permission_query_conditions = {
-	"Table Reservation": "rms.table_service.reservation_permission_query",
-	"Reservation Payment": "rms.reservation_payments.permission_query",
 	"POS Return": "rms.api.pos.get_pos_return_permission_query",
 	"Shift Expense": "rms.api.pos.get_shift_expense_permission_query",
 	"Approval Challenge": "rms.api.pos.get_approval_challenge_permission_query",
@@ -219,8 +211,6 @@ permission_query_conditions = {
 }
 
 has_permission = {
-	"Table Reservation": "rms.table_service.reservation_has_permission",
-	"Reservation Payment": "rms.table_service.reservation_has_permission",
 	"POS Return": "rms.api.pos.has_pos_return_permission",
 	"Shift Expense": "rms.api.pos.has_shift_expense_permission",
 	"Approval Challenge": "rms.api.pos.has_approval_challenge_permission",

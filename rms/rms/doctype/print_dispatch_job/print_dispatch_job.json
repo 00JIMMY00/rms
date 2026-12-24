@@ -18,7 +18,6 @@
     "print_device",
     "delivery_channel",
     "store",
-    "preparation_area",
     "rms_column_job_section_1",
     "status",
     "delivery_phase",
@@ -93,14 +92,6 @@
       "reqd": 1,
       "columns": 1,
       "link_filters": "[[\"Store\",\"enabled\",\"=\",\"1\"]]"
-    },
-    {
-      "fieldname": "preparation_area",
-      "fieldtype": "Link",
-      "label": "Preparation Area",
-      "options": "Preparation Area",
-      "columns": 1,
-      "link_filters": "[[\"Preparation Area\",\"store\",\"=\",\"eval:doc.store\"],[\"Preparation Area\",\"enabled\",\"=\",\"1\"]]"
     },
     {
       "fieldname": "print_device",

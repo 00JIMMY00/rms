@@ -1,4 +1,4 @@
-"""Operation-bound manager authorization for POS voids and returns."""
+"""Operation-bound manager authorization for POS returns."""
 import hashlib
 import hmac
 import json
@@ -10,8 +10,8 @@ from frappe import _
 from frappe.utils import add_to_date, get_datetime, now_datetime
 from frappe.utils.password import passlibctx
 
-ACTIONS = {'Void': 'POS Void', 'Return': 'POS Return'}
-PERMISSIONS = {'Void': ('can_void_items', 'can_void_waste'), 'Return': ('can_request_returns', 'can_return_waste')}
+ACTIONS = {'Return': 'POS Return'}
+PERMISSIONS = {'Return': ('can_request_returns', 'can_return_waste')}
 
 
 def clean_comment(comment):
@@ -47,7 +47,7 @@ def manager_allowed(user, context):
 	permissions = PERMISSIONS[context['action']]
 	if not caps.get(permissions[0]) or (context['payload']['is_waste'] and not caps.get(permissions[1])):
 		return False
-	order = pos.get_pos_order_for_invoice(context['subject'], ['restaurant_brand','order_type']) if context['action'] == 'Return' else frappe.db.get_value('POS Order',context['subject'],['restaurant_brand','order_type'],as_dict=True)
+	order = pos.get_pos_order_for_invoice(context['subject'], ['restaurant_brand','order_type'])
 	return bool(order and pos.is_pos_scope_allowed('brand',order.restaurant_brand,user=user)
 		and pos.is_pos_scope_allowed('order_type',order.order_type,user=user))
 
@@ -85,7 +85,7 @@ def authorize(context, approval_approver=None, approval_password=None, approval_
 		challenge.used_at=now_datetime()
 		challenge.insert(ignore_permissions=True)
 	else:
-		names=frappe.get_all('Approval Challenge',filters=dict(subject_doctype='POS Order' if context['action']=='Void' else 'POS Invoice',
+		names=frappe.get_all('Approval Challenge',filters=dict(subject_doctype='POS Invoice',
 			subject_name=context['subject'],action=ACTIONS[context['action']],requester=context['requester'],approver=approval_approver,
 			approval_context_hash=digest(context),status='Issued',expires_at=['>',now_datetime()]),pluck='name',order_by='creation desc',limit=1)
 		if not names:frappe.throw(_('No current code matches these items, quantities, waste option and comment. Request a new code.'))
@@ -97,7 +97,7 @@ def authorize(context, approval_approver=None, approval_password=None, approval_
 
 
 def _new_challenge(context, manager, status):
-	doc=frappe.get_doc(dict(doctype='Approval Challenge',store=context['store'],subject_doctype='POS Order' if context['action']=='Void' else 'POS Invoice',
+	doc=frappe.get_doc(dict(doctype='Approval Challenge',store=context['store'],subject_doctype='POS Invoice',
 		subject_name=context['subject'],action=ACTIONS[context['action']],requester=context['requester'],approver=manager,
 		status=status,approval_context_hash=digest(context),operation_payload=json.dumps(context,ensure_ascii=False),expires_at=add_to_date(now_datetime(),minutes=5)))
 	doc.flags.from_pos_api=True
@@ -133,9 +133,6 @@ def _set_issued_code(doc):
 def _rebuild(context):
 	from rms.api import pos
 	payload=dict(context['payload'])
-	if context['action']=='Void':
-		return pos.cancel_confirmed_order_items(context['subject'],payload['items'],payload['action_reason'],
-			expected_modified=context['version'],is_waste=payload['is_waste'],comment=payload['comment'],approval_request_only=True)['operation_context']
 	if context['action']=='Return':
 		return pos.request_pos_return(context['subject'],payload['items'],payload['payments'],payload['action_reason'],
 			comment=payload['comment'],approval_request_only=True,return_outcome=payload.get('return_outcome','Refund'))['operation_context']

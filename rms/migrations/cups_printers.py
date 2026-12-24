@@ -33,7 +33,7 @@ def execute():
 				mapping[d.name] = matches.pop()
 
 	links = [("POS Profile", "rms_receipt_printer"), ("POS User", "default_printer"),
-		("Preparation Area", "print_device"), ("Print Dispatch Job", "print_device")]
+		("Print Dispatch Job", "print_device")]
 	for dt, field in links:
 		values = frappe.db.sql(f"select distinct `{field}` from `tab{dt}` where coalesce(`{field}`, '') != ''")
 		for (value,) in values:

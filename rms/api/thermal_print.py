@@ -127,7 +127,7 @@ def test_printer(store: str, expected_printer: str):
 	return job_status(job)
 
 
-def _original(invoice, session, device, order=None, guest=None):
+def _original(invoice, session, device):
 	# All paths (payment, history, and two tabs) take the same source-row lock.
 	frappe.db.get_value("POS Invoice", invoice.name, "name", for_update=True)
 	sequence = next_sequence()
@@ -136,9 +136,7 @@ def _original(invoice, session, device, order=None, guest=None):
 	if existing:
 		return frappe.get_doc(JOB, existing, for_update=True)
 	try:
-		rows = receipt_format.snapshot(
-			invoice, session.store, session.user, order.dining_table if order else None, guest
-		)
+		rows = receipt_format.snapshot(invoice, session.store, session.user)
 	except Exception as exc:
 		# A rendering error must leave a visible audit record and a completed sale.
 		rows = [thermal.line(invoice.name)]
@@ -155,14 +153,14 @@ def _original(invoice, session, device, order=None, guest=None):
 	return _new("POS Invoice", invoice.name, session, device, identifier, rows, queue_sequence=sequence)
 
 
-def after_payment(invoice, session, order=None, guest=None, requested=False):
+def after_payment(invoice, session, requested=False):
 	config = settings(invoice.pos_profile)
 	if config and config.local_usb:
 		return None
 	if config and config.rms_receipt_printer and (requested or config.rms_auto_receipt):
 		frappe.db.savepoint("thermal_receipt")
 		try:
-			return job_status(_original(invoice, session, config.rms_receipt_printer, order, guest))
+			return job_status(_original(invoice, session, config.rms_receipt_printer))
 		except Exception:
 			frappe.db.rollback(save_point="thermal_receipt")
 			frappe.log_error(title=f"Automatic receipt unavailable for {invoice.name}")
@@ -189,24 +187,16 @@ def invoice_context(order_name, invoice_name, return_name=None, lookup=False):
 		return (
 			frappe.get_doc("POS Invoice", invoice_name),
 			frappe.get_doc("Cashier Session", ret.cashier_session),
-			None,
-			None,
 		)
-	invoice, session_name, order = pos.receipt_source(order_name, invoice_name, lookup=lookup)
-	session = frappe.get_doc("Cashier Session", session_name)
-	guest = (
-		next((row.guest_name for row in order.guest_checks if row.pos_invoice == invoice.name), None)
-		if order
-		else None
-	)
-	return invoice, session, order, guest
+	invoice, session_name, _order = pos.receipt_source(order_name, invoice_name, lookup=lookup)
+	return invoice, frappe.get_doc("Cashier Session", session_name)
 
 
 @frappe.whitelist(methods=["POST"])
 def receipt(order_name, invoice_name=None, lookup=0, return_name=None):
 	if not cint(lookup):
 		pos.require_pos_action("can_reprint_receipts")
-	invoice, session, order, guest = invoice_context(
+	invoice, session = invoice_context(
 		order_name, invoice_name, return_name, lookup=bool(cint(lookup))
 	)
 	config = settings(invoice.pos_profile)
@@ -225,7 +215,7 @@ def receipt(order_name, invoice_name=None, lookup=0, return_name=None):
 		)
 	if not config.rms_receipt_printer:
 		return None
-	return job_status(_original(invoice, session, config.rms_receipt_printer, order, guest))
+	return job_status(_original(invoice, session, config.rms_receipt_printer))
 
 
 @frappe.whitelist(methods=["POST"])
@@ -266,44 +256,9 @@ def queue_copy(original, request_id):
 		queue_sequence=sequence,
 		copy_of=original.name,
 		checkout_cart_key=original.checkout_cart_key,
-		preparation_area=original.preparation_area,
 		dot_width=original.dot_width,
 	)
 	return job_status(job)
-
-
-@frappe.whitelist(methods=["POST"])
-def queue_check(order_name, request_id, guest_check_name=None, table_service=0):
-	doc = frappe.get_doc("POS Order", order_name, for_update=True)
-	pos.assert_store_access(doc.store)
-	pos.require_order_scope(doc)
-	pos.require_pos_action("can_reprint_receipts")
-	session = frappe.get_doc("Cashier Session", doc.cashier_session)
-	config = settings(session.pos_profile)
-	if config.local_usb or not config.rms_receipt_printer:
-		return None
-	sequence = next_sequence()
-	identifier = key("check", doc.name, guest_check_name, str(uuid.UUID(request_id)))
-	prior = frappe.db.get_value(JOB, {"idempotency_key": identifier}, "name", for_update=True)
-	if prior:
-		_can_view(frappe.get_doc(JOB, prior))
-		return status(prior)
-	# Reuse all check eligibility, split allocations, discounts and rounding rules.
-	rows = pos._open_check(doc.name, guest_check_name, thermal_rows=True)
-	if cint(table_service):
-		doc.bill_requested_at = frappe.utils.now_datetime()
-		doc.save(ignore_permissions=True)
-	return job_status(
-		_new(
-			"POS Order",
-			doc.name,
-			session,
-			config.rms_receipt_printer,
-			identifier,
-			rows,
-			queue_sequence=sequence,
-		)
-	)
 
 
 @frappe.whitelist(methods=["POST"])

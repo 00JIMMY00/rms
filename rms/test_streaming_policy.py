@@ -196,7 +196,7 @@ class TestRMSStreamingIsolation(unittest.TestCase):
 	def test_non_submittable_operational_ids_are_partitioned_by_branch_and_writer(self):
 		frappe.conf.arab_streaming_site_role = "Slave"
 		frappe.conf.arab_streaming_enabled = 1
-		doc = frappe.new_doc("Kitchen Ticket")
+		doc = frappe.new_doc("Cashier Session")
 		with (
 			patch.object(
 				naming,
@@ -204,7 +204,7 @@ class TestRMSStreamingIsolation(unittest.TestCase):
 				return_value=[
 					frappe._dict(
 						enabled=1,
-						doctype_name="Kitchen Ticket",
+						doctype_name="Cashier Session",
 						direction="Slave to Master",
 						scope="Branch",
 					)
@@ -273,7 +273,7 @@ class TestRMSStreamingSnapshots(unittest.TestCase):
 			_replay.reset(token)
 
 	def test_original_status_and_dates_are_not_reset_by_before_insert(self):
-		for dt in ("POS Order", "Cashier Session", "POS Return", "Kitchen Ticket"):
+		for dt in ("POS Order", "Cashier Session", "POS Return"):
 			with self.subTest(doctype=dt):
 				doc = frappe.get_doc(
 					dict(

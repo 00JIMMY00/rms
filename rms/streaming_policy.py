@@ -48,9 +48,6 @@ MASTER_DATA = (
 	"Store",
 	"POS Profile",
 	"POS User",
-	"Preparation Area",
-	"Dining Area",
-	"Dining Table",
 	"Expense Category",
 	"POS Action Reason",
 	"Treasury",
@@ -67,12 +64,9 @@ ERP_TRANSACTIONS = (
 RMS_OPERATIONS = (
 	"Cashier Session",
 	"POS Order",
-	"Kitchen Ticket",
 	"POS Return",
 	"Shift Expense",
 	"Waste Entry",
-	"Table Reservation",
-	"Reservation Payment",
 )
 LOCAL_TYPES = (
 	"Approval Challenge",

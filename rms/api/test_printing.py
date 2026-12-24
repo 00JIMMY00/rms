@@ -11,7 +11,6 @@ from rms.api.printing import (
 	has_print_dispatch_job_permission,
 	ignore_job,
 	reprint_job,
-	render_ticket,
 	retry_print_job,
 )
 
@@ -60,24 +59,6 @@ class TestPrintDispatchManagement(unittest.TestCase):
 			with patch.dict(sys.modules, cups=cups), self.assertRaises(frappe.ValidationError):
 				cancel_pending_job(job)
 			connection.cancelJob.assert_not_called()
-
-	def test_item_cancellation_receipt_identifies_its_table_order(self):
-		job = frappe._dict(
-			document_type="Kitchen Ticket",
-			document_name="RMS-KT-2026-00028",
-			store="Zamalek Riverside Kitchen",
-			preparation_area="Beverage Counter",
-			payload="CANCEL 1 × Mint Lemonade: customer cancelled one cup",
-		)
-		ticket = frappe._dict(name=job.document_name, pos_order="RMS-ORD-2026-00027")
-		order = frappe._dict(name=ticket.pos_order, order_type="Dine In", dining_table="Table 03")
-		with patch("frappe.db.get_value", side_effect=["Zamalek Riverside Kitchen", "Beverage Counter"]), \
-				patch("frappe.get_doc", side_effect=[ticket, order]):
-			receipt = render_ticket(job).decode("utf-8")
-
-		self.assertIn("RMS-ORD-2026-00027", receipt)
-		self.assertIn("Dine In · Table 03", receipt)
-		self.assertIn("CANCEL 1 × Mint Lemonade: customer cancelled one cup", receipt)
 
 	def test_cashier_cannot_read_print_dispatch_queue(self):
 		with patch("frappe.get_roles", return_value=["POS Cashier"]), \

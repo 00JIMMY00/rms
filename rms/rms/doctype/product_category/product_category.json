@@ -24,7 +24,6 @@
     "item_group",
     "default_warehouse",
     "rms_column_defaults_section_1",
-    "default_preparation_area",
     "rms_tree_section",
     "lft",
     "rgt",
@@ -112,13 +111,6 @@
     {
       "fieldname": "rms_column_defaults_section_1",
       "fieldtype": "Column Break"
-    },
-    {
-      "fieldname": "default_preparation_area",
-      "fieldtype": "Link",
-      "label": "Default Preparation Area",
-      "options": "Preparation Area",
-      "link_filters": "[[\"Preparation Area\",\"enabled\",\"=\",\"1\"]]"
     },
     {
       "fieldname": "rms_tree_section",

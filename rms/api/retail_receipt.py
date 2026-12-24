@@ -14,12 +14,12 @@ def get_receipt(order_name, invoice_name, return_name=None, include_local_slip=1
 	order = None
 	if return_name:
 		from rms.api.thermal_print import invoice_context
-		invoice, session, _order, _guest = invoice_context(order_name, invoice_name, return_name, lookup=True)
-		store, lines, check = session.store, {}, None
+		invoice, session = invoice_context(order_name, invoice_name, return_name, lookup=True)
+		store, lines = session.store, {}
 	elif order_name == invoice_name:
 		from rms.api.retail_invoice import read_receipt
 		invoice, session = read_receipt(invoice_name)
-		store, lines, check = session.store, {}, None
+		store, lines = session.store, {}
 		idx = 1
 		for row in frappe.parse_json(invoice.rms_retail_cart or "{}").get("lines", []):
 			direct_notes[idx] = row.get("notes")
@@ -42,10 +42,7 @@ def get_receipt(order_name, invoice_name, return_name=None, include_local_slip=1
 			)
 			if not history_scope or order.status != "Paid":
 				frappe.throw(_("This receipt is outside your sales history."), frappe.PermissionError)
-		check = next(
-			(row for row in order.guest_checks if row.pos_invoice == invoice_name and row.status == "Paid"), None
-		)
-		if not invoice_name or (invoice_name != order.pos_invoice and not check):
+		if not invoice_name or invoice_name != order.pos_invoice:
 			frappe.throw(_("This invoice does not belong to the selected order."), frappe.PermissionError)
 		invoice = frappe.get_doc("POS Invoice", invoice_name)
 		if invoice.docstatus != 1:
@@ -90,7 +87,7 @@ def get_receipt(order_name, invoice_name, return_name=None, include_local_slip=1
 	local_slip = None
 	if config and config.local_usb and cint(include_local_slip) and pos.get_pos_capabilities().get("can_reprint_receipts"):
 		receipt_session = frappe.get_doc("Cashier Session", order.cashier_session) if order else session
-		local_slip = invoice_slip(invoice, receipt_session, order, check.guest_name if check else None)
+		local_slip = invoice_slip(invoice, receipt_session)
 	return {
 		"local_receipt": local_slip,
 		"local_usb": bool(config and config.local_usb),
@@ -102,7 +99,6 @@ def get_receipt(order_name, invoice_name, return_name=None, include_local_slip=1
 		"time": str(invoice.posting_time or "").split(".")[0],
 		"store": frappe.get_cached_value("Store", store, "title"),
 		"customer": invoice.customer_name,
-		"guest": check.guest_name if check else None,
 		"currency": invoice.currency,
 		"base_currency": frappe.get_cached_value("Company", invoice.company, "default_currency"),
 		"base_total": flt(invoice.base_rounded_total if invoice.base_rounded_total is not None else invoice.base_grand_total),

@@ -23,7 +23,7 @@ import {
 } from "./orders";
 import {
   DiscountDialog,
-  MetadataDialog,
+  ReferenceDialog,
   OrderModal,
   ProductDialog,
 } from "./OrderDialogs";
@@ -796,7 +796,7 @@ function App() {
     : prices?.total ?? draft.grand_total ?? subtotal;
   const rounding = ws.boot.brands?.find((b) => b.name === draft.brand)?.pos_rounding_method;
   const payable = draft.returnAgainst ? total : roundPayable(total,rounding);
-  const shiftMethods = ws.profile?.payments.filter(method => method.mode_of_payment !== "RMS Reservation Deposit" &&
+  const shiftMethods = ws.profile?.payments.filter(method => 
     session?.payments.some(row => row.mode_of_payment === method.mode_of_payment)) || [];
   const fastTender = open ? (shiftMethods.find(method => method.default) || shiftMethods[0])?.mode_of_payment : undefined;
   const awaitingListPrice = !!draft.price_list && !!draft.lines.length && !prices;
@@ -1471,10 +1471,8 @@ function App() {
         />
       )}
       {dialog === "metadata" && (
-        <MetadataDialog
+        <ReferenceDialog
           order={draft}
-          requireTable={!!kind?.require_table}
-          requireReference={!!kind?.require_external_reference}
           lang={lang}
           onClose={close}
           onSave={(updated) => {
@@ -1558,8 +1556,6 @@ function App() {
                   setDraft({
                     ...draft,
                     order_type: e.currentTarget.value,
-                    dining_table: "",
-                    dining_area: "",
                     external_reference: "",
                   })
                 }
@@ -1572,7 +1568,6 @@ function App() {
             <p>
               {[
                 kind?.tax_template,
-                draft.dining_table,
                 draft.external_reference,
               ]
                 .filter(Boolean)
@@ -1582,7 +1577,7 @@ function App() {
               class="button primary"
               disabled={busy}
               onClick={() => {
-                if ((kind?.require_table || kind?.require_external_reference)) {
+                if (kind?.require_external_reference) {
                   nextAction(undefined);
                   show("metadata");
                 } else close();

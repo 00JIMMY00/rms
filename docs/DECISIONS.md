@@ -1,5 +1,11 @@
 # Decisions
 
+## 2026-12-24 — RMS is retail only
+
+Restaurant record types, screens and permissions are deleted rather than hidden. POS Order stays because the register uses its pricing code and it holds past orders; nothing creates one any more.
+
+Consequences: both sites must run the same RMS code. Until the Slave is migrated, it rejects changes to **Selling Product** and **POS User** made on the Master, because each lost a child table, and later changes from the Master wait behind them. Sales from the Slave are not affected. The hidden POS Invoice field `rms_guest_payment_breakdown` is no longer installed but must not be deleted from a site: the Master would reject every sale from a Slave that still has it. A site with restaurant data keeps it in the old tables, without screens to open it.
+
 ## 2026-12-24 — Invoice visibility is a POS User permission, not a role
 
 **View All Cashiers' Invoices** on POS User decides whether the POS shows every invoice of the Store or only those of the user's own shifts. The POS Manager role no longer implies it, so a manager can be limited and a cashier can be given the full history.

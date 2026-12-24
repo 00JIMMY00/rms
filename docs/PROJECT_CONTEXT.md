@@ -1,6 +1,6 @@
 # Project context
 
-RMS is a restaurant and retail app for ERPNext v15. Features and setup are in [README.md](../README.md), and streaming ownership, POS and printing are in the [operations guide](operations.md).
+RMS is a retail app for ERPNext v15. Features and setup are in [README.md](../README.md), and streaming ownership, POS and printing are in the [operations guide](operations.md).
 
 ## Apps
 

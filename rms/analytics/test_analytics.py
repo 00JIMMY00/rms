@@ -1,6 +1,6 @@
 import json
 import unittest
-from datetime import date, datetime, timedelta
+from datetime import date
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -10,7 +10,6 @@ from rms.analytics.catalog import REPORTS
 from rms.analytics.context import Context, names
 from rms.analytics.costs import attach_actual_costs, margin_rows, engineer
 from rms.analytics.inventory import price_changes
-from rms.analytics.operations import overlap_minutes, working_windows
 from rms.analytics.runner import compare_rows
 from rms.analytics.sales import normalize_fact, aggregate, payment_rows, chart
 
@@ -252,17 +251,6 @@ class TestPeriodAndStockMath(unittest.TestCase):
 	def test_zero_previous_value_has_no_infinite_growth_percentage(self):
 		r, _ = compare_rows([dict(group_key="P", revenue=12)], [dict(group_key="P", revenue=0)], "sales")
 		self.assertIsNone(r[0]["change_percent"])
-
-	def test_overlapping_guest_checks_do_not_double_table_minutes(self):
-		a = datetime(2026, 11, 10, 10)
-		b = a + timedelta(hours=1)
-		c = a + timedelta(hours=2)
-		self.assertEqual(overlap_minutes([(a, b), (a + timedelta(minutes=30), c)], [(a, c)]), 120)
-
-	def test_overnight_working_hours_are_clipped_to_the_period(self):
-		rows = [dict(weekday="Monday", from_time="22:00:00", to_time="02:00:00", enabled=1)]
-		windows = working_windows(rows, datetime(2026, 11, 10), datetime(2026, 11, 11))
-		self.assertEqual(windows, [(datetime(2026, 11, 10), datetime(2026, 11, 10, 2))])
 
 
 class TestReportPermissionBoundary(unittest.TestCase):

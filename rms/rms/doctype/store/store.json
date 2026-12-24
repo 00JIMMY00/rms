@@ -35,7 +35,6 @@
     "selling_tab",
     "defaults_section",
     "default_warehouse",
-    "default_preparation_area",
     "rms_column_defaults_section_1",
     "pos_profile",
     "accounting_section",
@@ -202,15 +201,6 @@
       "label": "Default Warehouse",
       "options": "Warehouse",
       "link_filters": "[[\"Warehouse\",\"company\",\"=\",\"eval:doc.company\"],[\"Warehouse\",\"is_group\",\"=\",\"0\"],[\"Warehouse\",\"disabled\",\"=\",\"0\"]]"
-    },
-    {
-      "fieldname": "default_preparation_area",
-      "fieldtype": "Link",
-      "label": "Default Preparation Area",
-      "options": "Preparation Area",
-      "link_filters": "[[\"Preparation Area\",\"store\",\"=\",\"eval:doc.name\"],[\"Preparation Area\",\"enabled\",\"=\",\"1\"]]",
-      "read_only_depends_on": "eval:doc.__islocal",
-      "description": "Save the store first, then select one of its preparation areas."
     },
     {
       "fieldname": "rms_column_defaults_section_1",

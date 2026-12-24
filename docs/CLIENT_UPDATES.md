@@ -1,5 +1,9 @@
 # Client updates
 
+## 2026-12-24 — A retail-only system
+
+Tables, reservations, the kitchen display and guest bills are gone from the menus, reports and user permissions. Recipes, sizes, add-ons, returns and order types work as before. **Point of Sale** in Desk opens the register.
+
 ## 2026-12-24 — Easier returns and payment corrections
 
 - The invoice list shows the short invoice number.

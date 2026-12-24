@@ -4,4 +4,4 @@ no_cache = 1
 
 
 def get_context(context):
-	frappe.redirect("/app/point-of-sale")
+	frappe.redirect("/retail-pos")

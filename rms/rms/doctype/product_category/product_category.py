@@ -25,8 +25,3 @@ class ProductCategory(NestedSet):
 			"Warehouse", {"name": self.default_warehouse, "is_group": 0, "disabled": 0}
 		):
 			frappe.throw(_("Default Warehouse must be an enabled leaf Warehouse."))
-
-		if self.default_preparation_area and not frappe.db.get_value(
-			"Preparation Area", self.default_preparation_area, "enabled"
-		):
-			frappe.throw(_("Default Preparation Area must be enabled."))

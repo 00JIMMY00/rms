@@ -7,8 +7,7 @@
   {% if doc.name %}<div>{{ doc.name|e }}</div>{% endif %}
   <small>{{ doc.posting_date }} · {{ (doc.posting_time|string).split('.')[0] }}</small>
 </header>
-<p>{{ (cashier or doc.owner)|e }}<br>{{ (doc.customer_name or doc.customer)|e }}
-{% if table %}<br>{{ table|e }}{% endif %}{% if guest %}<br>{{ guest|e }}{% endif %}</p>
+<p>{{ (cashier or doc.owner)|e }}<br>{{ (doc.customer_name or doc.customer)|e }}</p>
 <hr>
 {% for item in doc.items %}
 <section><b>{{ (item.item_name or item.item_code)|e }}</b>

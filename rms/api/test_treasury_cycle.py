@@ -9,8 +9,17 @@ from frappe.utils import flt
 from rms import registers, treasury
 from rms.api import pos, retail_invoice, retail_register, retail_till
 from rms.api.drawer_balances import get_balances
-from rms.demo import ensure
 from rms.expenses import create_shift_expense
+
+
+def ensure(doctype, name, values):
+	"""Reuse a record the test site already has."""
+	if frappe.db.exists(doctype, name):
+		return frappe.get_doc(doctype, name)
+	if doctype in ("Selling Product", "Product Category"):
+		# A global ERPNext Warehouse default must not override Store fallbacks.
+		values = {"default_warehouse": "", **values}
+	return frappe.get_doc({"doctype": doctype, **values}).insert(ignore_permissions=True)
 
 
 class TestTreasuryCycle(unittest.TestCase):
@@ -61,7 +70,7 @@ class TestTreasuryCycle(unittest.TestCase):
 			write_off_account=company.round_off_account, write_off_cost_center=company.cost_center, write_off_limit=1,
 			account_for_change_amount=self.office_cash, update_stock=0, ignore_pricing_rule=1,
 			payments=[dict(mode_of_payment=m, default=int(m == self.cash), allow_in_returns=1) for m in (self.cash, self.card, self.wallet)])).name
-		self.kind = ensure("Order Type", "Drawer Takeaway", dict(title="Drawer Takeaway", enabled=1, require_table=0,
+		self.kind = ensure("Order Type", "Drawer Takeaway", dict(title="Drawer Takeaway", enabled=1,
 			accounts=[dict(company=C, income_account=company.default_income_account,
 				cost_of_goods_sold_account=company.default_expense_account)])).name
 		brand = ensure("Restaurant Brand", "Drawer Brand", dict(title="Drawer Brand", enabled=1))

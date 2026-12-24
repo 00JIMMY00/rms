@@ -9,7 +9,6 @@ from frappe.utils import cstr, flt, nowdate
 
 from rms.api import pos, retail_documents as documents
 from rms.api.retail_register import current_session
-from rms.reservation_payments import DEPOSIT_METHOD
 
 
 def tender_options(store):
@@ -26,7 +25,7 @@ def tender_options(store):
 	))
 	methods = [
 		row.mode_of_payment for row in session.payments
-		if row.mode_of_payment != DEPOSIT_METHOD and (not selected or row.mode_of_payment in selected)
+		if not selected or row.mode_of_payment in selected
 	]
 	if not methods:
 		return [], []

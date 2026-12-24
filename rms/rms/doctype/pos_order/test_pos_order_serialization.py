@@ -10,8 +10,6 @@ from rms.rms.doctype.pos_order.pos_order import (
 	calculate_order_item_amount,
 	validate_modifier_group_selection,
 	modifier_choices_unchanged,
-	normalize_dining_context,
-	ensure_order_items_append_only,
 )
 
 try:
@@ -74,7 +72,7 @@ class TestPOSOrderEmbeddedDataSchema(unittest.TestCase):
 		meta = frappe.get_meta("POS Order")
 		for fieldname in (
 			"store", "restaurant_brand", "order_type", "sales_taxes_and_charges_template",
-			"cashier_session", "customer", "external_reference", "dining_area", "dining_table",
+			"cashier_session", "customer", "external_reference",
 			"business_date", "items", "discount_type", "discount_scope", "discount_value",
 			"discount_amount", "discount_reason", "payments",
 		):
@@ -86,58 +84,10 @@ class TestPOSOrderEmbeddedDataSchema(unittest.TestCase):
 		self.assertFalse(meta.permissions[0].delete)
 		self.assertFalse(meta.permissions[0].get("import"))
 
-	def test_non_table_order_types_clear_dining_area_and_table(self):
-		self.assertEqual(normalize_dining_context(False, "MAIN-HALL", "TABLE-01"), (None, None))
-
-	def test_table_order_types_keep_the_selected_table(self):
-		self.assertEqual(normalize_dining_context(True, "MAIN-HALL", "TABLE-01"), ("MAIN-HALL", "TABLE-01"))
-
-	def test_confirmed_order_accepts_only_appended_lines(self):
-		previous = [{"name": "LINE-1", "qty": 1}, {"name": "LINE-2", "qty": 2}]
-		current = previous + [{"name": "LINE-3", "qty": 1}]
-		self.assertEqual(ensure_order_items_append_only(previous, current), current[-1:])
-
-	def test_confirmed_order_rejects_edit_or_removal_of_existing_lines(self):
-		previous = [{"name": "LINE-1", "qty": 1}]
-		with self.assertRaisesRegex(frappe.ValidationError, "Confirmed items cannot be edited"):
-			ensure_order_items_append_only(previous, [{"name": "LINE-1", "qty": 2}])
-
-	def test_confirmed_item_cancellation_requires_policy_validation_and_tracks_remaining_quantity(self):
-		active_qty = getattr(pos_order_module, "get_active_order_item_qty", None)
-		validate = getattr(pos_order_module, "validate_confirmed_item_cancellation", None)
-		self.assertTrue(callable(active_qty), "Active order item quantity helper is missing")
-		self.assertTrue(callable(validate), "Confirmed item cancellation policy is missing")
-		self.assertEqual(active_qty(2, 0.5), 1.5)
-		self.assertEqual(active_qty(2, 2), 0)
-		self.assertEqual(pos_order_module.calculate_order_item_amount(2, 100, [frappe._dict(qty=1, selling_price=10)], 0.5), 165)
-		self.assertEqual(validate("Ready", 1, 2, 0, 1, "Customer changed mind", True), 1)
-		with self.assertRaisesRegex(frappe.PermissionError, "POS Manager"):
-			validate("Ready", 1, 2, 0, 1, "Customer changed mind", False)
-		with self.assertRaisesRegex(frappe.ValidationError, "reason"):
-			validate("Ready", 1, 2, 0, 1, "  ", True)
-		with self.assertRaisesRegex(frappe.ValidationError, "remaining quantity"):
-			validate("Ready", 1, 2, 0.5, 2, "Customer changed mind", True)
-		with self.assertRaisesRegex(frappe.ValidationError, "sent to preparation"):
-			validate("Ready", 0, 2, 0, 1, "Customer changed mind", True)
-
-	def test_item_cancellation_requires_matching_append_only_audit_event(self):
-		protected = {"selling_product": "PRODUCT-1", "option_parent": None, "item": "ITEM-1", "qty": 2,
-			"uom": "Nos", "selling_price": 100, "price_list": "Standard Selling", "warehouse": "Main",
-			"preparation_area": "Kitchen", "notes": None, "modifiers": "[]", "recipe_snapshot": "[]", "sent_to_kitchen": 1}
-		previous_row = frappe._dict(name="ROW-1", cancelled_qty=0, **protected)
-		current_row = frappe._dict(name="ROW-1", cancelled_qty=1, **protected)
-		event = frappe._dict(pos_order_item="ROW-1", qty=1, reason="Customer changed mind",
-			cancelled_by=frappe.session.user, cancelled_at="2026-10-20 12:00:00")
-		previous = SimpleNamespace(status="Ready", items=[previous_row], item_cancellations=[])
-		order = frappe.new_doc("POS Order")
-		order.items = [current_row]
-		order.item_cancellations = [event]
-		with patch("frappe.get_roles", return_value=["POS Manager"]):
-			order.validate_item_cancellation_change(previous)
-		event.qty = 0.5
-		with patch("frappe.get_roles", return_value=["POS Manager"]):
-			with self.assertRaisesRegex(frappe.ValidationError, "match the append-only"):
-				order.validate_item_cancellation_change(previous)
+	def test_cancelled_quantity_is_left_out_of_the_line_amount(self):
+		self.assertEqual(pos_order_module.get_active_order_item_qty(2, 0.5), 1.5)
+		self.assertEqual(pos_order_module.get_active_order_item_qty(2, 2), 0)
+		self.assertEqual(calculate_order_item_amount(2, 100, [frappe._dict(qty=1, selling_price=10)], 0.5), 165)
 
 	def test_new_order_inherits_open_cashier_session_business_date(self):
 		order = frappe.new_doc("POS Order")
@@ -156,28 +106,21 @@ class TestPOSOrderEmbeddedDataSchema(unittest.TestCase):
 				patch.object(order, "validate_payment_state"):
 			order.validate()
 
-	def test_kitchen_status_update_saves_with_internal_permissions(self):
-		order = frappe.new_doc("POS Order")
-		order.status = "Confirmed"
-		with patch.object(order, "save") as save:
-			order.set_kitchen_status("In Preparation")
-		save.assert_called_once_with(ignore_permissions=True)
-
 	def test_paid_order_rejects_payment_total_that_does_not_match_invoice_total(self):
-		order = SimpleNamespace(status="Paid", grand_total=100, guest_checks=[], pos_invoice=None, restaurant_brand="BRAND-1",
+		order = SimpleNamespace(status="Paid", grand_total=100, pos_invoice=None, restaurant_brand="BRAND-1",
 			payments=[frappe._dict(amount=60), frappe._dict(amount=30)])
 		with patch("rms.rms.doctype.pos_order.pos_order.frappe.db.get_value", return_value="Nearest"), \
 				self.assertRaisesRegex(frappe.ValidationError, "Payment amounts must equal the payable total"):
 			POSOrder.validate_payment_state(order)
 
 	def test_paid_order_accepts_exact_total_across_multiple_payment_methods(self):
-		order = SimpleNamespace(status="Paid", grand_total=100, guest_checks=[], pos_invoice=None, restaurant_brand="BRAND-1",
+		order = SimpleNamespace(status="Paid", grand_total=100, pos_invoice=None, restaurant_brand="BRAND-1",
 			payments=[frappe._dict(mode_of_payment="Cash", amount=40), frappe._dict(mode_of_payment="Credit Card", amount=60)])
 		with patch("rms.rms.doctype.pos_order.pos_order.frappe.db.get_value", return_value="Nearest"):
 			POSOrder.validate_payment_state(order)
 
 	def test_fully_discounted_paid_order_accepts_zero_tender_payment_row(self):
-		order = SimpleNamespace(status="Paid", grand_total=0, guest_checks=[], pos_invoice=None, restaurant_brand="BRAND-1",
+		order = SimpleNamespace(status="Paid", grand_total=0, pos_invoice=None, restaurant_brand="BRAND-1",
 			payments=[frappe._dict(mode_of_payment="Cash", amount=0)])
 		with patch("rms.rms.doctype.pos_order.pos_order.frappe.db.get_value", return_value="Nearest"):
 			POSOrder.validate_payment_state(order)
@@ -243,7 +186,6 @@ class TestPOSOrderEmbeddedDataSchema(unittest.TestCase):
 	def test_recipe_snapshot_does_not_use_a_nested_child_table(self):
 		field = frappe.get_meta("POS Order Item").get_field("recipe_snapshot")
 		self.assertNotEqual(field.fieldtype, "Table")
-		self.assertEqual(frappe.get_meta("POS Order Item").get_field("sent_to_kitchen").fieldtype, "Check")
 
 	def test_modifiers_do_not_use_a_nested_child_table(self):
 		field = frappe.get_meta("POS Order Item").get_field("modifiers")
@@ -267,23 +209,6 @@ class TestPOSOrderEmbeddedDataSchema(unittest.TestCase):
 		row.recipe_snapshot = serialize_json_rows([{"item": "DRAFT-INGREDIENT", "qty": 0.5}])
 		self.assertEqual(parse_json_rows(row.modifiers)[0].qty, 2)
 		self.assertEqual(parse_json_rows(row.recipe_snapshot)[0].item, "DRAFT-INGREDIENT")
-
-	def test_multiple_checks_share_a_table_only_when_they_share_the_server_group(self):
-		order = frappe.get_doc(dict(doctype="POS Order", name="ORDER-2", dining_table="TABLE-1", table_check_group="CHECK-GROUP-1", check_label="Guest 2"))
-		with patch("rms.table_service.active_table_orders", return_value=[frappe._dict(name="ORDER-1", table_check_group="CHECK-GROUP-1", check_label="Guest 1")]):
-			POSOrder.validate_table_check_occupancy(order)
-
-	def test_same_table_checks_reject_duplicate_guest_labels_case_insensitively(self):
-		order = frappe.get_doc(dict(doctype="POS Order", name="ORDER-2", dining_table="TABLE-1", table_check_group="CHECK-GROUP-1", check_label="  guest 1 "))
-		with patch("rms.table_service.active_table_orders", return_value=[frappe._dict(name="ORDER-1", table_check_group="CHECK-GROUP-1", check_label="Guest 1")]):
-			with self.assertRaisesRegex(frappe.ValidationError, "Check label is already used"):
-				POSOrder.validate_table_check_occupancy(order)
-
-	def test_unrelated_open_order_still_locks_the_table(self):
-		order = frappe.get_doc(dict(doctype="POS Order", name="ORDER-2", dining_table="TABLE-1", table_check_group="CHECK-GROUP-2"))
-		with patch("rms.table_service.active_table_orders", return_value=[frappe._dict(name="ORDER-1", table_check_group="CHECK-GROUP-1")]):
-			with self.assertRaisesRegex(frappe.ValidationError, "Use Split into checks"):
-				POSOrder.validate_table_check_occupancy(order)
 
 	def test_recipe_and_modifier_components_append_to_the_json_snapshot(self):
 		order = frappe.new_doc("POS Order")

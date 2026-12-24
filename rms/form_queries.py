@@ -9,7 +9,7 @@ from frappe import _
 @frappe.whitelist()
 @frappe.validate_and_sanitize_search_inputs
 def scoped_link(doctype, txt, searchfield, start, page_len, filters):
-	allowed = {"Restaurant Brand", "Order Type", "Preparation Area", "POS Profile"}
+	allowed = {"Restaurant Brand", "Order Type", "POS Profile"}
 	if doctype not in allowed:
 		frappe.throw(_("Unsupported RMS link target."), frappe.PermissionError)
 	args = frappe.parse_json(filters) if isinstance(filters, str) else (filters or {})
@@ -29,10 +29,6 @@ def scoped_link(doctype, txt, searchfield, start, page_len, filters):
 		if not values:
 			return []
 		query_filters["name"] = ["in", sorted(set(values))]
-	elif doctype == "Preparation Area":
-		query_filters["store"] = ["in", store_names]
-		if args.get("kds_only"):
-			query_filters["has_kds"] = 1
 	elif doctype == "POS Profile":
 		query_filters = {"disabled": 0, "company": ["in", sorted({row.company for row in stores if row.company})]}
 	if txt:

@@ -15,7 +15,7 @@
 | Data | Default behavior |
 | --- | --- |
 | Company, accounts, products, menus, prices and store configuration | The Master publishes shared definitions to Slaves. |
-| Operational and financial documents | A Slave sends its branch’s activity to the Master, including POS orders, reservations and the ERPNext transactions covered by policy. |
+| Operational and financial documents | A Slave sends its branch’s activity to the Master, including POS orders and the ERPNext transactions covered by policy. |
 | Customer, Contact, Address, Customer Group and Industry Type | Both peers can create and update these shared records. |
 | Ledger rows, approval challenges, print jobs and the RMS local sync journal | Ledgers derive from their source transactions. Challenges, jobs and the journal stay local. |
 
@@ -28,10 +28,10 @@ RMS seeds defaults during installation and migration. A connected site can have 
 ## POS and back office
 
 - **Store selection** combines user assignments with branch ownership. The Master excludes Slave-operated Stores and their replicated sessions from local till checks. A Slave operates its paired Store. [Branch selection tests](../rms/api/test_pos_branch_selection.py)
-- **Orders and payment.** Order IDs use the Store code, local creation date and a daily sequence. Item-based guest checks can settle and print separately. The order stays open for unpaid checks. The Restaurant Brand controls rounding of the payable total. [Order naming](../rms/order_naming.py) · [Guest checks and checkout](../rms/api/pos.py) · [Rounding](../rms/pos_rounding.py)
+- **Sales and payment.** The register saves a held cart as a draft POS Invoice and submits it on payment. POS Order is kept as read-only history. The Restaurant Brand controls rounding of the payable total. [Checkout](../rms/api/retail_invoice.py) · [Rounding](../rms/pos_rounding.py)
 - **Menu configuration.** A Selling Product can override a shared modifier group’s selection requirements for that product. Check its configuration when a choice is required on one item and optional on another. [Selling Product validation](../rms/rms/doctype/selling_product/selling_product.py)
-- **Approvals.** Discount, void, return and expense workflows depend on the operation and the operator’s permissions. Check the server-side approval flow when changing cashier controls. [Approval logic](../rms/pos_operation_approval.py) · [POS API](../rms/api/pos.py)
-- **Management and reporting.** Use the shipped workspace and report definitions for current navigation and calculations. Demo menus and prices come from an explicitly invoked seed that takes an image manifest. [Management workspace](../rms/rms/workspace/management/management.json) · [Reports](../rms/rms/report) · [Demo seed](../rms/demo.py)
+- **Approvals.** Discount, return and expense workflows depend on the operation and the operator’s permissions. Check the server-side approval flow when changing cashier controls. [Approval logic](../rms/pos_operation_approval.py) · [POS API](../rms/api/pos.py)
+- **Management and reporting.** Use the shipped workspace and report definitions for current navigation and calculations. [Management workspace](../rms/rms/workspace/management/management.json) · [Reports](../rms/rms/report)
 
 ## Retail POS design rules
 
@@ -51,7 +51,7 @@ To add a setting, add one entry to a section's `items` in `Settings` (`RegisterT
 
 ## Thermal printing
 
-Register each receipt or kitchen queue in **Network Printer Settings**. Enter the CUPS server address in **Server IP**, enter its **Port** (normally 631), then select the queue from **Printer Name**. Configure the physical printer’s IP when adding its queue on the CUPS server. Install the CUPS development headers (on Ubuntu, `libcups2-dev`) before installing the bench dependencies. RMS submits rendered ESC/POS receipts through PyCUPS to a queue configured for raw data.
+Register each receipt printer queue in **Network Printer Settings**. Enter the CUPS server address in **Server IP**, enter its **Port** (normally 631), then select the queue from **Printer Name**. Configure the physical printer’s IP when adding its queue on the CUPS server. Install the CUPS development headers (on Ubuntu, `libcups2-dev`) before installing the bench dependencies. RMS submits rendered ESC/POS receipts through PyCUPS to a queue configured for raw data.
 
 On the branch bench, merge the following entry into the existing `workers` object in `sites/common_site_config.json`.
 
@@ -64,7 +64,7 @@ On the branch bench, merge the following entry into the existing `workers` objec
 
 From the branch bench directory, supervise two `bench rms-print-worker` processes and one `bench rms-checkout-worker` process. The print workers preload the renderer. The checkout worker adds 5 to Frappe's normal process niceness on Linux, giving the print workers higher CPU priority when they compete for CPU time. Bind general-purpose workers to `short,default,long` so the dedicated workers handle `rms_print` and `rms_checkout`. On a Supervisor-managed bench, apply these commands in the worker configuration. Restart the workers after upgrading RMS or the rendering libraries. Keep the Frappe scheduler enabled to recover committed jobs after a worker interruption. Keep the database and workers on a host with private connectivity to the printer. Install DejaVu Sans regular/bold and Pillow with RAQM support. Run `bench --site SITE migrate` and build the retail client with `npm --prefix retail_pos run build` from the RMS application directory. [Frappe custom queues](https://docs.frappe.io/framework/user/en/api/background_jobs)
 
-Choose **Receipt Printer** on the POS Profile. **Print Receipt After Payment** enables automatic receipt printing. F4 opens the next cart immediately. For F4 and automatic receipts using a CUPS queue, the register queues printing and invoice saving together. For browser printing with F4, the cashier selects **Print receipt** to continue checkout through the browser print dialog. The restaurant payment workflow dispatches its receipt after payment. Set **Has Printer** and **Printer** on each Preparation Area that sends kitchen tickets. Use the same device for both roles when they share a printer. Reload open registers after changing their printer assignment.
+Choose **Receipt Printer** on the POS Profile. **Print Receipt After Payment** enables automatic receipt printing. F4 opens the next cart immediately. For F4 and automatic receipts using a CUPS queue, the register queues printing and invoice saving together. For browser printing with F4, the cashier selects **Print receipt** to continue checkout through the browser print dialog. Reload open registers after changing their printer assignment.
 
 Select an enabled POS Invoice HTML/Jinja format in **POS Profile → Print Format**. An empty selection uses **RMS XP80 Thermal Receipt**. Edit the selected **Print Format** to change the HTML/Jinja or Custom CSS for POS sale and return receipts. The supplied template uses the image from Letter Head **we**. Set **Receipt bottom spacing (mm)** on the selected Print Format to add blank paper before the cut. Saving affects newly requested originals. Each job preserves its rendered content and logo for retries and copies.
 
@@ -101,7 +101,7 @@ Set these up on the Master. They stream to the Store's Slave.
 3. Give each cashier who works at the same time a separate POS Profile under **POS User → Assigned Stores**. The Slave cannot create one automatically.
 4. Save, copy each device link and bookmark it on that computer. Links use the connected Slave's address.
 
-Once a Store has a device with a drawer, shifts open only from a device link, and `/retail-pos` without a link ID shows a message instead of the register. It stays open for cashiers who also work in a Store without drawers. This also applies to the restaurant Point of Sale page in Desk. A cashier with an open shift cannot sell from another device. Shifts opened before the devices were added continue on the old accounts until they close.
+Once a Store has a device with a drawer, shifts open only from a device link, and `/retail-pos` without a link ID shows a message instead of the register. It stays open for cashiers who also work in a Store without drawers. The Point of Sale page in Desk opens the register. A cashier with an open shift cannot sell from another device. Shifts opened before the devices were added continue on the old accounts until they close.
 
 The first shift on a drawer takes its opening cash from the main safe. Later shifts start from the cash left at the last close. At close, the cashier counts the cash and enters the amount handed to the main safe. A count difference posts to **Cashier Short and Over**.
 

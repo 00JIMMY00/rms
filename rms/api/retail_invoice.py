@@ -13,7 +13,6 @@ from rms.api import pos, retail_credit, retail_inventory, retail_loyalty, retail
 from rms.api.retail_register import current_session
 from rms.api.retail_documents import posting_date
 from rms.rms.doctype.pos_order.pos_order import SalePricing
-from rms.reservation_payments import DEPOSIT_METHOD
 from rms.snapshots import parse_json_rows
 from rms.stock import create_material_issue
 from rms.taxes import prevent_pos_item_price_autoinsert
@@ -116,7 +115,6 @@ def price(cart, session, *, review=False):
 		payments=[],
 		flags=frappe._dict(),
 		status="Draft",
-		dining_table=None,
 		sales_taxes_and_charges_template=template,
 		discount_type=discount.get("type"),
 		discount_value=discount.get("value"),
@@ -236,7 +234,7 @@ def _checkout_tender(model, invoice, profile, session, snapshot, rows, total, ch
 		credit_due_date = max(nowdate(), str(terms_date))
 	if credit_due_date and model.pricing_context.currency != model.pricing_context.base_currency:
 		frappe.throw(_("Use company currency for an on-account sale."))
-	allowed = {r.mode_of_payment for r in session.payments} - {DEPOSIT_METHOD}
+	allowed = {r.mode_of_payment for r in session.payments}
 	if len({r.get("mode_of_payment") for r in rows}) != len(rows):
 		frappe.throw(_("Enter one amount per payment method."))
 	if any(
@@ -277,7 +275,7 @@ def prepare_checkout_receipt(cart: dict, payment_method=None, expected_quote=Non
 		pos.require_pos_action("can_reprint_receipts")
 	if cart.get("receiptlessReturn") or not cart.get("lines"):
 		frappe.throw(_("Choose a sale with at least one item."))
-	if payments is None and (payment_method == DEPOSIT_METHOD or payment_method not in {row.mode_of_payment for row in session.payments}):
+	if payments is None and payment_method not in {row.mode_of_payment for row in session.payments}:
 		frappe.throw(_("Choose a valid session tender."))
 	cart_key = retail_credit.operation_id(cart.get("client_id"))
 	# Serialize duplicate requests from this shift before looking up the saved slip.
@@ -570,7 +568,7 @@ def save(
 	checkout = payments is not None or fast_checkout
 	session = current_session(cart["store"])
 	if fast_checkout and fast_payment_method not in {
-		row.mode_of_payment for row in session.payments if row.mode_of_payment != DEPOSIT_METHOD
+		row.mode_of_payment for row in session.payments
 	}:
 		frappe.throw(_("Choose a valid session tender."))
 	print_requested = checkout and bool(cint(print_receipt))

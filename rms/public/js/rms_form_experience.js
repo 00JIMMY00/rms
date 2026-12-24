@@ -33,18 +33,6 @@
       "Build a menu",
       "Choose its brand, then add categories in the order you want customers and cashiers to see them.",
     ],
-    "Dining Area": [
-      "Dining layout",
-      "Choose the store, then optionally limit this area to one of its brands.",
-    ],
-    "Dining Table": [
-      "Table setup",
-      "Choose the store and dining area, then set the table capacity.",
-    ],
-    "Preparation Area": [
-      "Kitchen and preparation",
-      "Choose the store and enable the kitchen display, printing, or both.",
-    ],
     "Order Type": [
       "Order behavior",
       "Choose the information this order type needs, then map its accounts by company.",
@@ -63,7 +51,7 @@
     ],
     "POS Order": [
       "Order record",
-      "Review items, totals and payments here. Manage the order from the cashier screen.",
+      "Review the items, totals and payments saved on this order.",
     ],
     "POS Return": [
       "Return review",
@@ -72,10 +60,6 @@
     "Shift Expense": [
       "Expense review",
       "Review the expense, its resolved accounts and approval status. Cashiers create requests from POS.",
-    ],
-    "Kitchen Ticket": [
-      "Kitchen progress",
-      "Track preparation and cancellation notices. Kitchen actions are performed from the kitchen display.",
     ],
     "Waste Entry": [
       "Stock write-off",
@@ -104,17 +88,10 @@
   });
   const rowDoc = (cdt, cdn) => window.locals?.[cdt]?.[cdn] || {};
   function setupQueries(frm) {
-    const single = (name, getter) => {
-      if (frm.fields_dict[name]) frm.set_query(name, getter);
-    };
     const child = (table, name, getter) => {
       if (frm.fields_dict[table]) frm.set_query(name, table, getter);
     };
     const dt = frm.doctype;
-    if (dt === "Dining Area")
-      single("restaurant_brand", () =>
-        query("Restaurant Brand", [frm.doc.store])
-      );
     if (dt === "POS User") {
       const stores = () => (frm.doc.stores || []).map((row) => row.store);
       child("stores", "pos_profile", (_, cdt, cdn) =>
@@ -125,9 +102,6 @@
       );
       child("allowed_order_types", "order_type", () =>
         query("Order Type", stores())
-      );
-      child("allowed_preparation_areas", "preparation_area", () =>
-        query("Preparation Area", stores(), { kds_only: 1 })
       );
     }
     if (dt === "Selling Product") {
@@ -264,12 +238,7 @@
       "maintain_stock",
       "allow_collapse",
       "allow_multiple_selections",
-      "has_printer",
-      "has_kds",
-      "print_method",
       "is_group",
-      "can_access_kitchen",
-      "can_void_items",
       "can_request_returns",
       "can_apply_manual_discount",
       "status",

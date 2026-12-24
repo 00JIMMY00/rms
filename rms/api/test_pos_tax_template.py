@@ -4,7 +4,7 @@ from unittest.mock import Mock
 from unittest.mock import patch
 
 import frappe
-from rms.api.pos import _apply_order_discount, _apply_order_tax_template
+from rms.taxes import apply_order_discount as _apply_order_discount, apply_order_tax_template as _apply_order_tax_template
 import rms.taxes as rms_taxes
 from rms.taxes import prevent_pos_item_price_autoinsert
 

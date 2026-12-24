@@ -14,35 +14,9 @@ def line(text, style="body", value=""):
 	return [style, str(text or ""), str(value)]
 
 
-def kitchen_lines(job):
-	area = (
-		frappe.db.get_value("Preparation Area", job.preparation_area, "title")
-		if job.preparation_area
-		else None
-	)
-	rows = [line(area or job.store, "heading")]
-	if job.document_type != "Kitchen Ticket":
-		return rows + [line(job.document_name), line(job.payload or "")]
-	ticket = frappe.get_doc("Kitchen Ticket", job.document_name)
-	order = frappe.get_doc("POS Order", ticket.pos_order)
-	rows.extend(
-		[
-			line(order.dining_table or order.order_type, "heading"),
-			line(order.name),
-			line(ticket.name, "small"),
-		]
-	)
-	if (job.payload or "").startswith("CANCEL") or ticket.status == "Cancelled":
-		rows.append(line("إلغاء / CANCELLATION", "heading"))
-	if (job.payload or "").startswith("CANCEL "):
-		return rows + [line(job.payload)]
-	for item in ticket.items:
-		title = frappe.db.get_value("Selling Product", item.selling_product, "title")
-		rows.append(line(f"{item.qty:g} × {title or item.selling_product}", "item"))
-		for note in (item.modifier_summary, item.notes):
-			if note:
-				rows.append(line(note, "small"))
-	return rows
+def source_lines(job):
+	"""Printable lines for a job queued without a saved slip."""
+	return [line(job.store, "heading"), line(job.document_name), line(job.payload or "")]
 
 
 @lru_cache(maxsize=12)

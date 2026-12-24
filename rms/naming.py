@@ -5,9 +5,9 @@ from frappe.utils import cstr
 
 
 TITLE_MASTERS = (
-	"Dining Area", "Store", "Product Category", "Selling Product", "Restaurant Brand",
-	"Dining Table", "Order Type", "Store Menu", "Modifier Group",
-	"Preparation Area", "Expense Category", "Treasury",
+	"Store", "Product Category", "Selling Product", "Restaurant Brand",
+	"Order Type", "Store Menu", "Modifier Group",
+	"Expense Category", "Treasury",
 )
 
 

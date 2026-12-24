@@ -8,7 +8,7 @@ from frappe.utils import now_datetime
 
 
 PRINT_JOB_FIELDS = [
-	"name", "store", "preparation_area", "print_device", "status", "document_type",
+	"name", "store", "print_device", "status", "document_type",
 	"document_name", "attempt_count", "last_error", "queued_at", "printed_at", "next_attempt_at", "format_version",
 	"destination_printer", "delivery_channel", "delivery_phase", "spool_job_id",
 ]
@@ -160,38 +160,12 @@ def process_print_job(print_job_name):
 
 
 def render_ticket(job):
-	if job.document_type != "Kitchen Ticket":
-		try:
-			data = json.loads(job.payload or "{}")
-			return f"RMS PRINT JOB\n{data}\n".encode("utf-8")
-		except Exception:
-			return (job.payload or "").encode("utf-8")
-	if (job.payload or "").startswith("CANCEL "):
-		ticket = frappe.get_doc("Kitchen Ticket", job.document_name)
-		order = frappe.get_doc("POS Order", ticket.pos_order)
-		store = frappe.db.get_value("Store", job.store, "title") or job.store
-		area = frappe.db.get_value("Preparation Area", job.preparation_area, "title") or job.preparation_area
-		order_context = f"{order.order_type} · {order.dining_table}" if order.dining_table else order.order_type
-		return "\n".join(["\x1b@", "\x1ba\x01", store, area, f"Order {order.name}", order_context,
-			"*** ITEM CANCELLATION ***",
-			job.payload, "\x1ba\x00", "\n\n\x1dV\x00"]).encode("utf-8")
-
-	ticket = frappe.get_doc("Kitchen Ticket", job.document_name)
-	order = frappe.get_doc("POS Order", ticket.pos_order)
-	store = frappe.db.get_value("Store", ticket.store, "title") or ticket.store
-	area = frappe.db.get_value("Preparation Area", ticket.preparation_area, "title") or ticket.preparation_area
-	lines = ["\x1b@", "\x1ba\x01", store, area, f"Ticket {ticket.name}", f"Order {order.name}", "\x1ba\x00", "-" * 32]
-	if ticket.status == "Cancelled":
-		lines.insert(4, "*** CANCELLED ***")
-	for row in ticket.items:
-		name = frappe.db.get_value("Selling Product", row.selling_product, "title") or row.selling_product
-		lines.append(f"{row.qty:g} x {name}")
-		if row.modifier_summary:
-			lines.extend(f"  + {value}" for value in row.modifier_summary.splitlines())
-		if row.notes:
-			lines.append(f"  {row.notes}")
-	lines.extend(["-" * 32, "\n\n\x1dV\x00"])
-	return "\n".join(lines).encode("utf-8")
+	"""Bytes for a job saved before printable content was frozen with it."""
+	try:
+		data = json.loads(job.payload or "{}")
+		return f"RMS PRINT JOB\n{data}\n".encode("utf-8")
+	except Exception:
+		return (job.payload or "").encode("utf-8")
 
 
 class CupsConnectionError(ConnectionError):

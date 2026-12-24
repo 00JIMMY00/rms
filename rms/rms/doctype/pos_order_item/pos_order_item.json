@@ -17,9 +17,7 @@
     "recipe_snapshot",
     "modifiers",
     "warehouse",
-    "preparation_area",
-    "notes",
-    "sent_to_kitchen"
+    "notes"
   ],
   "fields": [
     {
@@ -127,25 +125,9 @@
       "read_only": 1
     },
     {
-      "fieldname": "preparation_area",
-      "fieldtype": "Link",
-      "label": "Preparation Area",
-      "options": "Preparation Area",
-      "link_filters": "[[\"Preparation Area\",\"store\",\"=\",\"eval:parent.store\"],[\"Preparation Area\",\"enabled\",\"=\",\"1\"]]",
-      "read_only": 1
-    },
-    {
       "fieldname": "notes",
       "fieldtype": "Small Text",
       "label": "Notes"
-    },
-    {
-      "fieldname": "sent_to_kitchen",
-      "fieldtype": "Check",
-      "label": "Confirmed to Preparation",
-      "default": "0",
-      "hidden": 1,
-      "read_only": 1
     }
   ],
   "permissions": [],

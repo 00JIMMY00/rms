@@ -31,7 +31,7 @@ class TestRMSStreamingPayload(unittest.TestCase):
 			"default_store_company": "Nile Table Hospitality",
 			"owner": "mariam.elsayed.demo@example.com",
 			"selling_prices": [{
-				"store": "Zamalek Riverside Kitchen",
+				"store": "Zamalek Riverside Store",
 				"order_type": "Dine In",
 				"restaurant_brand": "Bayt El Nile",
 				"selling_price": 128,
@@ -63,7 +63,7 @@ class TestRMSStreamingPayload(unittest.TestCase):
 				"enabled": 1,
 				"selling_price": 128,
 				"selling_prices": [{
-					"store": "Zamalek Riverside Kitchen",
+					"store": "Zamalek Riverside Store",
 					"order_type": "Dine In",
 					"restaurant_brand": "Bayt El Nile",
 					"selling_price": 128,

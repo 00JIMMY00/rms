@@ -31,7 +31,7 @@ def guard_request():
 			method = path[len(prefix) :]
 			break
 	if (
-		method.startswith(("rms.api.", "rms.expenses.", "rms.reservation_payments."))
+		method.startswith(("rms.api.", "rms.expenses."))
 		and method != "rms.api.pos.get_pos_user_role_summary"
 	):
 		profile()

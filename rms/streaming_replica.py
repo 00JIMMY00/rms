@@ -76,35 +76,9 @@ def validate(doc):
 		validate_session(doc, store)
 	elif doc.doctype == "POS Order":
 		validate_order(doc, store)
-	elif doc.doctype == "Kitchen Ticket":
-		order = linked("POS Order", doc.pos_order)
-		same(order.store, doc.store)
-		area = linked("Preparation Area", doc.preparation_area)
-		same(area.store, doc.store)
-		doc.validate_items()
 	elif doc.doctype == "Shift Expense":
 		number(doc.amount, positive=True)
 		if doc.status == "Posted":
-			journal = linked("Journal Entry", doc.journal_entry)
-			same(journal.company, store.company)
-			same(journal.docstatus, 1)
-			money(journal.total_debit, doc.amount)
-	elif doc.doctype == "Reservation Payment":
-		from rms.reservation_payments import DEPOSIT_METHOD
-		number(doc.amount, positive=True)
-		booking = linked("Table Reservation", doc.reservation)
-		same(booking.store, doc.store)
-		require(doc.kind in ("Receive", "Refund", "Apply"), "Invalid reservation payment transaction.")
-		if doc.kind == "Apply":
-			invoice = linked("POS Invoice", doc.pos_invoice)
-			order = linked("POS Order", doc.pos_order)
-			same(invoice.company, store.company)
-			same(invoice.docstatus, 1)
-			same(order.store, doc.store)
-			same(doc.mode_of_payment, DEPOSIT_METHOD)
-			require(sum(flt(p.amount) for p in invoice.payments if p.mode_of_payment == DEPOSIT_METHOD) >= flt(doc.amount),
-				"The invoice does not include this reservation deposit.")
-		else:
 			journal = linked("Journal Entry", doc.journal_entry)
 			same(journal.company, store.company)
 			same(journal.docstatus, 1)
@@ -199,17 +173,10 @@ def validate_order(doc, store):
 	for field in ("subtotal", "discount_amount", "tax_total", "grand_total"):
 		number(doc.get(field))
 	if doc.status == "Paid":
-		invoices = {
-			row.pos_invoice
-			for row in doc.guest_checks
-			if row.status == "Paid" and row.pos_invoice
-		}
-		invoices = invoices or {doc.pos_invoice}
-		for name in invoices:
-			invoice = linked("POS Invoice", name)
-			same(invoice.company, store.company)
-			same(invoice.docstatus, 1)
-			same(invoice.customer, doc.customer)
+		invoice = linked("POS Invoice", doc.pos_invoice)
+		same(invoice.company, store.company)
+		same(invoice.docstatus, 1)
+		same(invoice.customer, doc.customer)
 		doc.validate_payment_state()
 		doc.validate_terminal_state()
 	previous = doc.get_doc_before_save()

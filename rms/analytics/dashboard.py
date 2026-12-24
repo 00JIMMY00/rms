@@ -115,8 +115,6 @@ def get_chart(chart_name=None, chart=None, filters=None, from_date=None, to_date
 		if any("revenue" in r for r in rows)
 		else "printed"
 		if key == "printing"
-		else "prep_minutes"
-		if key == "kitchen"
 		else "balance_value"
 	)
 	return build_chart(rows, measure)["data"]

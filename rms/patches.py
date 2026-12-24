@@ -1,24 +1,6 @@
 import frappe
 
 
-def backfill_pos_order_item_confirmation_from_kitchen_tickets():
-	"""Backfill line confirmation once, using the kitchen ticket as evidence."""
-	if not frappe.db.has_column("POS Order Item", "sent_to_kitchen"):
-		return
-	if not frappe.db.table_exists("Kitchen Ticket Item"):
-		return
-
-	frappe.db.sql("""
-		UPDATE `tabPOS Order Item` poi
-		SET sent_to_kitchen = EXISTS (
-			SELECT 1
-			FROM `tabKitchen Ticket Item` kti
-			WHERE kti.pos_order_item = poi.name
-		)
-		WHERE poi.parenttype = 'POS Order'
-	""")
-
-
 def enable_negative_stock_by_default():
 	"""Enable per-item negative stock and make it the default for new items."""
 	if frappe.db.has_column("Item", "allow_negative_stock"):
@@ -48,7 +30,7 @@ def initialize_pos_operation_permissions():
 	"""Preserve direct manager actions once; later checkbox changes stay authoritative."""
 	for row in frappe.get_all('POS User',fields=['name','user']):
 		manager=bool(set(frappe.get_roles(row.user)) & {'POS Manager','System Manager'})
-		frappe.db.set_value('POS User',row.name,dict(can_void_items=int(manager),can_void_waste=int(manager),can_return_waste=int(manager)),update_modified=False)
+		frappe.db.set_value('POS User',row.name,dict(can_return_waste=int(manager)),update_modified=False)
 
 
 def migrate_product_modifier_limits():

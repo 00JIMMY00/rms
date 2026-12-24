@@ -93,8 +93,6 @@ class Context:
 		self.scopes = (
 			{} if erp_scope else {key: get_pos_user_scope_values(key) for key in ("brand", "order_type")}
 		)
-		if spec["family"] == "kitchen":
-			self.scopes["preparation_area"] = get_pos_user_scope_values("preparation_area")
 		for scope_name, permitted in self.scopes.items():
 			selected = names(self.filters.get(scope_name))
 			if permitted and selected and not set(selected) <= set(permitted):
@@ -241,14 +239,11 @@ class Context:
 			"inspection": "Quality Inspection",
 			"account": "Account",
 			"cost_center": "Cost Center",
-			"preparation_area": "Preparation Area",
 			"print_device": "Network Printer Settings",
 			"workstation": "Workstation",
 			"operation": "Operation",
 			"inspected_by": "User",
 			"order_name": "POS Order",
-			"dining_area": "Dining Area",
-			"dining_table": "Dining Table",
 		}
 		present = set().union(*(set(r) for r in rows))
 		columns = [
@@ -268,8 +263,6 @@ class Context:
 			("product", "product"),
 			("customer", "customer"),
 			("cashier", "cashier"),
-			("dining_area", "dining_area"),
-			("dining_table", "dining_table"),
 		]:
 			selected = names(self.filters.get(filter_name))
 			if selected and row.get(data_name) not in selected:

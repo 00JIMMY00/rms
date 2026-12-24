@@ -319,96 +319,31 @@ export function ProductDialog({
   );
 }
 
-interface Table {
-  name: string;
-  title: string;
-  dining_area: string;
-  dining_area_title: string;
-  occupied: boolean;
-}
-export function MetadataDialog({
+export function ReferenceDialog({
   order,
-  requireTable,
-  requireReference,
   lang,
   onClose,
   onSave,
 }: DialogProps & {
   order: OrderDraft;
-  requireTable: boolean;
-  requireReference: boolean;
   onSave: (draft: OrderDraft) => void;
 }) {
   const t = translator(lang);
-  const [tables, setTables] = useState<Table[]>([]);
-  const [table, setTable] = useState(order.dining_table || "");
   const [ref, setRef] = useState(order.external_reference || "");
-  const [error, setError] = useState("");
-  const [retry, setRetry] = useState(0);
-  useEffect(() => {
-    if (!requireTable) return;
-    let alive = true;
-    setError("");
-    rpc<Table[]>("get_tables", { store: order.store })
-      .then((rows) => {
-        if (alive) setTables(rows);
-      })
-      .catch((e) => {
-        if (alive) setError(message(e));
-      });
-    return () => {
-      alive = false;
-    };
-  }, [requireTable, order.store, retry]);
   return (
     <OrderModal title={t("Order details", "بيانات الطلب")} onClose={onClose}>
       <form
         class="modal-body order-fields"
         onSubmit={(e) => {
           e.preventDefault();
-          onSave({
-            ...order,
-            external_reference: ref.trim(),
-            dining_table: table,
-            dining_area: tables.find((row) => row.name === table)?.dining_area || order.dining_area,
-          });
+          onSave({ ...order, external_reference: ref.trim() });
         }}
       >
-        {requireTable && (
-          <label>
-            {t("Dining table", "الطاولة")}
-            <select
-              class="input"
-              required
-              value={table}
-              onChange={(e) => setTable(e.currentTarget.value)}
-            >
-              <option value="">{t("Choose a table", "اختر طاولة")}</option>
-              {tables.map((row) => (
-                <option value={row.name} key={row.name}>
-                  {row.dining_area_title} · {row.title}
-                  {row.occupied ? ` · ${t("Occupied", "مشغولة")}` : ""}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        {requireReference && (
-          <label>
-            {t("External reference", "المرجع الخارجي")}
-            <input class="input" required value={ref} onInput={(e) => setRef(e.currentTarget.value)} />
-          </label>
-        )}
-        <ErrorText error={error} />
-        {error && (
-          <button class="button secondary" type="button" onClick={() => setRetry(retry + 1)}>
-            {t("Retry", "إعادة المحاولة")}
-          </button>
-        )}
-        <button
-          class="button primary"
-          disabled={(requireTable && !table) || (requireReference && !ref.trim())}
-        >
+        <label>
+          {t("External reference", "المرجع الخارجي")}
+          <input class="input" required value={ref} onInput={(e) => setRef(e.currentTarget.value)} />
+        </label>
+        <button class="button primary" disabled={!ref.trim()}>
           {t("Continue", "متابعة")}
         </button>
       </form>

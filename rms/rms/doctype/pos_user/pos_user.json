@@ -47,8 +47,6 @@
     "can_return_waste",
     "can_return_without_invoice",
     "rms_column_returns_section_1",
-    "can_void_items",
-    "can_void_waste",
     "purchasing_section",
     "can_payout",
     "rms_column_purchasing_section_1",
@@ -56,22 +54,10 @@
     "purchase_payment_methods",
     "orders_section",
     "can_view_open_orders",
-    "can_edit_open_orders",
     "can_cancel_orders",
     "rms_column_orders_section_1",
-    "can_view_tables",
-    "can_transfer_tables",
-    "can_split_orders",
-    "can_merge_orders",
-    "kitchen_section",
-    "can_access_kitchen",
-    "can_prepare_orders",
-    "rms_column_kitchen_section_1",
-    "can_pick_orders",
-    "can_acknowledge_cancellations",
     "scope_section",
     "allowed_brands",
-    "allowed_preparation_areas",
     "rms_column_scope_section_1",
     "allowed_order_types",
     "credentials_tab",
@@ -288,7 +274,7 @@
     {
       "fieldname": "returns_section",
       "fieldtype": "Section Break",
-      "label": "Returns and voids"
+      "label": "Returns"
     },
     {
       "fieldname": "can_request_returns",
@@ -314,21 +300,6 @@
     {
       "fieldname": "rms_column_returns_section_1",
       "fieldtype": "Column Break"
-    },
-    {
-      "fieldname": "can_void_items",
-      "fieldtype": "Check",
-      "label": "Void Confirmed Items Without Approval",
-      "default": "0",
-      "description": "If disabled, this operation requires a different authorized manager’s fixed password or one-time code."
-    },
-    {
-      "fieldname": "can_void_waste",
-      "fieldtype": "Check",
-      "label": "Void Items as Waste Without Approval",
-      "default": "0",
-      "description": "If disabled, this operation requires a different authorized manager’s fixed password or one-time code.",
-      "depends_on": "eval:doc.can_void_items"
     },
     {
       "fieldname": "purchasing_section",
@@ -362,20 +333,13 @@
     {
       "fieldname": "orders_section",
       "fieldtype": "Section Break",
-      "label": "Open orders and tables"
+      "label": "Open orders"
     },
     {
       "fieldname": "can_view_open_orders",
       "fieldtype": "Check",
       "label": "View Open Orders",
       "default": "1"
-    },
-    {
-      "fieldname": "can_edit_open_orders",
-      "fieldtype": "Check",
-      "label": "Add Items to Other Cashiers’ Open Orders",
-      "default": "1",
-      "description": "Allows adding items and confirming them for preparation. The cashier who opened the order remains responsible for payment, cancellation and session accounting."
     },
     {
       "fieldname": "can_cancel_orders",
@@ -388,71 +352,9 @@
       "fieldtype": "Column Break"
     },
     {
-      "fieldname": "can_view_tables",
-      "fieldtype": "Check",
-      "label": "View Dining Tables",
-      "default": "1",
-      "in_list_view": 0
-    },
-    {
-      "fieldname": "can_transfer_tables",
-      "fieldtype": "Check",
-      "label": "Transfer Orders Between Tables",
-      "default": "1"
-    },
-    {
-      "fieldname": "can_split_orders",
-      "fieldtype": "Check",
-      "label": "Split Table Checks",
-      "default": "1"
-    },
-    {
-      "fieldname": "can_merge_orders",
-      "fieldtype": "Check",
-      "label": "Merge Draft Orders",
-      "default": "1"
-    },
-    {
-      "fieldname": "kitchen_section",
-      "fieldtype": "Section Break",
-      "label": "Kitchen"
-    },
-    {
-      "fieldname": "can_access_kitchen",
-      "fieldtype": "Check",
-      "label": "View Kitchen Display",
-      "default": "1",
-      "description": "Also requires a POS Cashier, POS Manager, System Manager, or Kitchen Operator role."
-    },
-    {
-      "fieldname": "can_prepare_orders",
-      "fieldtype": "Check",
-      "label": "Start and Prepare Kitchen Orders",
-      "default": "1",
-      "description": "Restricts kitchen preparation actions. Starting or preparing tickets also requires the Kitchen Operator, POS Manager, or System Manager role."
-    },
-    {
-      "fieldname": "rms_column_kitchen_section_1",
-      "fieldtype": "Column Break"
-    },
-    {
-      "fieldname": "can_pick_orders",
-      "fieldtype": "Check",
-      "label": "Mark Orders Picked Up",
-      "default": "1",
-      "description": "Restricts pickup actions. Marking tickets picked up also requires the Kitchen Operator, POS Manager, or System Manager role."
-    },
-    {
-      "fieldname": "can_acknowledge_cancellations",
-      "fieldtype": "Check",
-      "label": "Acknowledge Kitchen Cancellations",
-      "default": "1",
-      "description": "Restricts cancellation acknowledgement. Acknowledging tickets also requires the Kitchen Operator, POS Manager, or System Manager role."
-    },
-    {
       "fieldname": "scope_section",
       "fieldtype": "Section Break",
-      "label": "Limit to certain brands, order types or kitchens"
+      "label": "Limit to certain brands or order types"
     },
     {
       "fieldname": "allowed_brands",
@@ -460,13 +362,6 @@
       "label": "Allowed Brands",
       "options": "POS User Brand",
       "description": "Leave empty to allow all Brands available in the assigned Stores."
-    },
-    {
-      "fieldname": "allowed_preparation_areas",
-      "fieldtype": "Table",
-      "label": "Allowed Preparation Areas",
-      "options": "POS User Preparation Area",
-      "description": "Leave empty to allow all Preparation Areas in the assigned Stores."
     },
     {
       "fieldname": "rms_column_scope_section_1",
@@ -492,7 +387,7 @@
       "fieldname": "discount_approval_password",
       "fieldtype": "Password",
       "label": "Fixed POS Approval Password",
-      "description": "Separate encrypted approval password for discounts, voids and returns. This is not your sign-in password."
+      "description": "Separate encrypted approval password for discounts and returns. This is not your sign-in password."
     },
     {
       "fieldname": "rms_column_credentials_section_1",

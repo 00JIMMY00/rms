@@ -19,12 +19,9 @@ TYPE_CODES = {
 	"Journal Entry": "JV",
 	"Cashier Session": "SES",
 	"POS Order": "ORD",
-	"Kitchen Ticket": "KT",
 	"POS Return": "RET",
 	"Shift Expense": "EXP",
 	"Waste Entry": "WST",
-	"Table Reservation": "RES",
-	"Reservation Payment": "RP",
 }
 
 

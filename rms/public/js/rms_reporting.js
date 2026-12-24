@@ -20,8 +20,6 @@
     order_type: "Order Type",
     customer: "Customer",
     cashier: "Cashier",
-    dining_area: "Dining Area",
-    dining_table: "Dining Table",
     category: "Product Category",
     product: "Selling Product",
     invoice_product: "Invoice and Product",
@@ -153,8 +151,6 @@
           "notes",
           "cancellations",
           "returns",
-          "kitchen",
-          "occupancy",
         ].includes(family)) &&
       family !== "business_day"
     ) {
@@ -166,7 +162,7 @@
     if (
       salesFamilies.has(family) ||
       stat ||
-      ["dormant", "cancellations", "kitchen"].includes(family)
+      ["dormant", "cancellations"].includes(family)
     )
       filters.push(
         link("category", "Product Category", "Product Category"),
@@ -174,7 +170,7 @@
       );
     if (
       salesFamilies.has(family) ||
-      ["notes", "cancellations", "returns", "occupancy"].includes(family)
+      ["notes", "cancellations", "returns"].includes(family)
     )
       filters.push(link("customer", "Customer", "Customer"));
     if (salesFamilies.has(family))
@@ -235,21 +231,6 @@
         ],
         default: "",
       });
-    if (family === "occupancy")
-      filters.push(
-        link("dining_area", "Dining Area", "Dining Area"),
-        link("dining_table", "Dining Table", "Dining Table"),
-        check("working_hours_only", "Use Configured Working Hours")
-      );
-    if (family === "kitchen")
-      filters.push(
-        link("preparation_area", "Preparation Area", "Preparation Area"),
-        {
-          fieldname: "target_minutes",
-          label: __("Analysis Target Minutes"),
-          fieldtype: "Float",
-        }
-      );
     if (family === "printing")
       filters.push(link("print_device", "Printer", "Network Printer Settings"));
     if (stat || family === "dormant")

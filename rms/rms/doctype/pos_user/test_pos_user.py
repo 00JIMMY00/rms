@@ -17,8 +17,8 @@ class TestPOSUser(unittest.TestCase):
 	def test_role_summary_endpoint_returns_sorted_effective_roles_for_selected_user(self):
 		with patch("rms.api.pos.frappe.has_permission", return_value=True), \
 				patch("rms.api.pos.frappe.db.get_value", return_value="cashier@example.com"), \
-				patch("rms.api.pos.frappe.get_roles", return_value=["POS Cashier", "Kitchen Operator", "POS Cashier"]):
-			self.assertEqual(pos_api.get_pos_user_role_summary("cashier@example.com"), "Kitchen Operator, POS Cashier")
+				patch("rms.api.pos.frappe.get_roles", return_value=["POS Cashier", "Accounts User", "POS Cashier"]):
+			self.assertEqual(pos_api.get_pos_user_role_summary("cashier@example.com"), "Accounts User, POS Cashier")
 
 	def test_role_summary_endpoint_requires_pos_user_read_permission(self):
 		with patch("rms.api.pos.frappe.has_permission", return_value=False):
@@ -33,18 +33,12 @@ class TestPOSUser(unittest.TestCase):
 	def test_pos_user_form_has_user_facing_operational_permissions(self):
 		fields = {field.fieldname for field in frappe.get_meta("POS User").fields}
 		self.assertTrue({
-			"can_view_tables", "can_view_open_orders", "can_view_sales_history", "can_view_all_invoices", "can_reprint_receipts",
-			"can_checkout", "can_edit_open_orders", "can_apply_manual_discount", "can_cancel_orders", "can_transfer_tables",
-			"can_split_orders", "can_merge_orders", "can_request_returns", "can_payout", "can_access_kitchen",
-			"can_void_items", "can_void_waste", "can_return_waste",
-			"can_prepare_orders", "can_pick_orders", "can_acknowledge_cancellations", "allowed_brands",
-			"allowed_order_types", "allowed_preparation_areas", "discount_approval_password",
+			"can_view_open_orders", "can_view_sales_history", "can_view_all_invoices", "can_reprint_receipts",
+			"can_checkout", "can_apply_manual_discount", "can_cancel_orders", "can_request_returns", "can_payout",
+			"can_return_waste", "allowed_brands", "allowed_order_types", "discount_approval_password",
 		} <= fields)
 		meta = frappe.get_meta("POS User")
 		self.assertEqual(meta.get_field("discount_approval_password").fieldtype, "Password")
-		for fieldname in ("can_access_kitchen", "can_prepare_orders", "can_pick_orders", "can_acknowledge_cancellations"):
-			with self.subTest(fieldname=fieldname):
-				self.assertIn("Kitchen Operator", meta.get_field(fieldname).description or "")
 
 	def test_every_permission_is_in_the_permissions_tab(self):
 		tab, tabs = None, {}
@@ -53,7 +47,7 @@ class TestPOSUser(unittest.TestCase):
 				tab = field.fieldname
 			tabs[field.fieldname] = tab
 		permissions = {*pos_api.POS_CAPABILITIES, "can_write_off_residual", "can_change_printer", "max_manual_discount_percent",
-			"purchase_payment_methods", "allowed_brands", "allowed_order_types", "allowed_preparation_areas"}
+			"purchase_payment_methods", "allowed_brands", "allowed_order_types"}
 		self.assertEqual({name: tabs.get(name) for name in permissions}, dict.fromkeys(permissions, "permissions_tab"))
 
 	def make_pos_user(self):
@@ -146,9 +140,9 @@ class TestPOSUser(unittest.TestCase):
 	def test_pos_user_displays_roles_from_the_linked_frappe_user(self):
 		user = self.make_pos_user()
 		user.max_manual_discount_percent = 10
-		with patch("frappe.get_roles", return_value=["POS Cashier", "Kitchen Operator"]):
+		with patch("frappe.get_roles", return_value=["POS Cashier", "Accounts User"]):
 			POSUser.validate_permissions(user)
-		self.assertEqual(user.roles_summary, "Kitchen Operator, POS Cashier")
+		self.assertEqual(user.roles_summary, "Accounts User, POS Cashier")
 
 	def test_pos_user_scope_rejects_duplicate_entries(self):
 		user = self.make_pos_user()

@@ -8,7 +8,6 @@ from frappe.utils import flt
 
 from rms import tender_change
 from rms.api import pos
-from rms.reservation_payments import DEPOSIT_METHOD
 
 
 @frappe.whitelist()
@@ -81,7 +80,7 @@ def invoices(store):
 							and not invoice.is_return
 							and not invoice.consolidated_invoice
 							and invoice.name not in returned
-							and any(method != DEPOSIT_METHOD for method in methods[invoice.name])
+							and methods[invoice.name]
 						),
 						"customer_credit": -flt(total) - sum(p["amount"] for p in return_payments[invoice.name]) if invoice.is_return else 0,
 						"party": invoice.customer_name,
@@ -181,7 +180,7 @@ def correctable_invoice(store, invoice_name):
 
 
 def session_methods(session):
-	return [row.mode_of_payment for row in session.payments if row.mode_of_payment != DEPOSIT_METHOD]
+	return [row.mode_of_payment for row in session.payments]
 
 
 @frappe.whitelist()
@@ -193,7 +192,7 @@ def payment_context(store, invoice_name):
 		"payments": [
 			{"name": row.name, "mode_of_payment": row.mode_of_payment, "amount": row.amount}
 			for row in invoice.payments
-			if row.mode_of_payment != DEPOSIT_METHOD and flt(row.amount)
+			if flt(row.amount)
 		],
 		"methods": session_methods(session),
 	}
@@ -208,7 +207,7 @@ def change_payment(store, invoice_name, payments):
 	for change in frappe.parse_json(payments or "[]"):
 		row = rows.get(change.get("name"))
 		method = change.get("mode_of_payment")
-		if not row or row.mode_of_payment == DEPOSIT_METHOD or method not in allowed:
+		if not row or method not in allowed:
 			frappe.throw(_("Choose a valid session tender."))
 		if method != row.mode_of_payment:
 			methods[row.name] = method
@@ -270,7 +269,6 @@ def till_activity(store):
 				filters={
 					"parenttype": "POS Order",
 					"parent": ["in", list(orders)],
-					"mode_of_payment": ["!=", DEPOSIT_METHOD],
 				},
 				fields=["parent", "mode_of_payment", "amount"],
 			):
@@ -302,20 +300,6 @@ def till_activity(store):
 		for row in shift_refund_payments(list(returns)):
 			ret = returns[row.parent]
 			append(ret.name, ret.customer, ret.approved_at, row.mode_of_payment, -row.amount)
-	if pos.get_pos_capabilities().get("can_view_tables"):
-		for row in frappe.get_list(
-			"Reservation Payment",
-			filters={"store": store, "cashier_session": session.name, "kind": ["in", ["Receive", "Refund"]]},
-			fields=["reservation", "creation", "mode_of_payment", "amount", "kind"],
-			limit_page_length=0,
-		):
-			append(
-				row.reservation,
-				row.reservation,
-				row.creation,
-				row.mode_of_payment,
-				row.amount if row.kind == "Receive" else -row.amount,
-			)
 	from rms.api.retail_till import deposit_options
 	return {
 		"deposit_options": deposit_options(session),

@@ -10,7 +10,7 @@ from rms import pos_operation_approval as approval
 
 
 class TestPOSOperationApproval(unittest.TestCase):
-	def context(self, action='Void', waste=0):
+	def context(self, action='Return', waste=0):
 		return dict(action=action, subject='ORDER-1', store='STORE-1', requester='cashier@example.com',
 			version='v1', cashier_session='SESSION-1', payload=dict(items=[dict(item_name='ROW-1', qty=1)],
 				is_waste=waste, comment='بدون ملح', action_reason='REASON-1'))
@@ -42,7 +42,7 @@ class TestPOSOperationApproval(unittest.TestCase):
 		with patch('frappe.db.get_value', return_value=None):
 			self.assertFalse(approval.manager_allowed('manager@example.com', context))
 		with patch('frappe.db.get_value', return_value='manager@example.com'), patch('frappe.get_roles', return_value=['POS Manager']), \
-				patch('rms.api.pos._user_has_store_access', return_value=True), patch('rms.api.pos.get_pos_capabilities', return_value={'can_void_items':False}):
+				patch('rms.api.pos._user_has_store_access', return_value=True), patch('rms.api.pos.get_pos_capabilities', return_value={'can_request_returns':False}):
 			self.assertFalse(approval.manager_allowed('manager@example.com', context))
 
 	def test_wrong_password_attempts_are_rate_limited_outside_the_transaction(self):
@@ -98,7 +98,7 @@ class TestPOSOperationApproval(unittest.TestCase):
 		context['payload']['items'][0]['title'] = '<Rice>'
 		import json
 		doc = frappe._dict(name='APPROVAL-1', operation_payload=json.dumps(context), approver='manager@example.com',
-			requester='cashier@example.com', subject_name='ORDER-1', store='STORE-1', action='POS Void')
+			requester='cashier@example.com', subject_name='ORDER-1', store='STORE-1', action='POS Return')
 		with patch('frappe.db.get_value', return_value='Customer request'), patch('frappe.get_doc') as create:
 			approval._notify_approval_code(doc, '123456')
 		notification = create.call_args.args[0]

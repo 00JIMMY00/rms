@@ -14,7 +14,6 @@ CHARTS = {
 	"RMS Product Leaders": ("products", "Bar", "Selling"),
 	"RMS Category Leaders": ("categories", "Bar", "Selling"),
 	"RMS Cashier Leaders": ("cashiers", "Bar", "Management"),
-	"RMS Table Leaders": ("tables", "Bar", "Selling"),
 	"RMS Order Type Mix": ("order_types", "Bar", "Selling"),
 }
 
@@ -123,7 +122,7 @@ def ensure_analytics():
 			if name == "Management":
 				reports = [
 					REPORTS[k]
-					for k in ["business_day", "stores", "kitchen", "printing", "daily_sales", "margin"]
+					for k in ["business_day", "stores", "printing", "daily_sales", "margin"]
 				]
 			charts = [n for n, d in CHARTS.items() if d[2] == name]
 			if name == "Management":

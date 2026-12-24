@@ -9,7 +9,6 @@ export interface PaymentMethod {
   default?: number;
 }
 export interface OrderType extends Choice {
-  require_table: boolean;
   require_external_reference: boolean;
   tax_template: string;
 }
@@ -118,7 +117,7 @@ export async function bootstrap(store?: string): Promise<Workstation> {
 export function newDraft({ boot, profile }: Workstation, previous?: OrderDraft): OrderDraft {
   const brand = boot.brands?.find((b) => b.is_default) || boot.brands?.[0];
   const type =
-    boot.order_types?.find((o) => !o.require_table && !o.require_external_reference) ||
+    boot.order_types?.find((o) => !o.require_external_reference) ||
     boot.order_types?.[0];
   // getRandomValues also works on local-network registers served over HTTP.
   const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>

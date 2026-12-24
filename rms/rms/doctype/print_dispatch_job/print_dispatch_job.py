@@ -56,10 +56,6 @@ class PrintDispatchJob(Document):
 			frappe.throw(_("Print Dispatch Job requires an Idempotency Key."))
 		if not frappe.db.exists("Network Printer Settings", self.print_device):
 			frappe.throw(_("Choose an existing receipt printer."))
-		if self.preparation_area:
-			area_store = frappe.db.get_value("Preparation Area", self.preparation_area, "store")
-			if area_store != self.store:
-				frappe.throw(_("Preparation Area must belong to the Print Job Store."))
 		if self.document_type or self.document_name or not self.checkout_cart_key:
 			if not self.document_type or not self.document_name:
 				frappe.throw(_("Print Job needs a source document or checkout cart ID."))

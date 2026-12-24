@@ -42,10 +42,6 @@ class POSUser(Document):
 			"allowed_order_types", "order_type", "Order Type",
 			"Store Order Type Tax", "order_type", stores,
 		)
-		self.validate_scope_table(
-			"allowed_preparation_areas", "preparation_area", "Preparation Area",
-			"Preparation Area", "name", stores,
-		)
 
 	def validate_scope_table(self, table_field, link_field, doctype, source_doctype, source_field, stores):
 		rows = self.get(table_field) or []
@@ -54,14 +50,9 @@ class POSUser(Document):
 			frappe.throw(_("An item can only be selected once in {0}.").format(self.meta.get_label(table_field)))
 		if not selected:
 			return
-		if source_doctype == "Preparation Area":
-			available = set(frappe.get_all(source_doctype, filters={
-				"store": ["in", list(stores)], "enabled": 1, "has_kds": 1,
-			}, pluck=source_field))
-		else:
-			available = set(frappe.get_all(source_doctype, filters={
-				"parent": ["in", list(stores)], "parenttype": "Store",
-			}, pluck=source_field))
+		available = set(frappe.get_all(source_doctype, filters={
+			"parent": ["in", list(stores)], "parenttype": "Store",
+		}, pluck=source_field))
 		for value in selected:
 			if not frappe.db.get_value(doctype, {"name": value, "enabled": 1}, "name"):
 				frappe.throw(_("Select enabled {0} records only.").format(doctype))

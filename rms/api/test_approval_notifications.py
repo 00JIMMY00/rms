@@ -13,13 +13,13 @@ class TestApprovalPopup(unittest.TestCase):
 		stack=ExitStack();self.addCleanup(stack.close)
 		self.version=str(now_datetime())
 		self.payload=dict(currency='EGP',total_before=228,total_after=34.2,discount_value=85,discount_type='Percentage',order_modified=self.version,comment='Customer request',items=[])
-		self.doc=frappe._dict(name='APPROVAL-1',action='POS Order Discount',subject_name='ORDER-1',subject_doctype='POS Order',
+		self.doc=frappe._dict(name='APPROVAL-1',action='POS Return',subject_name='POSINV-1',subject_doctype='POS Invoice',
 			store='STORE-1',requester='cashier@example.com',approver='manager@example.com',status='Issued',creation=self.version,
 			expires_at=add_to_date(now_datetime(),minutes=5),code_hash=passlibctx.hash('123456'),operation_payload=json.dumps({'payload':self.payload}),check_permission=Mock())
 		stack.enter_context(patch('rms.api.pos.require_pos_role'))
 		stack.enter_context(patch('frappe.session',frappe._dict(user='manager@example.com')))
 		stack.enter_context(patch('frappe.get_doc',return_value=self.doc))
-		self.value=stack.enter_context(patch('frappe.db.get_value',side_effect=lambda doctype,*args,**kwargs:self.version if doctype=='POS Order' else 'Cashier'))
+		self.value=stack.enter_context(patch('frappe.db.get_value',side_effect=lambda doctype,*args,**kwargs:'Cashier'))
 		self.logs=stack.enter_context(patch('frappe.get_all',return_value=[frappe._dict(name='NOTICE-1',subject='Approval code 123456',title='Approval code 123456')]))
 
 	def test_selected_approver_gets_verified_code_and_original_money_snapshot(self):
@@ -38,10 +38,4 @@ class TestApprovalPopup(unittest.TestCase):
 		result=get_approval_details(challenge_name='APPROVAL-1');self.assertIsNone(result['code']);self.assertEqual(result['status'],'Expired')
 		self.doc.status='Consumed';result=get_approval_details(challenge_name='APPROVAL-1')
 		self.assertIsNone(result['code']);self.assertEqual(result['status'],'Consumed')
-		self.logs.assert_not_called()
-
-	def test_changed_order_hides_code_and_keeps_original_requested_amounts(self):
-		self.value.side_effect=lambda doctype,*args,**kwargs:str(add_to_date(self.version,seconds=1)) if doctype=='POS Order' else 'Cashier'
-		result=get_approval_details(challenge_name='APPROVAL-1')
-		self.assertIsNone(result['code']);self.assertEqual(result['status'],'Changed');self.assertEqual(result['payload']['total_after'],34.2)
 		self.logs.assert_not_called()

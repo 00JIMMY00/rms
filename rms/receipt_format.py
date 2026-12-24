@@ -55,7 +55,7 @@ def _image_data_uri(path, revision):
 	return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
 
 
-def snapshot(invoice, store, cashier, table=None, guest=None, *, checkout_preview=False):
+def snapshot(invoice, store, cashier, *, checkout_preview=False):
 	selected = (
 		frappe.db.get_value("POS Profile", invoice.pos_profile, "print_format")
 		if invoice.pos_profile
@@ -77,8 +77,6 @@ def snapshot(invoice, store, cashier, table=None, guest=None, *, checkout_previe
 		dict(
 			doc=invoice,
 			cashier=cashier,
-			table=table,
-			guest=guest,
 			store_title=frappe.db.get_value("Store", store, "title") or store,
 		),
 	)

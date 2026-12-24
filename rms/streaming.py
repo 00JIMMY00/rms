@@ -12,16 +12,13 @@ SYNC_SCHEMA_VERSION = 1
 # ERPNext transactions are intentionally excluded from this first journal schema.
 SYNC_SCHEMA = {
 	"Store": {
-		"fields": ["title", "store_code", "abbreviation", "enabled", "operating_day_end", "default_preparation_area"],
+		"fields": ["title", "store_code", "abbreviation", "enabled", "operating_day_end"],
 		"children": {
 			"brands": ("Store Brand Assignment", ["restaurant_brand", "is_default", "sequence_id"]),
 			"working_hours": ("Store Working Hour", ["weekday", "from_time", "to_time", "order_type", "enabled"]),
 		},
 	},
-	"Order Type": {"fields": ["title", "enabled", "sequence_id", "delivery_included", "require_table", "require_external_reference"]},
-	"Preparation Area": {"fields": ["title", "store", "enabled", "sequence_id", "has_kds", "has_printer"]},
-	"Dining Area": {"fields": ["title", "store", "restaurant_brand", "enabled", "sequence_id"]},
-	"Dining Table": {"fields": ["title", "store", "dining_area", "capacity", "sequence_id", "enabled"]},
+	"Order Type": {"fields": ["title", "enabled", "sequence_id", "delivery_included", "require_external_reference"]},
 	"Restaurant Brand": {
 		"fields": ["title", "brand_code", "enabled"],
 		"children": {"menus": ("Brand Menu Assignment", ["store_menu", "sequence_id"])},
@@ -30,7 +27,7 @@ SYNC_SCHEMA = {
 		"fields": ["title", "restaurant_brand", "enabled"],
 		"children": {"categories": ("Store Menu Category", ["product_category", "sequence_id"])},
 	},
-	"Product Category": {"fields": ["title", "parent_product_category", "sequence_id", "enabled", "is_group", "item_group", "default_preparation_area"]},
+	"Product Category": {"fields": ["title", "parent_product_category", "sequence_id", "enabled", "is_group", "item_group"]},
 	"Modifier Group": {"fields": ["title", "enabled", "sequence_id", "allow_collapse", "collapsed_by_default", "allow_multiple_selections", "min_selections", "max_selections"]},
 	"Selling Product": {
 		"fields": ["title", "item", "product_category", "uom", "maintain_stock", "enabled", "sequence_id", "is_modifier", "can_be_sold_separately", "has_options", "selling_price", "with_recipe", "default_store"],
@@ -44,7 +41,6 @@ SYNC_SCHEMA = {
 			"store_order_type_exclusions": ("Selling Product Store Order Type Exclusion", ["store", "order_type"]),
 			"modifier_groups": ("Selling Product Modifier Group", ["modifier_group", "selection_requirement", "min_selections", "max_selections", "sequence_id"]),
 			"modifier_options": ("Selling Product Modifier Option", ["modifier_group", "modifier_product", "selling_price", "sequence_id"]),
-			"print_routes": ("Selling Product Print Route", ["store", "preparation_area"]),
 		},
 	},
 }

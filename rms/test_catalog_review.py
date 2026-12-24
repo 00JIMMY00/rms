@@ -1,7 +1,6 @@
 import unittest
 from unittest.mock import patch
 import frappe
-from rms.rms.doctype.selling_product.selling_product import SellingProduct
 
 
 class TestCatalogReview(unittest.TestCase):
@@ -66,7 +65,7 @@ class TestCatalogReview(unittest.TestCase):
 				product.validate_modifiers()
 
 	def test_shared_category_warehouse_does_not_cross_company_boundaries(self):
-		product = frappe.get_doc(dict(doctype="Selling Product", product_category="C", print_routes=[]))
+		product = frappe.get_doc(dict(doctype="Selling Product", product_category="C"))
 		store = frappe._dict(company="COMPANY-A", default_warehouse="STORE-WAREHOUSE")
 		category = frappe._dict(default_warehouse="CATEGORY-WAREHOUSE")
 		for company, group, disabled, expected in [
@@ -85,7 +84,6 @@ class TestCatalogReview(unittest.TestCase):
 				self.assertEqual(product.get_effective_defaults("STORE")["warehouse"], expected)
 
 	def test_order_controller_enforces_the_limits_of_each_product(self):
-		from rms.rms.doctype.pos_order.pos_order import POSOrder
 		from rms.snapshots import serialize_json_rows
 
 		shared = frappe._dict(enabled=1, allow_multiple_selections=0, min_selections=1, max_selections=1)
@@ -111,7 +109,7 @@ class TestCatalogReview(unittest.TestCase):
 					for i in range(1, 5)
 				],
 				resolve_price=lambda *a, **k: {"selling_price": 100, "price_list": "PL"},
-				get_effective_defaults=lambda *a: {"warehouse": None, "preparation_areas": []},
+				get_effective_defaults=lambda *a: {"warehouse": None},
 			)
 
 		products = {"A": product("A", 1, 2), "B": product("B", 0, 3)}
@@ -125,7 +123,7 @@ class TestCatalogReview(unittest.TestCase):
 				store_order_type_exclusions=[],
 				with_recipe=0,
 				maintain_stock=0,
-				get_effective_defaults=lambda *a: {"warehouse": None, "preparation_areas": []},
+				get_effective_defaults=lambda *a: {"warehouse": None},
 			)
 		for name, count, valid in [
 			("A", 0, False),

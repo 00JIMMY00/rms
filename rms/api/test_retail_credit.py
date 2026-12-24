@@ -8,6 +8,7 @@ import frappe
 from frappe.utils import add_days, nowdate
 
 from rms.api import pos, retail_credit, retail_invoice, retail_register
+from rms.pos_rounding import round_pos_payable
 
 
 class TestRefundAllocation(unittest.TestCase):
@@ -68,27 +69,18 @@ class TestRetailCreditCycle(unittest.TestCase):
 		)
 
 	def sale(self, qty, paid):
-		order = pos.save_order(
-			{
-				"store": self.store,
-				"restaurant_brand": "Retail Demo",
-				"order_type": "Demo Counter Sale",
-				"customer": self.customer.name,
-				"items": [{"selling_product": "Demo Bottled Water", "qty": qty}],
-			}
+		cart = dict(
+			client_id=str(uuid4()),
+			store=self.store,
+			brand="Retail Demo",
+			order_type="Demo Counter Sale",
+			customer=self.customer.name,
+			lines=[dict(key="water", product="Demo Bottled Water", qty=qty)],
 		)
-		doc = frappe.get_doc("POS Order", order["name"])
-		if not all(row.sent_to_kitchen for row in doc.items):
-			pos.confirm_order(doc.name)
-			doc.reload()
-		args = {
-			"order_name": doc.name,
-			"expected_modified": str(doc.modified),
-			"credit_due_date": self.due,
-			"payments": [{"mode_of_payment": self.cash, "amount": paid}] if paid else [],
-		}
-		ref = retail_register.settle(**args)["pos_invoice"]
-		self.assertEqual(retail_register.settle(**args)["pos_invoice"], ref)
+		total = float(round_pos_payable(retail_invoice.quote(cart)["total"]))
+		payments = [dict(mode_of_payment=self.cash, amount=paid)] if paid else []
+		ref = retail_invoice.save(cart, payments, self.due, total)["pos_invoice"]
+		self.assertEqual(retail_invoice.save(cart, payments, self.due, total)["pos_invoice"], ref)
 		invoice = frappe.get_doc("POS Invoice", ref)
 		self.assertEqual(
 			str(frappe.db.get_value("Sales Invoice", invoice.consolidated_invoice, "due_date")), self.due
@@ -114,9 +106,7 @@ class TestRetailCreditCycle(unittest.TestCase):
 		return frappe.db.get_value("Sales Invoice", name, "outstanding_amount")
 
 	def test_direct_invoice_hold_partial_charge_and_customer_credit_return(self):
-		from rms.pos_rounding import round_pos_payable
-
-		counts = {dt: frappe.db.count(dt) for dt in ("POS Order", "Kitchen Ticket")}
+		counts = {"POS Order": frappe.db.count("POS Order")}
 		cart = dict(
 			client_id=str(uuid4()),
 			store=self.store,
@@ -154,8 +144,6 @@ class TestRetailCreditCycle(unittest.TestCase):
 
 	def test_unpaid_invoice_assigns_due_date_from_customer_terms(self):
 		from erpnext.accounts.party import get_due_date
-		from rms.pos_rounding import round_pos_payable
-
 		cart = dict(
 			client_id=str(uuid4()), store=self.store, customer=self.customer.name,
 			brand="Retail Demo", order_type="Demo Counter Sale",
@@ -208,8 +196,6 @@ class TestRetailCreditCycle(unittest.TestCase):
 	def test_shift_reconciles_direct_sales_collections_and_refunds(self):
 		from unittest.mock import patch
 		from rms.api import retail_return
-		from rms.pos_rounding import round_pos_payable
-
 		# Isolate a new register period inside the fixture transaction. ERPNext's
 		# consolidation normally commits internally, so suppress commits until rollback.
 		with patch.object(frappe.db, "commit"):
