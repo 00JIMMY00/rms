@@ -1,5 +1,13 @@
 # Progress
 
+## 2026-12-24 — Choose whose invoices a POS user sees
+
+Added **View All Cashiers' Invoices** to POS User, under **View Closed Sales History**. When it is on, the user sees every invoice of the Store in the POS; when it is off, only invoices from their own shifts, current and past. It covers the invoice list, opening a receipt and reprinting, on the server. It replaces the fixed rule that managers saw everything and cashiers only their own. A patch turned it on for existing managers, so nobody's access changed. New POS Users start with it off.
+
+Checked on the development Master in a rolled-back transaction with the branch-ownership guard bypassed: a manager, a cashier and Administrator with the option on and off. The unit suite has the same failures with and without this change. Not opened in a browser.
+
+Remaining: the Slave, where selling happens, needs this code and a migration. The return screens still find any invoice of the Store, because a customer may return a sale made by another cashier.
+
 ## 2026-12-24 — One grid for the register
 
 The cart table or product tiles, the ticket and the top bar now share one 8px gutter, one corner radius and one ticket width, so the search ends where the cart does. The second "Ready to scan" message in Scan mode is gone.

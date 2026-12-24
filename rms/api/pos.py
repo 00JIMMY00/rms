@@ -38,7 +38,7 @@ POS_CAPABILITIES = (
 	"is_authorizer", "can_split_orders", "can_merge_orders", "can_request_returns", "can_access_kitchen",
 	"can_prepare_orders", "can_pick_orders", "can_acknowledge_cancellations",
 	"can_void_items", "can_void_waste", "can_return_waste", "can_return_without_invoice", "can_supervise_discounts", "can_create_retail_items", "can_maintain_retail_prices",
-	"can_view_expected_amounts",
+	"can_view_expected_amounts", "can_view_all_invoices",
 )
 POS_USER_SCOPES = {
 	"brand": ("POS User Brand", "restaurant_brand", "allowed_brands"),
@@ -165,7 +165,7 @@ def get_pos_capabilities(user=None):
 	if not pos_user:
 		return dict.fromkeys((*POS_CAPABILITIES, "can_approve_discount"), False)
 	values = frappe.db.get_value("POS User", pos_user, list(POS_CAPABILITIES), as_dict=True) or {}
-	operation_permissions = {"is_authorizer", "can_use_retail_documents", "can_payout", "can_create_retail_items", "can_maintain_retail_prices", "can_void_items", "can_void_waste", "can_request_returns", "can_return_waste", "can_view_expected_amounts"}
+	operation_permissions = {"is_authorizer", "can_use_retail_documents", "can_payout", "can_create_retail_items", "can_maintain_retail_prices", "can_void_items", "can_void_waste", "can_request_returns", "can_return_waste", "can_view_expected_amounts", "can_view_all_invoices"}
 	return {**{fieldname: bool(values.get(fieldname, 0) if fieldname in operation_permissions else
 		1 if values.get(fieldname) is None else values.get(fieldname)) for fieldname in POS_CAPABILITIES},
 		"can_approve_discount": can_approve_discount and bool(values.get("can_supervise_discounts"))}
@@ -1829,12 +1829,32 @@ def get_guest_check_print_html(order_name, guest_check_name):
 	return get_open_order_check_print_html(order_name, guest_check_name)
 
 
-def get_pos_sales_history_filters(store, user, roles, session_names):
+def can_view_all_invoices():
+	"""Whether the caller sees every cashier's invoices, not only those of their own shifts."""
+	return bool(get_pos_capabilities().get("can_view_all_invoices"))
+
+
+def can_view_session_invoices(session_name):
+	return can_view_all_invoices() or (
+		frappe.db.get_value("Cashier Session", session_name, "user") == frappe.session.user
+	)
+
+
+def get_invoice_session(invoice_name):
+	"""Return the Cashier Session that sold an invoice, for direct and order sales."""
+	session = frappe.db.get_value("POS Invoice", invoice_name, "rms_retail_session")
+	if session:
+		return session
+	order = get_pos_order_for_invoice(invoice_name, ["cashier_session"])
+	return order and order.cashier_session
+
+
+def get_pos_sales_history_filters(store, user, roles, session_names, view_all=False):
 	filters = {"store": store, "status": "Paid", "pos_invoice": ["is", "set"]}
-	if user == "Administrator" or {"System Manager", "POS Manager"} & set(roles):
-		return filters
-	if "POS Cashier" not in set(roles):
+	if user != "Administrator" and not POS_ROLES & set(roles):
 		frappe.throw(_("You are not allowed to view POS sales history."), frappe.PermissionError)
+	if view_all:
+		return filters
 	if not session_names:
 		return None
 	filters["cashier_session"] = ["in", session_names]
@@ -1848,7 +1868,7 @@ def get_pos_sales_history(store, limit=50):
 	user = frappe.session.user
 	roles = set(frappe.get_roles(user))
 	session_names = frappe.get_all("Cashier Session", filters={"store": store, "user": user}, pluck="name")
-	filters = get_pos_sales_history_filters(store, user, roles, session_names)
+	filters = get_pos_sales_history_filters(store, user, roles, session_names, can_view_all_invoices())
 	if filters is None:
 		return []
 	orders = frappe.get_all("POS Order", filters=filters,
@@ -1918,12 +1938,8 @@ def receipt_source(order_name, invoice_name, lookup=False):
 	invoice_name = invoice_name or order.pos_invoice
 	if not invoice_name or invoice_name not in allowed_invoices:
 		frappe.throw(_("Only a paid POS sale can be reprinted."))
-	user = frappe.session.user
-	roles = set(frappe.get_roles(user))
-	if user != "Administrator" and not ({"System Manager", "POS Manager"} & roles):
-		owned_sessions = set(frappe.get_all("Cashier Session", filters={"store": order.store, "user": user}, pluck="name"))
-		if "POS Cashier" not in roles or order.cashier_session not in owned_sessions:
-			frappe.throw(_("You can only reprint receipts from your own cashier sessions."), frappe.PermissionError)
+	if not can_view_session_invoices(order.cashier_session):
+		frappe.throw(_("You can only reprint receipts from your own cashier sessions."), frappe.PermissionError)
 	invoice = frappe.get_doc("POS Invoice", invoice_name)
 	if invoice.docstatus != 1:
 		frappe.throw(_("Only a submitted POS Invoice can be reprinted."))

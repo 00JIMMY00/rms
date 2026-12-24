@@ -795,7 +795,7 @@ def _checkout_result(invoice, session, print_requested, auto_print, *, local_rec
 def history(store):
 	user = frappe.session.user
 	filters = {"status": ["in", ["Open", "Closing", "Closed"]], "store": store}
-	if user != "Administrator" and not {"System Manager", "POS Manager"}.intersection(frappe.get_roles()):
+	if not pos.can_view_all_invoices():
 		filters["user"] = user
 	sessions = frappe.get_all("Cashier Session", filters=filters, pluck="name")
 	rows = frappe.get_all(
@@ -821,9 +821,7 @@ def read_receipt(name):
 	current = pos.get_user_session(session.store)
 	if not current or current.name != session.name:
 		pos.require_pos_action("can_view_sales_history")
-		if session.user != frappe.session.user and not {"System Manager", "POS Manager"}.intersection(
-			frappe.get_roles()
-		):
+		if session.user != frappe.session.user and not pos.can_view_all_invoices():
 			frappe.throw(_("Receipt outside your sales history."), frappe.PermissionError)
 	return doc, session
 

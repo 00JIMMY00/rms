@@ -441,6 +441,8 @@ Totals and discount,الإجماليات والخصم
 Transfer Orders Between Tables,نقل الطلبات بين الطاولات
 User essentials,بيانات المستخدم
 View Closed Sales History,عرض سجل المبيعات المغلقة
+View All Cashiers' Invoices,عرض فواتير جميع الكاشيرات
+"If enabled, the user sees every invoice of the Store in the POS. If disabled, only invoices from their own shifts.","عند التفعيل يرى المستخدم كل فواتير الفرع في نقطة البيع. وعند التعطيل يرى فواتير وردياته فقط."
 View Dining Tables,عرض الطاولات
 View Kitchen Display,عرض شاشة المطبخ
 View Open Orders,عرض الطلبات المفتوحة

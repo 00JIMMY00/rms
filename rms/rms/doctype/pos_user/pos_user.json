@@ -25,6 +25,7 @@
     "can_view_open_orders",
     "rms_column_view_section_1",
     "can_view_sales_history",
+    "can_view_all_invoices",
     "can_reprint_receipts",
     "can_view_expected_amounts",
     "sales_section",
@@ -175,6 +176,14 @@
       "fieldtype": "Check",
       "label": "View Closed Sales History",
       "default": "1"
+    },
+    {
+      "fieldname": "can_view_all_invoices",
+      "fieldtype": "Check",
+      "label": "View All Cashiers' Invoices",
+      "default": "0",
+      "depends_on": "can_view_sales_history",
+      "description": "If enabled, the user sees every invoice of the Store in the POS. If disabled, only invoices from their own shifts."
     },
     {
       "fieldname": "can_reprint_receipts",

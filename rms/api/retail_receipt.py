@@ -37,7 +37,8 @@ def get_receipt(order_name, invoice_name, return_name=None, include_local_slip=1
 			user = frappe.session.user
 			owned = frappe.db.get_value("Cashier Session", order.cashier_session, "user") == user
 			history_scope = pos.get_pos_sales_history_filters(
-				order.store, user, frappe.get_roles(user), [order.cashier_session] if owned else []
+				order.store, user, frappe.get_roles(user), [order.cashier_session] if owned else [],
+				pos.can_view_all_invoices(),
 			)
 			if not history_scope or order.status != "Paid":
 				frappe.throw(_("This receipt is outside your sales history."), frappe.PermissionError)

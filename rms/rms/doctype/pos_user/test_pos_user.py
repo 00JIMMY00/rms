@@ -33,7 +33,7 @@ class TestPOSUser(unittest.TestCase):
 	def test_pos_user_form_has_user_facing_operational_permissions(self):
 		fields = {field.fieldname for field in frappe.get_meta("POS User").fields}
 		self.assertTrue({
-			"can_view_tables", "can_view_open_orders", "can_view_sales_history", "can_reprint_receipts",
+			"can_view_tables", "can_view_open_orders", "can_view_sales_history", "can_view_all_invoices", "can_reprint_receipts",
 			"can_checkout", "can_edit_open_orders", "can_apply_manual_discount", "can_cancel_orders", "can_transfer_tables",
 			"can_split_orders", "can_merge_orders", "can_request_returns", "can_payout", "can_access_kitchen",
 			"can_void_items", "can_void_waste", "can_return_waste",

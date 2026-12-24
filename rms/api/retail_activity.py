@@ -98,7 +98,9 @@ def invoices(store):
 						"conversion_rate": invoice.conversion_rate or 1,
 					}
 				)
-		returns = frappe.get_list(
+		# The sales above are already limited to what the caller may see.
+		read_returns = frappe.get_all if pos.can_view_all_invoices() else frappe.get_list
+		returns = read_returns(
 			"POS Return",
 			filters={"store": store, "source_pos_invoice": ["in", names], "status": "Approved"},
 			fields=[

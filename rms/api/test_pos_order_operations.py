@@ -5,7 +5,7 @@ from unittest.mock import MagicMock, patch
 
 import frappe
 
-from rms.api.pos import assert_store_access, cancel_confirmed_order_item, cancel_order, confirm_order, create_recipe_stock_entry, discount_exceeds_pos_user_limit, ensure_guest_check_allocations_unchanged, ensure_payment_rows_for_total, get_active_pos_user, get_guest_checks, get_kitchen_board, get_open_order_check_print_html, get_open_order_overview, get_owned_draft_order, get_pos_capabilities, get_pos_sales_history_filters, get_pos_user_scope_values, get_product_configuration, get_pos_invoice_print_html, get_store_open_orders, get_tables, is_pos_scope_allowed, merge_orders, pay_order, preview_order_discount, require_kitchen_capability, require_pos_action, require_pos_scope, resplit_open_guest_check, set_kitchen_ticket_status, split_order, update_order_item_notes, validate_guest_check_allocations, validate_guest_check_resplit, validate_guest_payment_rows, validate_guest_item_allocations, validate_payment_change, validate_pos_discount_value, pos_discount_approval_context_hash, verify_pos_discount_manager_password
+from rms.api.pos import assert_store_access, can_view_session_invoices, cancel_confirmed_order_item, cancel_order, confirm_order, create_recipe_stock_entry, discount_exceeds_pos_user_limit, ensure_guest_check_allocations_unchanged, ensure_payment_rows_for_total, get_active_pos_user, get_guest_checks, get_kitchen_board, get_open_order_check_print_html, get_open_order_overview, get_owned_draft_order, get_pos_capabilities, get_pos_sales_history_filters, get_pos_user_scope_values, get_product_configuration, get_pos_invoice_print_html, get_store_open_orders, get_tables, is_pos_scope_allowed, merge_orders, pay_order, preview_order_discount, require_kitchen_capability, require_pos_action, require_pos_scope, resplit_open_guest_check, set_kitchen_ticket_status, split_order, update_order_item_notes, validate_guest_check_allocations, validate_guest_check_resplit, validate_guest_payment_rows, validate_guest_item_allocations, validate_payment_change, validate_pos_discount_value, pos_discount_approval_context_hash, verify_pos_discount_manager_password
 from rms.api.pos import allocate_change_to_order_payments
 from rms.rms.doctype.pos_order.pos_order import POSOrder, ensure_confirmed_guest_checks_unchanged, ensure_guest_check_item_append_only
 from rms.rms.doctype.kitchen_ticket.kitchen_ticket import KitchenTicket
@@ -764,12 +764,16 @@ class TestPOSOrderOperations(unittest.TestCase):
 		self.assertEqual(filters["status"], "Paid")
 		self.assertEqual(filters["cashier_session"], ["in", ["SESSION-1", "SESSION-2"]])
 
-	def test_sales_history_for_manager_is_store_scoped_without_session_restriction(self):
-		filters = get_pos_sales_history_filters("STORE-1", "manager@example.com", {"POS Manager"}, [])
+	def test_sales_history_for_all_invoices_is_store_scoped_without_session_restriction(self):
+		filters = get_pos_sales_history_filters("STORE-1", "cashier@example.com", {"POS Cashier"}, [], view_all=True)
 		self.assertEqual(filters, {"store": "STORE-1", "status": "Paid", "pos_invoice": ["is", "set"]})
 
 	def test_sales_history_hides_cashier_invoices_when_they_have_no_sessions(self):
 		self.assertIsNone(get_pos_sales_history_filters("STORE-1", "cashier@example.com", {"POS Cashier"}, []))
+
+	def test_sales_history_limits_managers_without_the_all_invoices_permission(self):
+		filters = get_pos_sales_history_filters("STORE-1", "manager@example.com", {"POS Manager"}, ["SESSION-1"])
+		self.assertEqual(filters["cashier_session"], ["in", ["SESSION-1"]])
 
 	def test_sales_history_rejects_users_without_pos_role(self):
 		with self.assertRaisesRegex(frappe.PermissionError, "not allowed to view POS sales history"):
@@ -783,7 +787,7 @@ class TestPOSOrderOperations(unittest.TestCase):
 				patch("rms.api.pos.require_order_scope"), patch("rms.api.pos.frappe.get_doc", side_effect=[order, invoice]), \
 				patch("rms.api.pos.frappe.get_roles", return_value=["POS Cashier"]), \
 				patch("rms.api.pos.frappe.session", frappe._dict(user="cashier@example.com")), \
-				patch("rms.api.pos.frappe.get_all", return_value=["SESSION-1"]), \
+				patch("rms.api.pos.can_view_session_invoices", return_value=True), \
 				patch("frappe.db.get_value", return_value=("Thermal 80mm", "Store Header")), \
 				patch("frappe.db.exists", return_value=True), \
 				patch("rms.api.pos.frappe.set_user") as set_user, \
@@ -802,12 +806,20 @@ class TestPOSOrderOperations(unittest.TestCase):
 				patch("rms.api.pos.require_order_scope"), patch("rms.api.pos.frappe.get_doc", return_value=order) as get_doc, \
 				patch("rms.api.pos.frappe.get_roles", return_value=["POS Cashier"]), \
 				patch("rms.api.pos.frappe.session", frappe._dict(user="cashier@example.com")), \
-				patch("rms.api.pos.frappe.get_all", return_value=["SESSION-1"]), \
+				patch("rms.api.pos.can_view_session_invoices", return_value=False), \
 				patch("rms.api.pos.frappe.get_print") as get_print:
 			with self.assertRaisesRegex(frappe.PermissionError, "own cashier sessions"):
 				get_pos_invoice_print_html("ORDER-1")
 		self.assertEqual(get_doc.call_count, 1)
 		get_print.assert_not_called()
+
+	def test_session_invoices_follow_the_all_invoices_permission(self):
+		with patch("rms.api.pos.frappe.session", frappe._dict(user="cashier@example.com")), \
+				patch("rms.api.pos.frappe.db.get_value", return_value="other@example.com"):
+			for allowed in (True, False):
+				with self.subTest(allowed=allowed), \
+						patch("rms.api.pos.get_pos_capabilities", return_value={"can_view_all_invoices": allowed}):
+					self.assertEqual(can_view_session_invoices("SESSION-1"), allowed)
 
 	def test_role_without_pos_user_has_no_capabilities(self):
 		with patch("rms.api.pos.get_active_pos_user", return_value=None), patch("rms.api.pos.frappe.get_roles", return_value=["POS Cashier"]):

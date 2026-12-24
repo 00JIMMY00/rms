@@ -18,7 +18,7 @@ def status_row(name):
 	row = frappe.db.get_value(JOB, name, [
 		"name", "print_device", "usb_terminal", "destination", "status", "endpoint_key",
 		"queue_sequence", "last_error", "next_attempt_at", "copy_of", "store", "requested_by",
-		"cashier_session",
+		"cashier_session", "document_type",
 	], as_dict=True)
 	if not row:
 		frappe.throw(_("Print job does not exist."), frappe.DoesNotExistError)
@@ -53,6 +53,8 @@ def _can_view(job):
 	if {"POS Manager", "System Manager"}.intersection(
 		frappe.get_roles()
 	) or frappe.session.user == "Administrator":
+		return
+	if job.document_type == "POS Invoice" and pos.can_view_all_invoices():
 		return
 	if job.requested_by != frappe.session.user and not (
 		job.cashier_session
@@ -174,8 +176,14 @@ def after_payment(invoice, session, order=None, guest=None, requested=False):
 def invoice_context(order_name, invoice_name, return_name=None, lookup=False):
 	if return_name:
 		ret = frappe.get_doc("POS Return", return_name)
-		ret.check_permission("read")
 		pos.assert_store_access(ret.store)
+		if not pos.can_view_all_invoices():
+			ret.check_permission("read")
+			if not any(
+				pos.can_view_session_invoices(name)
+				for name in (ret.cashier_session, pos.get_invoice_session(ret.source_pos_invoice))
+			):
+				frappe.throw(_("Receipt outside your sales history."), frappe.PermissionError)
 		if ret.status != "Approved" or ret.return_pos_invoice != invoice_name:
 			frappe.throw(_("Choose the approved return invoice."))
 		return (

@@ -117,6 +117,13 @@ def preserve_pos_manager_payout_access():
 			frappe.db.set_value("POS User", row.name, "can_payout", 1)
 
 
+def preserve_manager_invoice_history():
+	"""Managers saw every cashier's invoices by role; keep that on their existing POS Users once."""
+	for row in frappe.get_all("POS User", fields=["name", "user"]):
+		if {"POS Manager", "System Manager"}.intersection(frappe.get_roles(row.user)):
+			frappe.db.set_value("POS User", row.name, "can_view_all_invoices", 1, update_modified=False)
+
+
 def migrate_print_dispatch_job_sources():
 	"""Convert legacy job sources before Frappe validates them as links."""
 	job = frappe.qb.DocType("Print Dispatch Job")
