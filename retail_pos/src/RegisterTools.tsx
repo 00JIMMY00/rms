@@ -677,8 +677,8 @@ export function SessionDialog({
     }
   };
   let step = 0;
-  const card = (tone: string, title: string, help: string, field: ComponentChildren, note?: ComponentChildren) => (
-    <label class={"shift-card is-" + tone}>
+  const card = (title: string, help: string, field: ComponentChildren, note?: ComponentChildren) => (
+    <label class="shift-card">
       <span class="shift-card-head"><b>{++step}</b><strong>{title}</strong></span>
       <span class="shift-card-help">{help}</span>
       {field}
@@ -745,7 +745,6 @@ export function SessionDialog({
           const cash = cashMethods.includes(method);
           const difference = expected != null && counts[method] ? Number(counts[method]) - expected : null;
           return card(
-            cash ? "cash" : "other",
             method,
             session
               ? cash
@@ -767,7 +766,7 @@ export function SessionDialog({
             <>
               {expected != null && <span class="shift-card-note">
                 {t("Expected", "المتوقع")} <b>{expected.toFixed(2)} {profile?.currency}</b>
-                {difference != null && <span class={difference < -0.005 ? "is-short" : difference > 0.005 ? "is-over" : "is-even"}>
+                {difference != null && <span class={difference < -0.005 ? "is-short" : ""}>
                   {t("Difference", "الفرق")} {difference.toFixed(2)}
                 </span>}
               </span>}
@@ -779,7 +778,6 @@ export function SessionDialog({
           );
         })}
         {session && drawer && card(
-          "safe",
           t("Hand over to the main safe", "توريد إلى الخزنة الرئيسية"),
           t("The cash you take out of the drawer and give to the safe. Type 0 to leave it all.",
             "النقدية التي تخرجها من الدرج وتسلمها للخزنة. اكتب 0 لتركها كلها."),

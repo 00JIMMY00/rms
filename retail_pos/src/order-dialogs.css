@@ -83,19 +83,14 @@
   pointer-events: none;
 }
 
-/* Shift open and close: one colored, numbered card per amount the cashier types. */
+/* Shift open and close: one numbered card per amount the cashier types. */
 .order-fields .shift-place { margin: 0; font-size: 13px; font-weight: 600; }
 .order-fields label.shift-card {
-  --tone: #2563a8;
   gap: 7px;
   padding: 12px;
-  border: 1px solid color-mix(in srgb, var(--tone) 35%, transparent);
-  border-inline-start: 5px solid var(--tone);
+  border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
   border-radius: 10px;
-  background: color-mix(in srgb, var(--tone) 8%, transparent);
 }
-.order-fields label.shift-card.is-cash { --tone: #1f7a4d; }
-.order-fields label.shift-card.is-safe { --tone: #b7791f; }
 .shift-card-head { display: flex; align-items: center; gap: 8px; font-size: 14px; }
 .shift-card-head b {
   display: grid;
@@ -103,15 +98,12 @@
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: var(--tone);
-  color: #fff;
+  border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
   font-size: 12px;
 }
 .shift-card-help { opacity: 0.8; line-height: 1.45; }
 .shift-card-note { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; }
 .shift-card-note .is-short { color: #c0392b; font-weight: 700; }
-.shift-card-note .is-over { color: #b7791f; font-weight: 700; }
-.shift-card-note .is-even { color: #1f7a4d; font-weight: 700; }
 .shift-pending {
   display: flex;
   align-items: center;
@@ -119,7 +111,7 @@
   gap: 10px;
   padding: 10px 12px;
   border-radius: 8px;
-  background: color-mix(in srgb, #2563a8 10%, transparent);
+  border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
   font-size: 13px;
 }
 .shift-pending.is-failed { background: color-mix(in srgb, #c0392b 12%, transparent); }
