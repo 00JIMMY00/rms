@@ -6,6 +6,7 @@ import frappe
 from frappe import _
 from frappe.utils import flt
 
+from rms import tender_change
 from rms.api import pos
 from rms.reservation_payments import DEPOSIT_METHOD
 
@@ -37,11 +38,15 @@ def invoices(store):
 					"grand_total",
 					"is_return",
 					"rounded_total",
+					"rms_retail_session",
 					"conversion_rate",
 					"outstanding_amount",
 				],
 			)
 		}
+		correctable = correctable_sessions({r.rms_retail_session for r in details.values()})
+		returned = set(frappe.get_all("POS Return", filters={"source_pos_invoice": ["in", names], "docstatus": ["<", 2],
+			"status": ["!=", "Rejected"]}, pluck="source_pos_invoice"))
 		receivables = [r.consolidated_invoice for r in details.values() if r.outstanding_amount and r.consolidated_invoice]
 		live = dict(frappe.get_all("Sales Invoice", filters={"name": ["in", receivables], "docstatus": 1},
 			fields=["name", "outstanding_amount"], as_list=True)) if receivables else {}
@@ -71,6 +76,13 @@ def invoices(store):
 						"cart_reference": invoice.rms_retail_key,
 						"order": None if invoice.is_return else order["name"],
 						"refunds": return_payments[invoice.name],
+						"can_change_payment": bool(
+							invoice.rms_retail_session in correctable
+							and not invoice.is_return
+							and not invoice.consolidated_invoice
+							and invoice.name not in returned
+							and any(method != DEPOSIT_METHOD for method in methods[invoice.name])
+						),
 						"customer_credit": -flt(total) - sum(p["amount"] for p in return_payments[invoice.name]) if invoice.is_return else 0,
 						"party": invoice.customer_name,
 						"date": invoice.posting_date,
@@ -130,6 +142,84 @@ def invoices(store):
 					}
 				)
 	return sorted(result, key=lambda row: (str(row["date"]), row["time"].zfill(8)), reverse=True)
+
+
+def correctable_sessions(names):
+	"""Open shifts whose tenders the caller may correct: their own, or any for a manager."""
+	names = [name for name in names if name]
+	if not names or not pos.get_pos_capabilities().get("can_checkout"):
+		return set()
+	filters = {"name": ["in", names], "status": "Open"}
+	if frappe.session.user != "Administrator" and not {"System Manager", "POS Manager"}.intersection(frappe.get_roles()):
+		filters["user"] = frappe.session.user
+	return set(frappe.get_all("Cashier Session", filters=filters, pluck="name"))
+
+
+def correctable_invoice(store, invoice_name):
+	"""Load and lock a sale whose tenders can still change, with its shift."""
+	from rms.api import retail_invoice
+
+	pos.require_pos_role()
+	pos.require_pos_action("can_checkout")
+	pos.assert_store_access(store)
+	invoice = frappe.get_doc("POS Invoice", invoice_name, for_update=True)
+	session = retail_invoice.scope(invoice)
+	if session.store != store:
+		frappe.throw(_("Receipt outside your sales history."), frappe.PermissionError)
+	# Holding the shift row keeps it from closing while its tenders change.
+	frappe.db.get_value("Cashier Session", session.name, "status", for_update=True)
+	if not correctable_sessions([session.name]):
+		frappe.throw(_("The mode of payment can only be changed while the shift that sold it is open."))
+	if invoice.docstatus != 1 or invoice.is_return or invoice.consolidated_invoice:
+		frappe.throw(_("This invoice is already posted to the accounts."))
+	if frappe.db.exists("POS Return", {"source_pos_invoice": invoice.name, "docstatus": ["<", 2],
+			"status": ["!=", "Rejected"]}):
+		frappe.throw(_("This invoice has a return."))
+	return invoice, session
+
+
+def session_methods(session):
+	return [row.mode_of_payment for row in session.payments if row.mode_of_payment != DEPOSIT_METHOD]
+
+
+@frappe.whitelist()
+def payment_context(store, invoice_name):
+	invoice, session = correctable_invoice(store, invoice_name)
+	return {
+		"currency": invoice.currency,
+		"change": flt(invoice.change_amount),
+		"payments": [
+			{"name": row.name, "mode_of_payment": row.mode_of_payment, "amount": row.amount}
+			for row in invoice.payments
+			if row.mode_of_payment != DEPOSIT_METHOD and flt(row.amount)
+		],
+		"methods": session_methods(session),
+	}
+
+
+@frappe.whitelist(methods=["POST"])
+def change_payment(store, invoice_name, payments):
+	invoice, session = correctable_invoice(store, invoice_name)
+	rows = {row.name: row for row in invoice.payments}
+	allowed = set(session_methods(session))
+	methods = {}
+	for change in frappe.parse_json(payments or "[]"):
+		row = rows.get(change.get("name"))
+		method = change.get("mode_of_payment")
+		if not row or row.mode_of_payment == DEPOSIT_METHOD or method not in allowed:
+			frappe.throw(_("Choose a valid session tender."))
+		if method != row.mode_of_payment:
+			methods[row.name] = method
+	if not methods:
+		return invoice.name
+	before = ", ".join(row.mode_of_payment for row in invoice.payments if row.name in methods)
+	tender_change.apply(invoice, methods)
+	invoice.flags.rms_tender_change = True
+	invoice.flags.ignore_permissions = True
+	invoice.save(ignore_permissions=True)
+	invoice.add_comment("Info", _("Mode of payment changed from {0} to {1}.").format(
+		before, ", ".join(methods.values())))
+	return invoice.name
 
 
 @frappe.whitelist()
@@ -243,8 +333,11 @@ def return_context(store, invoice_name):
 		frappe.throw(_("Open your Cashier Session before requesting a return."))
 	lines = pos.get_returnable_sale_items(invoice_name, session=session, explain_deadline=True)
 	profile = frappe.get_doc("POS Profile", session.pos_profile)
+	source = frappe.db.get_value("POS Invoice", invoice_name, ["customer", "total", "grand_total"], as_dict=True) if lines else None
 	return {
-		"can_credit": bool(lines and profile.allow_partial_payment and frappe.db.get_value("POS Invoice", invoice_name, "customer") != profile.customer),
+		"customer": source and source.customer,
+		"refund_ratio": flt(source.grand_total) / flt(source.total) if source and flt(source.total) else 1,
+		"can_credit": bool(lines and profile.allow_partial_payment and source.customer != profile.customer),
 		"lines": lines,
 		"refund_methods": frappe.get_all(
 			"POS Payment Method",

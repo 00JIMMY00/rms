@@ -17,6 +17,9 @@ export function registerPath(page: Page, ...segments: string[]) {
   return base + paths[page] + segments.map(segment => "/" + encodeURIComponent(segment)).join("");
 }
 
+/** The running number that closes an invoice ID, which is all a cashier reads. */
+export const shortInvoice = (name: string) => /-(\d{4,})$/.exec(name)?.[1] ?? name;
+
 export type PurchasingList = "invoices" | "material-requests";
 
 export function purchasingList(section: string): PurchasingList {

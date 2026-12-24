@@ -1,11 +1,11 @@
 import { TransactionHeading } from "./TransactionLayout";
 import { useEffect, useState } from "preact/hooks";
 import { Icon, type IconName } from "./Icon";
-import { registerPath } from "./routes";
+import { registerPath, shortInvoice } from "./routes";
 import { rpc } from "./api";
 import { AccountSettlement } from "./AccountSettlement";
 import { ReceiptDialog, ReceiptPrintControls } from "./ReceiptDialog";
-import { ReturnDialog } from "./SecondaryReturn";
+import { PaymentModeDialog } from "./PaymentModeDialog";
 import { PaymentActivity } from "./SecondaryPayments";
 import {
   ActivityDialog,
@@ -35,12 +35,13 @@ interface Invoice {
   customer?: string;
   due_date?: string;
   return_name?: string;
+  can_change_payment?: boolean;
   refunds?: { mode_of_payment: string; amount: number }[];
   customer_credit?: number;
   receivable_reduction?: number;
 }
 
-function Invoices({ store, currency, sessionName, lang, permissions, page, startReturn, route }: SecondaryProps) {
+function Invoices({ store, currency, sessionName, lang, permissions, page, startReturn, returnInvoice, route }: SecondaryProps) {
   const t: Translate = (en, ar) => (lang === "ar" ? ar : en);
   const data = useResource(() => rpc<Invoice[]>("rms.api.retail_activity.invoices", { store }), [store]);
   const [settling, setSettling] = useState("");
@@ -56,7 +57,7 @@ function Invoices({ store, currency, sessionName, lang, permissions, page, start
   }
   const closeReceipt = () => route.go(listPath, { up: true });
   useEffect(() => setOffset(0), [filter]);
-  const [returnInvoice, setReturnInvoice] = useState("");
+  const [paying, setPaying] = useState("");
   const [notice, setNotice] = useState("");
   const list = data.value || [];
   const receipt = receiptName ? list.find(row => row.name === receiptName) : undefined;
@@ -189,11 +190,11 @@ function Invoices({ store, currency, sessionName, lang, permissions, page, start
               {rows.slice(pageNo * 8, (pageNo + 1) * 8).map((row) => (
                 <tr key={row.name}>
                   <td>
-                    <button class="secondary-invoice-link" onClick={() => openReceipt(row)}>
-                      {row.name}
+                    <button class="secondary-invoice-link" title={row.name} onClick={() => openReceipt(row)}>
+                      <bdi>{shortInvoice(row.name)}</bdi>
                       <Icon name="receipt" size={14} />
                     </button>
-                    <small>{row.source || row.order}</small>
+                    {row.source && <small title={row.source}>{t("Return of", "مرتجع من")} <bdi>{shortInvoice(row.source)}</bdi></small>}
                   </td>
                   <td>
                     <div class="secondary-customer">
@@ -206,10 +207,19 @@ function Invoices({ store, currency, sessionName, lang, permissions, page, start
                     <small>{row.time.slice(0, 5)}</small>
                   </td>
                   <td>
-                    <span class="secondary-payment-method">
-                      {row.methods.length > 0 && <Icon name="wallet" size={16} />}
-                      {row.methods.join(" / ") || "—"}
-                    </span>
+                    {row.can_change_payment ? (
+                      <button type="button" class="secondary-payment-method is-editable"
+                        title={t("Change mode of payment", "تغيير طريقة الدفع")} onClick={() => { setNotice(""); setPaying(row.name); }}>
+                        <Icon name="wallet" size={16} />
+                        {row.methods.join(" / ")}
+                        <Icon name="chevronDown" size={14} />
+                      </button>
+                    ) : (
+                      <span class="secondary-payment-method">
+                        {row.methods.length > 0 && <Icon name="wallet" size={16} />}
+                        {row.methods.join(" / ") || "—"}
+                      </span>
+                    )}
                   </td>
                   <td>
                     <span
@@ -250,13 +260,11 @@ function Invoices({ store, currency, sessionName, lang, permissions, page, start
                         <Icon name="printer" size={17} />
                       </button>
                       <button
+                        class="secondary-return-button"
                         title={t("Return invoice", "إرجاع الفاتورة")}
                         aria-label={t("Return invoice", "إرجاع الفاتورة")}
-                        disabled={row.status === "returned" || !sessionName}
-                        onClick={() => {
-                          setNotice("");
-                          setReturnInvoice(row.name);
-                        }}
+                        disabled={row.status === "returned" || !returnInvoice}
+                        onClick={() => returnInvoice?.(row.name)}
                       >
                         <Icon name="return" size={17} />
                       </button>
@@ -372,16 +380,16 @@ function Invoices({ store, currency, sessionName, lang, permissions, page, start
               printable={canPrint} t={t}/>
           </ActivityDialog>
         ))}
-      {returnInvoice && (
-        <ReturnDialog
-          key={returnInvoice}
+      {paying && (
+        <PaymentModeDialog
+          key={paying}
           store={store}
-          invoice={returnInvoice}
+          invoice={paying}
           t={t}
-          close={() => setReturnInvoice("")}
-          completed={(name) => {
-            setReturnInvoice("");
-            setNotice(t("Return approved", "تم اعتماد المرتجع") + " · " + name);
+          close={() => setPaying("")}
+          completed={() => {
+            setPaying("");
+            setNotice(t("Mode of payment changed", "تم تغيير طريقة الدفع") + " · " + shortInvoice(paying));
             data.reload();
           }}
         />

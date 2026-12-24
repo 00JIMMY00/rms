@@ -72,9 +72,13 @@ export function TicketHeader({ p, t, format, onClose }: { p: ShellProps; t: Tran
       </div>
       {/* Wider screens keep held orders in the top bar. */}
       {onClose && <HeldMenu p={p} t={t} format={format} />}
-      <button type="button" class="rx-icon is-outlined is-clear" disabled={!p.lines.length || !isAllowed(p, "clear")}
-        title={t("Clear cart", "إفراغ السلة")} aria-label={t("Clear cart", "إفراغ السلة")} onClick={() => p.onAction("clear")}>
-        <Icon name="x" size={19} /></button>
+      {/* While returning, an X reads as "leave the return", so the exit is spelled out instead. */}
+      {p.returnMode
+        ? <button type="button" class="rx-exit-return" disabled={p.busy} onClick={() => p.onAction("returnMode")}>
+          {t("Exit return", "إنهاء الإرجاع")}</button>
+        : <button type="button" class="rx-icon is-outlined is-clear" disabled={!p.lines.length || !isAllowed(p, "clear")}
+          title={t("Clear cart", "إفراغ السلة")} aria-label={t("Clear cart", "إفراغ السلة")} onClick={() => p.onAction("clear")}>
+          <Icon name="x" size={19} /></button>}
       <button type="button" class="rx-icon is-outlined" disabled={!isAllowed(p, "new")} title={newSale}
         aria-label={t("New sale", "بيع جديد")} onClick={() => p.onAction("new")}><Icon name="plus" size={19} /></button>
     </header>
@@ -85,8 +89,9 @@ export function TicketContext({ p, t }: { p: ShellProps; t: Translate }) {
   return <>
     {p.returnMode && <div class="rx-return-banner">
       <Icon name="return" size={18} />
-      <span>{t("Return without invoice. The total is paid back to the customer.", "إرجاع بدون فاتورة. يُرد الإجمالي إلى العميل.")}</span>
-      <button type="button" disabled={p.busy} onClick={() => p.onAction("returnMode")}>{t("Exit return", "إنهاء الإرجاع")}</button>
+      <span>{p.returnInvoice
+        ? <>{t("Returning invoice", "إرجاع الفاتورة")} <bdi>{p.returnInvoice}</bdi>. {t("Remove what the customer keeps.", "احذف ما يحتفظ به العميل.")}</>
+        : t("Return without invoice. The total is paid back to the customer.", "إرجاع بدون فاتورة. يُرد الإجمالي إلى العميل.")}</span>
     </div>}
     <div class="rx-context">
       <button type="button" class="rx-customer" disabled={!isAllowed(p, "customer")} onClick={() => p.onAction("customer")}
@@ -197,7 +202,7 @@ export function LastItem({ p, t, format, last, focusSearch }: {
         <span><bdi dir="ltr">{format(line.rate)}</bdi>{line.uom && <> / {line.uom}</>}</span>
       </div>
       <QuantityStepper p={p} t={t} line={line} large />
-      <button type="button" class="rx-link" onClick={() => p.onInspect?.(line.id)}>{t("Open item details", "عرض تفاصيل الصنف")}</button>
+      {p.onInspect && <button type="button" class="rx-link" onClick={() => p.onInspect?.(line.id)}>{t("Open item details", "عرض تفاصيل الصنف")}</button>}
     </div>
   );
 }

@@ -1,5 +1,13 @@
 # Progress
 
+## 2026-12-24 — Invoice list, returns on the register, payment corrections
+
+The register's invoice list shows only the running number of each ID and a red return arrow. The arrow now opens the register in return mode with the sale's remaining items; the cashier removes what the customer keeps and confirms reason and refund in one dialog. While returning, the ticket's clear-cart X is replaced by **Exit return**. The mode of payment of a sale can be changed from the list while the shift that sold it is open ([tender_change.py](../rms/tender_change.py)).
+
+Checked on the development Slave in a headless browser: the list, a change from Cash to Credit Card that reached the Master with the card account, return mode and Exit return. Refusals for a closed shift and an unknown tender, and the shift's expected cash after a change, were checked in rolled-back transactions. Four unit tests pass.
+
+Only these changes were copied to the Slave, which now has uncommitted files. Nothing is committed or deployed to production. Remaining: corrections after a shift closes are not supported; no return reason existed on either site, so two demo reasons were added on the Master and an invoice return had not been confirmed when this was written.
+
 ## 2026-12-24 — Readable IDs for branch documents
 
 Added a required, unique **Abbreviation** to Store. Every document type a Slave creates and sends to the Master is now named `ABBR-TYPE-DDMMYYYY-####`, POS Order included. See [document_ids.py](../rms/document_ids.py).

@@ -1,20 +1,24 @@
 {
-  "_TransactionLayout-BJTk8D4_.css": {
-    "file": "assets/TransactionLayout-BJTk8D4_.css",
-    "src": "_TransactionLayout-BJTk8D4_.css"
-  },
-  "_TransactionLayout-BvVPRca4.js": {
-    "file": "assets/TransactionLayout-BvVPRca4.js",
+  "_TransactionLayout-BWc9NtCR.js": {
+    "file": "assets/TransactionLayout-BWc9NtCR.js",
     "name": "TransactionLayout",
     "imports": [
       "src/main.tsx"
     ],
     "css": [
-      "assets/TransactionLayout-BJTk8D4_.css"
+      "assets/TransactionLayout-L2xEf7Fp.css"
     ]
   },
+  "_TransactionLayout-L2xEf7Fp.css": {
+    "file": "assets/TransactionLayout-L2xEf7Fp.css",
+    "src": "_TransactionLayout-L2xEf7Fp.css"
+  },
+  "_secondary-DEIhJkrP.css": {
+    "file": "assets/secondary-DEIhJkrP.css",
+    "src": "_secondary-DEIhJkrP.css"
+  },
   "src/CameraScan.tsx": {
-    "file": "assets/CameraScan-B8oAkFls.js",
+    "file": "assets/CameraScan-BFgvcUmf.js",
     "name": "CameraScan",
     "src": "src/CameraScan.tsx",
     "isDynamicEntry": true,
@@ -23,37 +27,56 @@
     ]
   },
   "src/InvoiceDetails.tsx": {
-    "file": "assets/InvoiceDetails-CVWys_mV.js",
+    "file": "assets/InvoiceDetails-D-OfFYPk.js",
     "name": "InvoiceDetails",
     "src": "src/InvoiceDetails.tsx",
     "isDynamicEntry": true,
     "imports": [
       "src/main.tsx",
       "src/RetailDocuments.tsx",
-      "_TransactionLayout-BvVPRca4.js"
+      "_TransactionLayout-BWc9NtCR.js"
+    ],
+    "css": [
+      "assets/secondary-DEIhJkrP.css"
     ]
   },
   "src/RetailDocuments.tsx": {
-    "file": "assets/RetailDocuments-D1NBe0kv.js",
+    "file": "assets/RetailDocuments-CmtWojV1.js",
     "name": "RetailDocuments",
     "src": "src/RetailDocuments.tsx",
     "isDynamicEntry": true,
     "imports": [
       "src/main.tsx",
-      "_TransactionLayout-BvVPRca4.js"
+      "_TransactionLayout-BWc9NtCR.js"
     ],
     "css": [
-      "assets/RetailDocuments-BeQ55W3Q.css"
+      "assets/RetailDocuments-BeQ55W3Q.css",
+      "assets/secondary-DEIhJkrP.css"
     ]
   },
   "src/Secondary.tsx": {
-    "file": "assets/Secondary-C02vn-1T.js",
+    "file": "assets/Secondary-BT1Deqcs.js",
     "name": "Secondary",
     "src": "src/Secondary.tsx",
     "isDynamicEntry": true,
     "imports": [
       "src/main.tsx",
-      "_TransactionLayout-BvVPRca4.js"
+      "_TransactionLayout-BWc9NtCR.js"
+    ],
+    "css": [
+      "assets/secondary-DEIhJkrP.css"
+    ]
+  },
+  "src/SecondaryReturn.tsx": {
+    "file": "assets/SecondaryReturn-Butm_QAU.js",
+    "name": "SecondaryReturn",
+    "src": "src/SecondaryReturn.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "src/main.tsx"
+    ],
+    "css": [
+      "assets/secondary-DEIhJkrP.css"
     ]
   },
   "src/assets/arabic-bold.woff": {
@@ -73,7 +96,7 @@
     "src": "src/assets/sans-regular.woff"
   },
   "src/main.tsx": {
-    "file": "assets/main-fxIPJvkV.js",
+    "file": "assets/main-PzcwIMJ9.js",
     "name": "main",
     "src": "src/main.tsx",
     "isEntry": true,
@@ -81,10 +104,11 @@
       "src/CameraScan.tsx",
       "src/InvoiceDetails.tsx",
       "src/RetailDocuments.tsx",
-      "src/Secondary.tsx"
+      "src/Secondary.tsx",
+      "src/SecondaryReturn.tsx"
     ],
     "css": [
-      "assets/main-D1GAUjV1.css"
+      "assets/main-DtsAow7k.css"
     ],
     "assets": [
       "assets/sans-regular-CwZzCAmu.woff",

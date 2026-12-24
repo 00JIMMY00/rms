@@ -111,6 +111,7 @@ doc_events = {**rms_sync_doc_events, "POS Closing Entry": {
 }, "POS Invoice": {
 	"on_change": "rms.streaming_closing.capture_native_change",
 	"before_validate": "rms.streaming_closing.preserve_invoice_rounding",
+	"before_update_after_submit": "rms.tender_change.write",
 }, "Sales Invoice": {
 	"validate": "rms.api.retail_credit.preserve_receivable_terms",
 	"before_validate": ["rms.streaming_costing.keep_consolidated_payable", "rms.streaming_costing.value_on_master", "rms.pos_rounding.preserve_consolidated_pos_no_rounding", "rms.api.retail_loyalty.preserve_consolidated_loyalty", "rms.stock.prevent_duplicate_return_stock"],

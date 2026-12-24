@@ -71,6 +71,8 @@ export interface Preferences {
 }
 export interface ShellProps {
   returnMode?: boolean;
+  /** Set while returning one sale; receiptless returns leave it empty. */
+  returnInvoice?: string;
   lang: "ar" | "en";
   onLanguage(): void;
   page: Page;

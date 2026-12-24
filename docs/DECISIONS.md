@@ -1,5 +1,11 @@
 # Decisions
 
+## 2026-12-24 — A mode of payment can change only before the shift closes
+
+A POS Invoice has no ledger entries until its shift closes, so correcting a tender means rewriting its payment rows and nothing else. ERPNext forbids that after submission; [tender_change.py](../rms/tender_change.py) writes only those columns, on the Slave and again when the Master applies the event, and checks that the amount kept is unchanged. Sales already posted (closed shift, credit, batch or serial items) and sales with a return are refused. A cashier can correct their own open shift and a POS Manager any open shift, without a second approval; each change leaves a comment on the invoice.
+
+Consequences: both sites must run the same RMS code before the Slave uses this, or the Master rejects the update.
+
 ## 2026-12-24 — Only the Slave uses readable document IDs
 
 Documents a Slave creates are named `ABBR-TYPE-DDMMYYYY-####`, from the Store abbreviation, the creation date and a daily counter. The Master keeps the `BR-…-WR-…` form for its own documents, so the two sites cannot produce the same ID for one Store.

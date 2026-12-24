@@ -1,5 +1,11 @@
 # Client updates
 
+## 2026-12-24 — Easier returns and payment corrections
+
+- The invoice list shows the short invoice number.
+- The red return arrow opens the sale on the register: remove what the customer keeps, then **Review return**. **Exit return** leaves without returning anything.
+- Click a sale's payment method to correct it while its shift is still open.
+
 ## 2026-12-24 — Readable invoice and shift numbers
 
 Each Store now has a required **Abbreviation**, 2 to 6 English letters or digits. Invoices, shifts and other records created at a branch are numbered like `MAADI-INV-24122026-0001`: the Store, the type, the date and that day's number. Records created earlier keep their old numbers.

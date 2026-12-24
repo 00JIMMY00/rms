@@ -2,6 +2,10 @@ import { rpc } from "./api";
 
 export interface OrderContext {
   receiptlessReturn?:boolean;
+  /** The sale being returned from the register. */
+  returnAgainst?:string;
+  /** Scales the line prices to the refund, covering the sale's tax and discount. */
+  returnRatio?:number;
   store: string;
   brand: string;
   order_type: string;
@@ -62,6 +66,8 @@ export interface CartLine {
   uom?: string;
   whole?: boolean;
   locked?: boolean;
+  /** Most that can still be returned of this invoice line. */
+  maxQty?: number;
   option_parent?: string;
   order_item_name?: string;
   itemCode?: string;

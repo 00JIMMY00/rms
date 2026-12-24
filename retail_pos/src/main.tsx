@@ -1,10 +1,11 @@
+import type { ReturnContext } from "./SecondaryReturn";
 import { RetailApproval, type ApprovalStep, type Delivery, type Prompt, type Proof } from "./RetailApproval";
 import { CreateRetailItem } from "./CreateRetailItem";
 import { PriceEditor } from "./PriceEditor";
 import { LoyaltyCheckout, type LoyaltyOffer } from "./LoyaltyCheckout";
 import { render, type ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
-import { purchasingList, registerPath, useRegisterRoute } from "./routes";
+import { purchasingList, registerPath, useRegisterRoute, shortInvoice } from "./routes";
 import Shell, { type Page, type ShellAction, type ShellProduct } from "./Shell";
 import { readCatalog, writeCatalog, ScanCatalog, type ScanSnapshot } from "./scanCatalog";
 import { printScope, rpc, RpcError, SavedInvoiceConflict } from "./api";
@@ -54,6 +55,7 @@ const CameraScan = lazy(()=>import("./CameraScan"));
 const InvoiceDetails = lazy(() => import("./InvoiceDetails"));
 const RetailDocuments = lazy(() => import("./RetailDocuments"));
 const Secondary = lazy(() => import("./Secondary"));
+const ReturnDialog = lazy(() => import("./SecondaryReturn"));
 
 const root = document.getElementById("app")!;
 const userKey = "rms-retail:" + root.dataset.user;
@@ -98,7 +100,7 @@ function submitCheckout(cart: OrderDraft, prices: PriceQuote | undefined, total:
   });
 }
 type Stage = "pay" | "hold" | "switch";
-type Dialog = ShellAction | "metadata" | "product" | "receipt" | "reload" | "returnPayment" | "editPrice" | "createItem" | "retailApproval" | null;
+type Dialog = ShellAction | "metadata" | "product" | "receipt" | "reload" | "returnPayment" | "editPrice" | "createItem" | "retailApproval" | "invoiceReturn" | null;
 
 function App() {
   const [lang, language] = useState<Lang>(
@@ -397,6 +399,8 @@ function App() {
     pricingError("");
     if (
       !draft?.lines.length ||
+      // An invoice return is priced by its source sale, not by today's price list.
+      draft.returnAgainst ||
       !open ||
       savingWithoutPrint ||
       dialog === "pay"
@@ -523,7 +527,37 @@ function App() {
       show("product");
     });
   }
+  function invoiceOnly() {
+    inform(t("Only this invoice’s items can be returned. Exit the return to sell.",
+      "يمكن إرجاع أصناف هذه الفاتورة فقط. أنهِ الإرجاع للبيع."));
+  }
+  async function returnFromInvoice(invoice: string) {
+    if (!ws || !draft || !store) return;
+    if (draft.returnAgainst !== invoice && (draft.name || (draft.lines.length && !draft.returnAgainst))) {
+      navigate("pos");
+      inform(t("Finish or hold the current sale before starting a return.", "أكمل البيع الحالي أو علّقه قبل بدء المرتجع."));
+      return;
+    }
+    await run(async () => {
+      const context = await rpc<ReturnContext>("rms.api.retail_activity.return_context", {store, invoice_name: invoice});
+      if (!context.lines.length)
+        throw new Error(t("This invoice has no returnable items.", "لا تحتوي هذه الفاتورة على أصناف متاحة للإرجاع."));
+      setDraft({
+        ...newDraft(ws, draft),
+        customer: context.customer || "",
+        returnAgainst: invoice,
+        returnRatio: context.refund_ratio,
+        lines: context.lines.map(row => ({
+          key: row.name, product: row.item_code, itemCode: row.item_code, title: row.title, price: Number(row.rate),
+          qty: row.qty, maxQty: row.qty, uom: row.uom, warehouse: row.warehouse, whole: row.must_be_whole_number,
+          batch: row.batches?.join(", "), serial: row.serials?.join(", "), modifiers: [],
+        })),
+      });
+      navigate("pos");
+    });
+  }
   function scanCode(code: string, fallback?: ShellProduct, times = 1) {
+    if (draft?.returnAgainst) { invoiceOnly(); return; }
     if (!localCatalog || !draft || !open || guard.current || !permitted.can_checkout) return;
     try {
       const scanned = localCatalog.scan(code, t, fallback?.name);
@@ -548,6 +582,7 @@ function App() {
     }
   }
   function useProduct(product: ShellProduct, qty = 1) {
+    if (draft?.returnAgainst) { invoiceOnly(); return; }
     if (!draft || !open || !ws?.profile) {
       show("session");
       return;
@@ -575,6 +610,10 @@ function App() {
     if (guard.current || !open || !permitted.can_checkout || !Number.isFinite(qty) || qty < 0) return;
     const row = draft?.lines.find((r) => r.key === id);
     if (!row || !editable(row) || (row.whole && !Number.isInteger(qty))) return;
+    if (row.maxQty !== undefined && qty > row.maxQty) {
+      showError(t("No more of this item can be returned from this invoice.", "لا يمكن إرجاع كمية أكبر من هذا الصنف من هذه الفاتورة."));
+      return;
+    }
     if (row.priceLabel && qty > 0) {
       showError(t("Scan another price label to add weight.", "امسح ملصق سعر آخر لإضافة وزن."));
       return;
@@ -625,9 +664,13 @@ function App() {
       show("session");
       return;
     }
-    if (order.receiptlessReturn) {
+    if (order.receiptlessReturn || order.returnAgainst) {
       if (action !== "pay") {
         inform(t("Finish or exit the return first.", "أكمل المرتجع أو اخرج من وضع الإرجاع أولاً."));
+        return;
+      }
+      if (order.returnAgainst) {
+        show("invoiceReturn");
         return;
       }
       const quote = await rpc<{amount:number; methods:string[];currency:string;conversion_rate:number;quote_hash:string}>("rms.api.retail_return.preview", {cart:order});
@@ -684,6 +727,10 @@ function App() {
     }
     if (id === "returnMode") {
       if (!open || draft.name) return;
+      if (draft.returnAgainst) {
+        reset();
+        return;
+      }
       setDraft({...draft, receiptlessReturn:!draft.receiptlessReturn});
       if (!draft.receiptlessReturn) inform(t("Select the customer and returned items, then review the return.", "اختر العميل والأصناف المرتجعة ثم راجع المرتجع."));
       return;
@@ -739,9 +786,11 @@ function App() {
     </OrderModal>
   );
   const code = draft.name || "";
-  const total = prices?.total ?? draft.grand_total ?? subtotal;
+  // The review dialog shows the exact refund; this follows the sale's own prices.
+  const total = draft.returnAgainst ? Number((subtotal * (draft.returnRatio ?? 1)).toFixed(2))
+    : prices?.total ?? draft.grand_total ?? subtotal;
   const rounding = ws.boot.brands?.find((b) => b.name === draft.brand)?.pos_rounding_method;
-  const payable = roundPayable(total,rounding);
+  const payable = draft.returnAgainst ? total : roundPayable(total,rounding);
   const shiftMethods = ws.profile?.payments.filter(method => method.mode_of_payment !== "RMS Reservation Deposit" &&
     session?.payments.some(row => row.mode_of_payment === method.mode_of_payment)) || [];
   const fastTender = open ? (shiftMethods.find(method => method.default) || shiftMethods[0])?.mode_of_payment : undefined;
@@ -953,7 +1002,7 @@ function App() {
 
   function fastCheckout(shortcut: CheckoutAction) {
     if (!draft || !ws || guard.current || page !== "pos" || dialog || reviewInvoice || !open || !permitted.can_checkout) return;
-    if (draft.receiptlessReturn) {
+    if (draft.receiptlessReturn || draft.returnAgainst) {
       inform(t("Review the return in checkout.", "راجع المرتجع من شاشة الدفع."));
       return;
     }
@@ -1014,7 +1063,8 @@ function App() {
             showError("");
           }
         }}
-        returnMode={draft.receiptlessReturn}
+        returnMode={draft.receiptlessReturn || !!draft.returnAgainst}
+        returnInvoice={draft.returnAgainst && shortInvoice(draft.returnAgainst)}
         canUseDocuments={!!permitted.can_use_retail_documents}
         purchasingOverview={page === "documents" && route.section === "overview"}
         activePurchasingList={page === "documents" && route.section !== "overview" ? purchasingList(route.section) : undefined}
@@ -1068,8 +1118,8 @@ function App() {
         }))}
         totals={{
           subtotal,
-          discount: prices?.discount ?? draft.discount_amount ?? 0,
-          tax: prices?.tax ?? draft.tax_total ?? (draft.lines.length ? null : 0),
+          discount: draft.returnAgainst ? Math.max(0, Number((subtotal - total).toFixed(2))) : prices?.discount ?? draft.discount_amount ?? 0,
+          tax: draft.returnAgainst ? Math.max(0, Number((total - subtotal).toFixed(2))) : prices?.tax ?? draft.tax_total ?? (draft.lines.length ? null : 0),
           total,
           payable,
         }}
@@ -1098,19 +1148,19 @@ function App() {
         canScan={!!localCatalog && !busy}
         loadingScanner={canLoadScans && !localCatalog && !catalogError}
         onScan={scanCode}
-        onCreateItem={open && ws.profile?.can_create_item && !busy ? ()=>show("createItem") : undefined}
+        onCreateItem={open && ws.profile?.can_create_item && !busy && !draft.returnAgainst ? ()=>show("createItem") : undefined}
         onQuantity={quantity}
         selectedIds={selectedRows.map((row) => row.key)}
         onSelection={select}
         inspectedId={inspected?.key}
-        onInspect={(id) => inspect(id)}
+        onInspect={draft.returnAgainst ? undefined : (id) => inspect(id)}
         onCustomField={open && permitted.can_checkout ? (id, field, value) => {
           if (guard.current || !open || !permitted.can_checkout) return;
           const lines = draft.lines.map((row) => row.key === id ? { ...row, customFields: { ...row.customFields, [field]: value } } : row);
           if (draft.name) saveAnnotations(draft.name, lines);
           setDraft({ ...draft, lines });
         } : undefined}
-        rowInspector={inspected && <ItemInspector key={inspected.key} line={{...inspected,priceList:quotedLines.get(inspected.key)?.price_list || inspected.priceList,title:inspected.invoice_title || inspected.title,price:quotedLines.get(inspected.key)?.rate ?? inspected.price}}
+        rowInspector={inspected && !draft.returnAgainst && <ItemInspector key={inspected.key} line={{...inspected,priceList:quotedLines.get(inspected.key)?.price_list || inspected.priceList,title:inspected.invoice_title || inspected.title,price:quotedLines.get(inspected.key)?.rate ?? inspected.price}}
           editPrice={permitted.can_maintain_retail_prices && editable(inspected) ? ()=>show("editPrice") : undefined}
           product={catalogIndex.get(inspected.product)} parent={catalogIndex.get(inspected.option_parent || "")}
           lang={lang} currency={saleCurrency} editable={editable(inspected)} index={inspectedIndex} count={draft.lines.length}
@@ -1125,13 +1175,15 @@ function App() {
           allowed={selectedRows.every(editable)} busy={busy} clear={() => select([])} remove={() => removeRows(selectedRows)}
           discount={open && permitted.can_checkout ? () => action("discount") : undefined}/>}
         allowed={{
-          discount: permitted.can_checkout,
+          discount: permitted.can_checkout && !draft.returnAgainst,
+          note: !draft.returnAgainst,
+          context: !draft.returnAgainst,
           returnMode: open && !draft.name && permitted.can_checkout,
-          hold: !draft.receiptlessReturn && permitted.can_checkout && permitted.can_view_open_orders,
+          hold: !draft.receiptlessReturn && !draft.returnAgainst && permitted.can_checkout && permitted.can_view_open_orders,
           new: !draft.lines.length || permitted.can_view_open_orders,
           clear: (!draft.name || permitted.can_cancel_orders),
           pay: permitted.can_checkout && !awaitingListPrice,
-          customer: true,
+          customer: !draft.returnAgainst,
         }}
       >
         {page === "settings" ? (
@@ -1172,9 +1224,11 @@ function App() {
               currency={currency}
               lang={lang}
               permissions={permitted}
+              returnInvoice={open && permitted.can_checkout ? name => void returnFromInvoice(name) : undefined}
               startReturn={open && permitted.can_checkout ? () => {
                 navigate("pos");
                 if (draft.receiptlessReturn) return;
+                if (draft.returnAgainst) { reset(); return; }
                 if (draft.lines.length || draft.name) {
                   inform(t("Finish or hold the current sale before starting a return.", "أكمل البيع الحالي أو علّقه قبل بدء المرتجع."));
                   return;
@@ -1292,6 +1346,24 @@ function App() {
             <button class="refund-confirm" disabled={busy || !refundMethod} onClick={()=>void run(async()=>{await submitRefund();})}>{t("Confirm refund","تأكيد رد المبلغ")}</button>
           </div>
         </OrderModal>
+      )}
+      {dialog === "invoiceReturn" && draft.returnAgainst && (
+        <Suspense fallback={null}>
+          <ReturnDialog
+            store={store}
+            invoice={draft.returnAgainst}
+            initial={Object.fromEntries(draft.lines.map(line => [line.key, line.qty]))}
+            t={t}
+            close={close}
+            completed={name => {
+              reset();
+              navigate("pos");
+              inform(t("Return approved", "تم اعتماد المرتجع") + " · " + name);
+              refresh(n => n + 1);
+              refreshAfterSale();
+            }}
+          />
+        </Suspense>
       )}
       {dialog === "retailApproval" && approvalStep && <RetailApproval t={t} step={approvalStep}
         close={() => {setApprovalStep(undefined); show(null);}}/>}

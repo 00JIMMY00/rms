@@ -4800,3 +4800,24 @@
 .app-shell.retail-overlays { display: contents; }
 .future-register .shell-chooser, .future-register .retail-choices button { color: var(--fx-text); background: var(--fx-panel); border-color:var(--fx-line); }
 .future-register .order-fields .input { color: var(--fx-text); background: var(--fx-input); border-color:var(--fx-line); }
+.app-shell.dense-register.future-register .secondary-row-actions .secondary-return-button:not(:disabled) {
+  border-color: var(--fx-danger);
+  color: var(--fx-danger);
+}
+.app-shell.dense-register.future-register .secondary-row-actions .secondary-return-button:hover:not(:disabled) {
+  background: var(--fx-danger-soft);
+  border-color: var(--fx-danger);
+  color: var(--fx-danger);
+}
+.app-shell.dense-register.future-register button.secondary-payment-method.is-editable {
+  min-height: 36px;
+  padding: 4px 8px;
+  border: 1px dashed var(--fx-line);
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+}
+.app-shell.dense-register.future-register button.secondary-payment-method.is-editable:hover {
+  border-color: var(--fx-accent);
+  color: var(--fx-accent);
+}

@@ -1,10 +1,13 @@
 import { useRef, useState } from "preact/hooks";
 import { rpc, transactionId } from "./api";
 import { ActivityDialog, Problem, errorText, useResource, type Translate } from "./SecondaryShared";
+import { shortInvoice } from "./routes";
+import "./secondary.css";
 
 import { RetailApproval, type Prompt, type Delivery, type Proof } from "./RetailApproval";
 
-interface ReturnLine {
+export interface ReturnLine {
+  item_code: string;
   batches?: string[];
   serials?: string[];
   name: string;
@@ -15,21 +18,26 @@ interface ReturnLine {
   uom: string;
   must_be_whole_number: boolean;
 }
-interface ReturnContext {
+export interface ReturnContext {
+  customer?: string;
+  refund_ratio: number;
   can_credit?: boolean;
   lines: ReturnLine[];
   refund_methods: { mode_of_payment: string }[];
   action_reasons?: { name: string; reason: string }[];
 }
-export function ReturnDialog({
+/** Reason, outcome and approval for the items the cashier chose on the register. */
+export default function ReturnDialog({
   store,
   invoice,
+  initial,
   t,
   close,
   completed,
 }: {
   store: string;
   invoice: string;
+  initial: Record<string, number>;
   t: Translate;
   close: () => void;
   completed: (name: string) => void;
@@ -40,7 +48,6 @@ export function ReturnDialog({
   );
   const lines = context.value?.lines || [];
   const [credit, setCredit] = useState(false);
-  const [quantities, setQuantities] = useState<Record<string, string>>({});
   const [reason, setReason] = useState("");
   const [method, setMethod] = useState("");
   const [waste, setWaste] = useState(false);
@@ -60,10 +67,10 @@ export function ReturnDialog({
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
   const items = lines
-    .filter((row) => Number(quantities[row.name]) > 0)
+    .filter((row) => initial[row.name] > 0)
     .map((row) => ({
       source_pos_invoice_item: row.name,
-      qty: Number(quantities[row.name]),
+      qty: initial[row.name],
       is_waste: Number(waste),
     }));
   const mode = method || context.value?.refund_methods[0]?.mode_of_payment || "";
@@ -118,7 +125,7 @@ export function ReturnDialog({
     title: t("Authorize return", "اعتماد المرتجع"), submit}}/>;
   return (
     <ActivityDialog
-      title={t("Return invoice", "إرجاع الفاتورة") + " · " + invoice}
+      title={t("Return invoice", "إرجاع الفاتورة") + " · " + shortInvoice(invoice)}
       close={close}
       busy={busy}
     >
@@ -144,36 +151,20 @@ export function ReturnDialog({
         {lines.length > 0 && (
           <>
             <fieldset disabled={busy || !!quote} class="activity-form">
-              <button
-                type="button"
-                class="secondary-button"
-                onClick={() =>
-                  setQuantities(Object.fromEntries(lines.map((r) => [r.name, String(r.qty)])))
-                }
-              >
-                {t("Return all remaining items", "إرجاع كل الأصناف المتاحة")}
-              </button>
-              {lines.map((row) => (
-                <label class="activity-return-line" key={row.name}>
+              {lines.filter((row) => initial[row.name] > 0).map((row) => (
+                <div class="activity-return-line" key={row.name}>
                   <span>
                     {row.title}
                     {!!row.batches?.length && <small>{t("Batch", "التشغيلة")} · {row.batches.join(", ")}</small>}
                     {!!row.serials?.length && <small>{t("Serial", "الرقم المسلسل")} · {row.serials.join(", ")}</small>}
-                    <small>
-                      {row.qty} {row.uom} · {t("available", "متاح")} · {t("Unit price", "سعر الوحدة")} {Number(row.rate).toFixed(2)}{row.warehouse && " · " + row.warehouse}
-                    </small>
                   </span>
-                  <input
-                    type="number"
-                    min="0"
-                    max={row.qty}
-                    step={row.must_be_whole_number ? "1" : "any"}
-                    value={quantities[row.name] || ""}
-                    placeholder="0"
-                    onInput={(e) => setQuantities({ ...quantities, [row.name]: e.currentTarget.value })}
-                  />
-                </label>
+                  <b dir="ltr">{initial[row.name]} × {Number(row.rate).toFixed(2)}</b>
+                </div>
               ))}
+              {!context.value?.action_reasons?.length && (
+                <p role="alert">{t("No return reasons are set up. Ask a manager to add a POS Action Reason.",
+                  "لا توجد أسباب إرجاع. اطلب من المدير إضافة سبب في POS Action Reason.")}</p>
+              )}
               <label class="secondary-field">
                 <span>{t("Return reason", "سبب المرتجع")}</span>
                 <select required value={reason} onChange={(e) => setReason(e.currentTarget.value)}>
