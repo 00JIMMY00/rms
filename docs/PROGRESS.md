@@ -6,7 +6,7 @@ Added a required, unique **Abbreviation** to Store. Every document type a Slave 
 
 Checked on the development Master: migration, the new tests and the naming, display-name, streaming and register tests. All 14 types produced the expected ID with the Slave role simulated in a rolled-back transaction. `test_treasury_cycle` and `test_table_service_cycle` fail the same way without this change.
 
-Not deployed to the Slave; no production deployment. Remaining: deploy both sites, set each Store's abbreviation on the Master, then make a sale and close a shift on the Slave. A Store without one keeps the old `BR-…` IDs.
+Deployed to both development sites; no production deployment. On the Slave, all 14 types produced the expected ID in a rolled-back transaction with a temporary abbreviation. Remaining: set each Store's abbreviation on the Master, then make a sale and close a shift on the Slave. A Store without one keeps the old `BR-…` IDs.
 
 ## 2026-12-24 — Shift close with stock items
 
