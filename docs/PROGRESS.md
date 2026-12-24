@@ -1,5 +1,9 @@
 # Progress
 
+## 2026-12-24 — Shared POS address
+
+On a site whose Stores use drawers, `/retail-pos` and its pages ask the cashier to use the computer's own link. Managers get a link to the Store. Device links are unchanged.
+
 ## 2026-12-24 — Live drawer balances
 
 **Management → Daily operations → Drawer Balances** shows the cash in every drawer and refreshes every 15 seconds. An open shift uses the same expected amounts as shift close; a closed drawer shows what its last shift left. It also lists open shifts that have no drawer, card and other tenders for the shift, and, on the Master, the main safe and any branch that has stopped synchronizing.

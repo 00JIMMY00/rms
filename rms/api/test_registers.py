@@ -33,6 +33,24 @@ class TestCashierDevices(unittest.TestCase):
 				registers.assert_device(session)  # The signed-in user is not this shift's cashier.
 				registers.assert_device(SimpleNamespace(user=frappe.session.user))  # No drawer.
 
+	def requiring_link(self, drawers, local=("A", "B")):
+		def get_all(doctype, **kwargs):
+			return list(drawers)
+
+		with (
+			patch.object(registers.frappe, "get_all", get_all),
+			patch("rms.streaming_policy.is_store_operated_locally", lambda store: store in local),
+			patch.object(registers, "uses_drawers", drawers.get),
+		):
+			return registers.stores_requiring_link("cashier")
+
+	def test_shared_address_closes_only_when_every_local_store_has_drawers(self):
+		self.assertEqual(self.requiring_link({"A": True, "B": True}), ["A", "B"])
+		self.assertEqual(self.requiring_link({"A": True, "B": False}), [])
+		self.assertEqual(self.requiring_link({"A": True, "Remote": False}), ["A"])
+		self.assertEqual(self.requiring_link({"A": True}, local=()), [])  # The Master sells nothing.
+		self.assertEqual(self.requiring_link({}), [])
+
 	def migrate(self, stores):
 		rows = [frappe._dict(register_id="test1", printer="P1")]
 		with (

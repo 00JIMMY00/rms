@@ -1724,3 +1724,6 @@ Could not refresh. These balances may be out of date.,تعذر التحديث. �
 Could not load drawer balances. Trying again.,تعذر تحميل أرصدة الأدراج. جارٍ إعادة المحاولة.
 You do not have permission to view drawer balances. Sign in again or ask a manager.,ليست لديك صلاحية لعرض أرصدة الأدراج. سجّل الدخول مرة أخرى أو اطلب من المدير.
 Cash moved to the main safe or collected from customers during an open shift is not counted here. The drawer is corrected when the shift closes. The main safe is not.,النقدية المنقولة للخزنة الرئيسية أو المحصّلة من العملاء أثناء وردية مفتوحة غير محسوبة هنا. رصيد الدرج يتصحح عند إقفال الوردية، أما رصيد الخزنة الرئيسية فلا.
+Open the POS from this computer's cashier link,افتح نقطة البيع من رابط الكاشير الخاص بهذا الجهاز
+"Each cashier computer has its own link, which selects its drawer and receipt printer. Use the shortcut saved on this computer, or ask a manager for the link.",لكل جهاز كاشير رابط خاص يحدد الدرج وطابعة الإيصالات. استخدم الاختصار المحفوظ على هذا الجهاز، أو اطلب الرابط من المدير.
+The links are under POS Configuration on the Store:,الروابط موجودة في إعدادات نقاط البيع في الفرع:

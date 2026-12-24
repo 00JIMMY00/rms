@@ -69,6 +69,23 @@ def uses_drawers(store):
 		{"parent": store, "parenttype": "Store", "enabled": 1, "treasury": ["is", "set"]}))
 
 
+def stores_requiring_link(pos_user):
+	"""Stores whose device links replace the shared POS address for this cashier.
+
+	The shared address stays open while any of the cashier's local stores has no drawers,
+	and on a Master, which does not operate its branches' tills but is used for purchasing.
+	"""
+	from rms.streaming_policy import is_store_operated_locally
+
+	assigned = frappe.get_all("POS User Store", filters={"parent": pos_user, "parenttype": "POS User"}, pluck="store")
+	stores = [
+		store
+		for store in (frappe.get_all("Store", filters={"name": ["in", assigned], "enabled": 1}, pluck="name") if assigned else [])
+		if is_store_operated_locally(store)
+	]
+	return stores if stores and all(uses_drawers(store) for store in stores) else []
+
+
 def opening_device(store):
 	"""A store with drawers opens shifts only from a device link. Links without a drawer keep working as before."""
 	device = current_device()

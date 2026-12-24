@@ -1,5 +1,9 @@
 # Decisions
 
+## 2026-12-24 — The shared POS address closes where drawers are set up
+
+`/retail-pos` does not identify a drawer or printer, so it now shows a message instead of the register when every Store the cashier can operate on this site has device drawers. It stays open for Stores without drawers, and on a connected Master, where the register is used for purchasing. The page does not list device links to choose from, because picking the wrong one would record cash in another drawer.
+
 ## 2026-12-24 — Live drawer balances come from the shift, not the ledger
 
 POS sales reach the ledger only when a shift closes, so a ledger balance is out of date all day. The balance page runs the shift's own reconciliation instead. Main safes have no shifts and use the ledger, on the Master only: a Slave does not hold purchases paid from the safe.

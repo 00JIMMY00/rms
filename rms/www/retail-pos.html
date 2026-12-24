@@ -4,17 +4,33 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#163e35">
-  <meta name="csrf-token" content="{{ token | e }}">
+  {% if not link_stores %}<meta name="csrf-token" content="{{ token | e }}">{% endif %}
   <title>Shift POS · Arab ERP</title>
   <link rel="icon" href="/assets/rms/images/rms-mark.svg">
   {% for file in styles %}<link rel="stylesheet" href="/assets/rms/retail-pos/{{ file | e }}">{% endfor %}
 </head>
 <body>
+  {% if link_stores %}
+  <style>
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #f3f6ef; color: #213d32; font: 16px/1.6 system-ui, sans-serif; }
+    main { box-sizing: border-box; width: min(100% - 32px, 480px); padding: 32px; border: 1px solid #e0e7db; border-radius: 16px; background: #fff; }
+    h1 { margin: 0 0 8px; font-size: 22px; line-height: 1.35; }
+    p { margin: 0 0 12px; }
+    a { color: #0d6b4b; }
+  </style>
+  <main>
+    <h1>{{ _("Open the POS from this computer's cashier link") }}</h1>
+    <p>{{ _("Each cashier computer has its own link, which selects its drawer and receipt printer. Use the shortcut saved on this computer, or ask a manager for the link.") }}</p>
+    {% if can_configure %}<p>{{ _("The links are under POS Configuration on the Store:") }}
+      {% for store in link_stores %}<a href="/app/store/{{ store | urlencode }}"><bdi>{{ store | e }}</bdi></a>{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+  </main>
+  {% else %}
   <div id="app" data-register-id="{{ register_id | e }}" data-register-printer="{{ 1 if register_printer else 0 }}" data-locked="{{ 1 if terminal_locked else 0 }}" data-user="{{ operator | e }}" data-name="{{ operator_name | e }}"></div>
   <script defer src="/assets/frappe/node_modules/js-sha256/build/sha256.min.js"></script>
   <script defer src="/assets/frappe/node_modules/qz-tray/qz-tray.js"></script>
   <script defer src="/assets/rms/js/local_print.js?v=10"></script>
   <script defer src="/assets/rms/js/usb_print.js?v=7"></script>
   <script type="module" src="/assets/rms/retail-pos/{{ entry | e }}"></script>
+  {% endif %}
 </body>
 </html>
