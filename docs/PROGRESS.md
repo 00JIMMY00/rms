@@ -8,7 +8,7 @@ Not included: mid-shift transfers to the main safe and customer receipts, becaus
 
 Checked live: a cash sale on the Slave appeared on the Master in 5 seconds and a shift close in 22 seconds, with the main safe updated. Checked in English and Arabic.
 
-The development Slave's time zone is UTC and the Master's is Africa/Cairo, so shift times from the Slave show two hours early.
+The development Slave ran in UTC while the Master uses Africa/Cairo. Its System Settings now use Africa/Cairo. Records made on the Slave before 13:40 on 2026-12-24 keep times two hours early.
 
 ## 2026-12-24 — Treasuries and cashier devices
 
