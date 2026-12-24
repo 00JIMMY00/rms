@@ -4,6 +4,7 @@ import unittest
 from unittest.mock import patch
 
 import frappe
+from arab_streaming.streaming import ownership
 from frappe.utils import add_to_date, now_datetime
 
 from rms.api import drawer_balances as api
@@ -20,7 +21,7 @@ class TestDrawerBalances(unittest.TestCase):
 		with patch.object(api.frappe, "get_all", get_all), patch.object(api.frappe, "get_roles", return_value=list(roles)), \
 				patch.object(api.frappe, "db", frappe._dict(get_value=lambda *a, **k: pos_user)), \
 				patch.object(api.frappe, "session", frappe._dict(user="me")), \
-				patch("arab_streaming.streaming.ownership.can_operate_branch", lambda branch: branch in operates):
+				patch.object(ownership, "can_operate_branch", lambda branch: branch in operates):
 			return [row.name for row in api._stores(role)]
 
 	def test_store_access(self):
