@@ -1,14 +1,14 @@
 # Decisions
 
-## 2026-12-24 — Only the Master values stock
+## 2026-12-24 — The Master sends each Item's valuation rate
 
-A Slave never receives Item costs, so ERPNext could not post a cost of goods sold there and refused to close a shift that sold a stock item. Slaves now keep **Enable Perpetual Inventory** off: they record quantities, sales, tax and payments, and no stock value. RMS enforces this whenever a Slave saves a Company, so a Company update from the Master keeps its own setting and cannot switch the Slave back on.
+ERPNext refuses to post the first sale of a stock item without a cost, so a Slave could not close such a shift. **Valuation Rate** now streams with the Item, from the Master to its Slaves. Selling Product asks for it and saves it on its Item, because it creates that Item itself. The Master requires a rate above zero when **Maintain Stock** is on.
 
-Sending costs to the Slaves was rejected. They would go stale, expose cost prices at the branch, and still fail for an Item without a cost. **Allow Zero Valuation Rate** was rejected because it streams and makes the Master post no cost.
+This replaced an earlier version of the same day that turned perpetual inventory off on Slaves. Sending the rate is simpler and keeps the Slave's accounts normal. The cost of each item is therefore visible at the branch.
 
-The Master clears any cost sent by a Slave, finds its own, and keeps it when a later event arrives for the same document. A merged invoice keeps the sum of its rounded receipts, checked against the POS Invoices on the Master, so its cash equals the drawer's.
+The rate only lets the Slave post. The Master drops any cost sent by a Slave, uses its own, and keeps it when a later event arrives for the same document. A merged invoice keeps the sum of its rounded receipts, checked against the POS Invoices on the Master, so its cash equals the drawer's.
 
-Consequence: an Item needs a cost or a purchase on the Master before a branch sells it. Otherwise the Master rejects the document and that branch's queue waits. Stock value and margin on a Slave mean nothing.
+The rate on Selling Product is a copy of the Item's and does not stream itself.
 
 ## 2026-12-24 — The shared POS address closes where drawers are set up
 

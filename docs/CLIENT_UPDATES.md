@@ -1,8 +1,8 @@
 # Client updates
 
-## 2026-12-24 — Closing a shift no longer needs item costs at the branch
+## 2026-12-24 — Product cost is required and reaches the branches
 
-A branch can close a shift that includes stock items without knowing their cost. The head office system calculates the cost, and its cash now matches the branch's drawer exactly. Enter a cost for each item at head office before branches sell it.
+Selling products that track stock now need a **Valuation Rate** (the cost of one unit) at head office. Branches receive it automatically, so closing a shift no longer fails because a cost is missing. Head office still calculates the real cost of each sale, and its cash matches the branch's drawer.
 
 Closing a busy shift is also much faster.
 
