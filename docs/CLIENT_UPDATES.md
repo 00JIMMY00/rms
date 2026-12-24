@@ -5,6 +5,7 @@
 - The invoice list shows the short invoice number.
 - The red return arrow opens the sale on the register: remove what the customer keeps, then **Review return**. **Exit return** leaves without returning anything.
 - Click a sale's payment method to correct it while its shift is still open.
+- Product tiles show the stock quantity; red means out of stock, amber means running low.
 
 ## 2026-12-24 — Readable invoice and shift numbers
 

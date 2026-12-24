@@ -6,7 +6,11 @@ The register's invoice list shows only the running number of each ID and a red r
 
 Checked on the development Slave in a headless browser: the list, a change from Cash to Credit Card that reached the Master with the card account, return mode and Exit return. Refusals for a closed shift and an unknown tender, and the shift's expected cash after a change, were checked in rolled-back transactions. Four unit tests pass.
 
-Only these changes were copied to the Slave, which now has uncommitted files. Nothing is committed or deployed to production. Remaining: corrections after a shift closes are not supported; no return reason existed on either site, so two demo reasons were added on the Master and an invoice return had not been confirmed when this was written.
+Only these changes were copied to the Slave, which now has uncommitted files. Nothing is committed or deployed to production. A full invoice return of a corrected sale was checked on the Slave in a rolled-back transaction with a temporary reason; the refund went to the new method.
+
+Also on 2026-12-24: the register's product tiles show a picture or initials, price and name, and the stock quantity, with red for out of stock and amber under 20. Checked on the Slave, where every item has no stock.
+
+Remaining: corrections after a shift closes are not supported. No return reason existed on either site; two demo reasons added on the Master were still queued for the Slave when this was written.
 
 ## 2026-12-24 — Readable IDs for branch documents
 

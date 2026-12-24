@@ -418,6 +418,9 @@
   transition: box-shadow .15s, transform .12s var(--rx-ease);
   &:hover { box-shadow: 0 0 0 1px var(--rx-line-strong), var(--rx-lift); }
   &:has(.rx-product-add:active:not(:disabled)) { transform: scale(.97); }
+  /* Colour carries the stock state; the quantity says the same for anyone who cannot see it. */
+  &.is-out { background: var(--fx-danger-soft); box-shadow: 0 0 0 1px var(--fx-danger); }
+  &.is-out .rx-art { background: var(--fx-danger-soft); color: var(--fx-danger); & img { filter: grayscale(1); opacity: .6; } }
   &.is-in-cart { box-shadow: 0 0 0 2px var(--fx-accent); }
   &.is-next { box-shadow: 0 0 0 3px var(--fx-accent), 0 0 0 7px var(--fx-focus); }
 }
@@ -451,8 +454,18 @@
   letter-spacing: .02em;
   & img { width: 100%; height: 100%; object-fit: cover; }
 }
-.rx-product-text { display: flex; flex: 1; flex-direction: column; gap: 4px; min-width: 0; padding: 10px 12px 12px; }
+.rx-product-text {
+  display: grid;
+  flex: 1;
+  grid-template-areas: "price stock" "name stock";
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: end;
+  column-gap: 8px;
+  min-width: 0;
+  padding: 8px 10px 10px 12px;
+}
 .rx-product-text strong {
+  grid-area: name;
   display: -webkit-box;
   overflow: hidden;
   font-size: 14px;
@@ -461,17 +474,21 @@
   -webkit-line-clamp: 2;
 }
 .rx-product-text > small { overflow: hidden; color: var(--fx-muted); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
-.rx-price {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 2px 8px;
-  margin-top: auto;
-  font-size: 15px;
-  & b { color: var(--fx-accent); }
+.rx-price { grid-area: price; color: var(--fx-accent); font-size: 13px; }
+.rx-stock {
+  grid-area: stock;
+  align-self: end;
+  min-width: 28px;
+  padding: 2px 8px;
+  border-radius: 14px;
+  background: var(--fx-accent-soft);
+  color: var(--fx-accent);
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+  .is-low & { background: var(--fx-warning-soft); color: var(--fx-warning); }
+  .is-out & { background: var(--fx-danger); color: var(--fx-panel); }
 }
-.rx-stock { color: var(--fx-warning); font-size: 12px; &.is-out { color: var(--fx-danger); } }
 .rx-qty-badge {
   position: absolute;
   inset-block-start: 8px;
@@ -509,16 +526,6 @@
   &[aria-pressed="true"] { color: #c98a00; & svg { fill: currentColor; } }
 }
 @media (hover: none) { .rx-favorite { opacity: .75; } }
-/* Catalogs without photos trade the picture area for density. */
-.rx-products.is-grid.is-text {
-  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
-  & .rx-art { height: 6px; aspect-ratio: auto; background: oklch(.72 .12 var(--hue)); font-size: 0; }
-  & .rx-product-text { min-height: 92px; }
-  & .rx-product-text strong { padding-inline-end: 26px; }
-  & .rx-favorite { inset-block-start: 8px; background: none; }
-  & .rx-qty-badge { inset-block: auto 10px; inset-inline: auto 10px; }
-  & .is-in-cart .rx-stock { display: none; }
-}
 .rx-products.is-list {
   gap: 0;
   margin: 8px 16px 16px;
@@ -532,10 +539,11 @@
   & .rx-product.is-next { background: var(--fx-accent-soft); }
   & .rx-product-add { flex-direction: row; align-items: center; gap: 12px; min-height: 60px; padding: 6px 52px 6px 10px; }
   & .rx-art { width: 46px; height: 46px; aspect-ratio: 1; border-radius: var(--rx-radius); font-size: 15px; }
-  & .rx-product-text { flex-direction: row; align-items: center; gap: 14px; padding: 0; }
+  & .rx-product-text { display: flex; flex-direction: row; align-items: center; gap: 14px; padding: 0; }
   & .rx-product-text strong { flex: 1; -webkit-line-clamp: 1; }
-  & .rx-product-text > small { flex: 0 1 180px; }
-  & .rx-price { flex: 0 0 150px; flex-direction: row-reverse; flex-wrap: nowrap; justify-content: flex-start; margin: 0; }
+  & .rx-product-text > small { flex: 0 1 180px; order: 1; }
+  & .rx-price { flex: 0 0 80px; order: 2; text-align: end; font-size: 15px; }
+  & .rx-stock { flex: 0 0 auto; align-self: center; order: 3; }
   & .rx-favorite { inset-block-start: 12px; inset-inline-end: 10px; background: none; }
   & .rx-qty-badge { inset-block-start: 3px; inset-inline-start: 38px; }
 }

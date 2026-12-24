@@ -12,12 +12,9 @@ function monogram(title: string) {
   return (words.length > 1 ? words.slice(0, 2).map(word => Array.from(word)[0]).join("") : Array.from(words[0] || title).slice(0, 2).join("")).toUpperCase();
 }
 
-function StockNote({ stock, t }: { stock?: number | null; t: Translate }) {
-  if (stock == null || stock >= 20) return null;
-  return stock > 0
-    ? <small class="rx-stock">{stock} {t("left", "متبقي")}</small>
-    : <small class="rx-stock is-out">{t("Out of stock", "نفد المخزون")}</small>;
-}
+const lowStock = 20;
+/** Items that do not track stock have no level and show no quantity. */
+const stockLevel = (stock?: number | null) => stock == null ? "" : stock <= 0 ? "out" : stock < lowStock ? "low" : "in";
 
 export function ProductBrowser({ p, t, format, matches, term, active, onAdd, onReset }: {
   p: ShellProps;
@@ -66,7 +63,6 @@ export function ProductBrowser({ p, t, format, matches, term, active, onAdd, onR
   const shown = useMemo(() => term ? matches : matches.filter(product =>
     (!category || ancestors(product.product_category).has(category)) && (!onlyFavorites || favorites.has(product.name))
   ), [matches, term, category, parents, onlyFavorites, favorites]);
-  const illustrated = useMemo(() => shown.slice(0, pageSize).some(product => product.image), [shown]);
   useEffect(() => {
     setLimit(pageSize);
     if (scroller.current) scroller.current.scrollTop = 0;
@@ -131,7 +127,7 @@ export function ProductBrowser({ p, t, format, matches, term, active, onAdd, onR
       {p.catalogBasePrices && <p class="rx-base-prices">
         {t("Tiles show base prices. The ticket uses the selected price list.", "البطاقات تعرض السعر الأساسي. الفاتورة تستخدم قائمة الأسعار المختارة.")}
       </p>}
-      <div ref={scroller} class={"rx-products is-" + view + (illustrated ? "" : " is-text")}
+      <div ref={scroller} class={"rx-products is-" + view}
         onScroll={event => {
           const el = event.currentTarget;
           if (limit < shown.length && el.scrollHeight - el.scrollTop - el.clientHeight < 500)
@@ -140,11 +136,13 @@ export function ProductBrowser({ p, t, format, matches, term, active, onAdd, onR
         {shown.slice(0, limit).map((product, index) => {
           const qty = inCart.get(product.name) || 0;
           const favorite = favorites.has(product.name);
+          const level = stockLevel(product.stock);
+          const stockLabel = level && (level === "out" ? t("Out of stock", "نفد المخزون") : `${product.stock} ${t("in stock", "متاح")}`);
           return (
             <article key={product.name} style={{ "--hue": hue.get(product.product_category) ?? hues[0] }}
-              class={"rx-product" + (qty ? " is-in-cart" : "") + (term && index === active ? " is-next" : "")}>
+              class={"rx-product" + (level ? " is-" + level : "") + (qty ? " is-in-cart" : "") + (term && index === active ? " is-next" : "")}>
               <button type="button" class="rx-product-add" disabled={p.busy || (product.price === null && !product.has_options)}
-                aria-label={t("Add", "إضافة") + " " + product.title} title={product.title} onClick={() => onAdd(product)}>
+                aria-label={[t("Add", "إضافة") + " " + product.title, stockLabel].filter(Boolean).join(" · ")} title={[product.title, stockLabel].filter(Boolean).join(" · ")} onClick={() => onAdd(product)}>
                 <span class="rx-art">
                   {product.image
                     ? <img loading="lazy" decoding="async" src={product.image} alt="" />
@@ -153,10 +151,8 @@ export function ProductBrowser({ p, t, format, matches, term, active, onAdd, onR
                 <span class="rx-product-text">
                   <strong dir="auto">{product.title}</strong>
                   {view === "list" && <small dir="auto">{[product.item_code, product.uom].filter(Boolean).join(" · ")}</small>}
-                  <span class="rx-price">
-                    <b dir="ltr">{product.price !== null ? format(product.price) : product.has_options ? t("Options", "خيارات") : t("No price", "بدون سعر")}</b>
-                    <StockNote stock={product.stock} t={t} />
-                  </span>
+                  <b class="rx-price" dir="ltr">{product.price !== null ? format(product.price) : product.has_options ? t("Options", "خيارات") : t("No price", "بدون سعر")}</b>
+                  {level && <span class="rx-stock" dir="ltr">{product.stock}</span>}
                 </span>
               </button>
               {qty > 0 && <span class="rx-qty-badge" key={qty}>{qty}</span>}
