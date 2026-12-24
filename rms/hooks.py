@@ -41,7 +41,7 @@ app_include_css = [
 	"/assets/rms/css/rms_management_studio.css?v=studio-20",
 	"/assets/rms/css/rms_form_experience.css?v=forms-26",
 	"/assets/rms/css/rms_reporting.css?v=analytics-4",
-	"/assets/rms/css/rms_shell.css?v=7",
+	"/assets/rms/css/rms_shell.css?v=9",
 	"/assets/rms/css/rms_search.css?v=2",
 ]
 update_website_context = "rms.interface_preferences.website_context"

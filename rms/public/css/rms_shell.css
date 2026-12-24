@@ -375,3 +375,23 @@ body.rms-management .layout-side-section .list-sidebar {
     margin-inline: 0;
   }
 }
+
+/* The card beside forms and lists is tinted, so it stands apart from the white page. */
+body.rms-management .layout-side-section :is(.form-sidebar, .list-sidebar) {
+  border-color: #d3e2bd;
+  background: #edf5df;
+}
+body.rms-management .layout-side-section .form-sidebar .sidebar-image-section :is(.sidebar-image, .standard-image) {
+  background-color: #fff;
+}
+[data-theme="dark"] body.rms-management .layout-side-section :is(.form-sidebar, .list-sidebar) {
+  border-color: var(--rms-border);
+  background: #1f3a2d;
+}
+[data-theme="dark"] body.rms-management .layout-side-section .form-sidebar .sidebar-image-section :is(.sidebar-image, .standard-image) {
+  background-color: var(--rms-control);
+}
+body.rms-management .layout-side-section .list-sidebar .list-filters {
+  padding-inline: 0;
+  background: none;
+}
