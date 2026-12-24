@@ -1,5 +1,15 @@
 # Progress
 
+## 2026-12-24 — Shift close with stock items
+
+Closing a shift failed on the development Slave with "Valuation Rate … is required" the first time it sold an item that is kept in stock. Slaves now record quantities only and the Master values the sale. The same closing then submitted on the Slave. On the Master its merged invoice posted a cost of goods sold of 20.00 from the Master's own costs, and cash of 3,842.00, equal to the Slave's.
+
+Replayed on the Master in rolled-back transactions with the Slave's cost at zero and at a wrong 999: sales, returns, recipe issues and waste always used the Master's cost. Deployed to both development sites with Arab Streaming 0.2.27, which also clears the conflict that held back this closing's receipts and makes the close faster.
+
+Tests: 67 of 72 modules pass on the development Master. `test_pos_pending_items`, `test_retail_inventory`, `test_expenses`, `test_setup_validation` and `test_workspace` fail the same way without this change.
+
+Remaining: 73 stock Items on the development Master have no cost, 69 of them sellable; selling one holds back that branch until a cost is entered. Merged invoices 00001 to 00003 were rounded by the old code and stay 8.00 short of the drawer in total.
+
 ## 2026-12-24 — Shared POS address
 
 On a site whose Stores use drawers, `/retail-pos` and its pages ask the cashier to use the computer's own link. Managers get a link to the Store. Device links are unchanged. Checked in a browser on both development sites, in English and Arabic; an open shift from before drawers can still be closed from a device link.
