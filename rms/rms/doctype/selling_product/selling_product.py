@@ -635,6 +635,12 @@ def mirror_item_barcodes(item, method=None, touch=True):
 	"""Keep the product's barcode table equal to its Item when the Item is edited."""
 	if item.flags.from_selling_product:
 		return
+	from arab_streaming.streaming.context import replay_source
+	from arab_streaming.streaming.outbox import notify_persisted_change
+
+	if replay_source():
+		# The sender publishes the product itself; changing it here would conflict with that event.
+		return
 	product = frappe.db.get_value("Selling Product", {"item": item.name}, ["name", "uom"], as_dict=True)
 	if not product:
 		return
@@ -656,6 +662,7 @@ def mirror_item_barcodes(item, method=None, touch=True):
 	if wanted == current:
 		return
 
+	before = frappe.get_doc("Selling Product", product.name)
 	frappe.db.delete("Selling Product Barcode", filters)
 	for idx, (barcode, barcode_type, uom, factor) in enumerate(wanted, 1):
 		frappe.get_doc({
@@ -666,3 +673,5 @@ def mirror_item_barcodes(item, method=None, touch=True):
 		# Make an already open product form reload instead of restoring old barcodes.
 		frappe.db.set_value("Selling Product", product.name, "modified", frappe.utils.now())
 	frappe.clear_document_cache("Selling Product", product.name)
+	# These rows bypass the product's save, so publish it here (ignored during migrate).
+	notify_persisted_change(before)

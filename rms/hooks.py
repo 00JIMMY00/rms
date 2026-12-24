@@ -176,7 +176,10 @@ company_data_to_be_ignored = [
 	"RMS Sync Settings",
 ]
 
-doctype_list_js = {"Network Printer Settings": "public/js/network_printer_settings_list.js"}
+doctype_list_js = {
+	"Network Printer Settings": "public/js/network_printer_settings_list.js",
+	"Selling Product": "public/js/selling_product_list.js",
+}
 
 doctype_js = {
 	"Network Printer Settings": "public/js/network_printer_settings.js",

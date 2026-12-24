@@ -7,7 +7,7 @@ from frappe.tests.utils import FrappeTestCase
 
 from rms.recipe import get_additional_recipe_order_types
 from rms.rms.doctype.product_category.product_category import ProductCategory
-from rms.rms.doctype.selling_product.selling_product import SellingProduct
+from rms.rms.doctype.selling_product.selling_product import SellingProduct, mirror_item_barcodes
 from frappe.utils.nestedset import NestedSet
 
 
@@ -150,3 +150,49 @@ class TestSellingProductPriceSync(FrappeTestCase):
 
 		self.assertEqual(len(prices), 1)
 		self.assertEqual(prices[0].price_list_rate, 12)
+
+
+class TestItemBarcodeMirror(FrappeTestCase):
+	def linked_product(self):
+		item_group = frappe.db.get_value("Item Group", {"is_group": 0}, "name")
+		suffix = frappe.generate_hash(length=8).upper()
+		item = frappe.get_doc({
+			"doctype": "Item", "item_code": f"RMS-MIRROR-TEST-{suffix}",
+			"item_name": f"RMS Mirror Test {suffix}", "item_group": item_group,
+			"stock_uom": "Nos", "is_stock_item": 0,
+		}).insert(ignore_permissions=True)
+		product = frappe.get_doc({
+			"doctype": "Selling Product", "name": f"Mirror Test {suffix}",
+			"title": f"Mirror Test {suffix}", "item": item.name, "uom": "Nos",
+		})
+		product.db_insert()
+		item.append("barcodes", {"barcode": suffix, "uom": "Nos"})
+		return item, product.name
+
+	def barcodes(self, product):
+		return frappe.get_all("Selling Product Barcode", filters={"parent": product}, pluck="barcode")
+
+	def mirror(self, item, replaying=None):
+		with patch("arab_streaming.streaming.context.replay_source", return_value=replaying), \
+				patch("arab_streaming.streaming.outbox.notify_persisted_change") as notify:
+			mirror_item_barcodes(item, "on_update")
+		return notify
+
+	def test_synced_item_leaves_the_product_to_its_own_event(self):
+		item, product = self.linked_product()
+		notify = self.mirror(item, replaying=("Master Instance", "peer"))
+		self.assertEqual(self.barcodes(product), [])
+		notify.assert_not_called()
+
+	def test_local_item_edit_publishes_the_changed_product(self):
+		item, product = self.linked_product()
+		notify = self.mirror(item)
+		self.assertEqual(self.barcodes(product), [item.barcodes[0].barcode])
+		# The event needs the product as it was, so the receiver can compare its own copy.
+		before = notify.call_args.args[0]
+		self.assertEqual((before.doctype, before.name, before.barcodes), ("Selling Product", product, []))
+
+	def test_unchanged_barcodes_publish_nothing(self):
+		item, _product = self.linked_product()
+		self.mirror(item)
+		self.mirror(item).assert_not_called()
